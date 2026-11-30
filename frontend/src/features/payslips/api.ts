@@ -27,6 +27,10 @@ export type PayslipSummary = {
    *  downloaded): opened with the employee's payslip password, shown on
    *  request via getMyPayslipPassword. The same on every row. */
   pdfPasswordHint: string | null;
+  /** When their current payslip password was set (made, changed or reset).
+   *  A PDF already downloaded keeps the password it had then. Null until
+   *  there is one. The same on every row. */
+  pdfPasswordChangedAt: string | null;
 };
 
 export const getMyPayslips = () => apiGet<PayslipSummary[]>("/payslips");

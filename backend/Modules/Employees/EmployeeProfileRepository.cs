@@ -50,9 +50,12 @@ public class EmployeeProfileRepository : IEmployeeProfileRepository
         {
             // One conditional UPDATE: whoever is second changes nothing. The
             // tenant filter applies, so another org's profile is never touched.
+            var now = DateTime.UtcNow;
             await _db.EmployeeProfiles
                 .Where(p => p.Id == profileId && p.PayslipPasswordEncrypted == null)
-                .ExecuteUpdateAsync(s => s.SetProperty(p => p.PayslipPasswordEncrypted, encrypted));
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(p => p.PayslipPasswordEncrypted, encrypted)
+                    .SetProperty(p => p.PayslipPasswordChangedAt, now));
         }
         else
         {
@@ -61,14 +64,16 @@ public class EmployeeProfileRepository : IEmployeeProfileRepository
             if (profile is not null && profile.PayslipPasswordEncrypted is null)
             {
                 profile.PayslipPasswordEncrypted = encrypted;
+                profile.PayslipPasswordChangedAt = DateTime.UtcNow;
                 await _db.SaveChangesAsync();
             }
         }
 
-        var kept = await _db.EmployeeProfiles.AsNoTracking()
+        var stored = await _db.EmployeeProfiles.AsNoTracking()
             .Where(p => p.Id == profileId)
-            .Select(p => p.PayslipPasswordEncrypted)
+            .Select(p => new { p.PayslipPasswordEncrypted, p.PayslipPasswordChangedAt })
             .FirstOrDefaultAsync();
+        var kept = stored?.PayslipPasswordEncrypted;
 
         // ExecuteUpdate bypasses the change tracker. A copy of this profile
         // already tracked in this request is brought in line as UNCHANGED —
@@ -76,10 +81,15 @@ public class EmployeeProfileRepository : IEmployeeProfileRepository
         // write this value back over a password changed meanwhile.
         if (_db.EmployeeProfiles.Local.FirstOrDefault(p => p.Id == profileId) is { } tracked)
         {
-            var column = _db.Entry(tracked).Property(p => p.PayslipPasswordEncrypted);
+            var entry = _db.Entry(tracked);
+            var column = entry.Property(p => p.PayslipPasswordEncrypted);
             column.CurrentValue = kept;
             column.OriginalValue = kept;
             column.IsModified = false;
+            var changedAt = entry.Property(p => p.PayslipPasswordChangedAt);
+            changedAt.CurrentValue = stored?.PayslipPasswordChangedAt;
+            changedAt.OriginalValue = stored?.PayslipPasswordChangedAt;
+            changedAt.IsModified = false;
         }
         return kept;
     }
@@ -95,6 +105,7 @@ public class EmployeeProfileRepository : IEmployeeProfileRepository
         var profile = await _db.EmployeeProfiles.FirstOrDefaultAsync(p => p.Id == profileId);
         if (profile is null) return;
         profile.PayslipPasswordEncrypted = encrypted;
+        profile.PayslipPasswordChangedAt = DateTime.UtcNow;
         profile.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
     }

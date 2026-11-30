@@ -731,6 +731,41 @@ public class PayrollRunStateMachineTests : IDisposable
         Assert.True((await _passwords.RevealAsync(run.Id, aisyah.Id)).Ok);
     }
 
+    // A file can't be re-locked once it has left, so the page says since when
+    // the current password has been in use. Made, changed and reset each
+    // stamp it.
+    [Fact]
+    public async Task EveryNewPassword_RecordsWhenItWasSet()
+    {
+        var profile = AddEmployee("usr-1", "Aisyah Binti Rahman");
+        var run = await SubmittedRunAsync(2026, 1);
+        await LockPayslipsAsync();
+        DateTime? ChangedAt() =>
+            _db.EmployeeProfiles.AsNoTracking().Single(p => p.Id == profile.Id).PayslipPasswordChangedAt;
+
+        Assert.Null(ChangedAt());
+
+        var before = DateTime.UtcNow;
+        await PayslipAsync(run.Id, profile.Id);           // made random
+        var made = ChangedAt();
+        Assert.NotNull(made);
+        Assert.InRange(made!.Value, before.AddSeconds(-1), DateTime.UtcNow.AddSeconds(1));
+
+        SignInAs("usr-1");
+        Assert.True((await _passwords.ChangeMineAsync("my-own-payslips")).Ok);
+        var changed = ChangedAt();
+        Assert.True(changed >= made);
+
+        // Reading or showing it isn't a change.
+        await _passwords.GetMineAsync();
+        await PayslipAsync(run.Id, profile.Id);
+        Assert.Equal(changed, ChangedAt());
+
+        SignInAs("usr-admin");
+        Assert.True((await _passwords.ResetAsync(run.Id, profile.Id)).Ok);
+        Assert.True(ChangedAt() >= changed);
+    }
+
     // From a run's page, only someone on that run.
     [Fact]
     public async Task SomeoneNotOnTheRun_IsNotFound()

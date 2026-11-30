@@ -40,6 +40,7 @@ export function PayslipsView() {
 
   const payslipsQuery = useCachedQuery("/payslips", getMyPayslips);
   const payslips = useMemo(() => payslipsQuery.data ?? [], [payslipsQuery.data]);
+  const changedAt = payslips[0]?.pdfPasswordChangedAt ?? null;
 
   // One tab per year that has a payslip, newest first. Opens on the latest
   // year rather than every payslip ever — after a few years the full list is
@@ -143,7 +144,13 @@ export function PayslipsView() {
           </p>
           <PayslipPasswordRow
             key={passwordVersion}
-            load={getMyPayslipPassword}
+            load={async () => {
+              const shown = await getMyPayslipPassword();
+              // The first Show can be what makes it: re-read the list so
+              // the "since" date appears.
+              if (!changedAt) payslipsQuery.refresh();
+              return shown;
+            }}
             label="Payslip password"
             className="mt-2 pl-6"
           >
@@ -157,7 +164,15 @@ export function PayslipsView() {
               Change
             </PayslipPasswordButton>
           </PayslipPasswordRow>
-          {passwordSaved ? (
+          {/* A PDF can't be re-locked once it's downloaded, so say which
+              password an older copy needs. */}
+          {changedAt ? (
+            <p className="mt-2 pl-6 text-xs">
+              {passwordSaved ? "Saved. " : null}
+              Current password since {shortDate(changedAt)}. PDFs you downloaded before then open
+              with the password you had at the time.
+            </p>
+          ) : passwordSaved ? (
             <p className="mt-2 pl-6 text-xs">
               Saved. Payslips you download from now on open with your new password; copies you
               already have still open with the old one.
@@ -249,6 +264,8 @@ export function PayslipsView() {
             setChangingPassword(false);
             setPasswordVersion((v) => v + 1);
             setPasswordSaved(true);
+            // The "since" date moves to today.
+            payslipsQuery.refresh();
           }}
         />
       ) : null}

@@ -26,6 +26,11 @@ public class EmployeePayslipSummaryDto
     // have): what opens it — their payslip password, shown on request by
     // GET /payslips/password. Never the password itself. The same on every row.
     public string? PdfPasswordHint { get; set; }
+
+    // When their current payslip password was set (UTC), so the page can say
+    // which password an older download needs. Null until there is one (or for
+    // one set before this was kept). The same on every row.
+    public DateTime? PdfPasswordChangedAt { get; set; }
 }
 
 // A year the employee was paid in, for their own Form EA.

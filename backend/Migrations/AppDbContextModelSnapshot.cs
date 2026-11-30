@@ -1507,6 +1507,9 @@ namespace AltomateHR.Api.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("varchar(80)");
 
+                    b.Property<DateTime?>("PayslipPasswordChangedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("PayslipPasswordEncrypted")
                         .HasMaxLength(512)
                         .HasColumnType("varchar(512)");
