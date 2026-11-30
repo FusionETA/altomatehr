@@ -9,6 +9,7 @@ import {
   apiPatch,
   apiPut,
 } from "@/shared/lib/api-client";
+import type { PayslipPasswordHistoryEntry } from "@/shared/components/PayslipPasswordHistory";
 
 // Mirrors the backend Payroll module (later: generate this from the OpenAPI
 // spec). Money arrives as a number; the backend computes in decimal and
@@ -77,6 +78,17 @@ export const savePayslipPassword = (lockPayslips: boolean) =>
 // payroll admin on a run they're on. Audited on the server.
 export const getPayslipPdfPassword = (runId: string, employeeProfileId: string) =>
   apiGet<{ password: string }>(`/payroll/runs/${runId}/payslips/${employeeProfileId}/pdf-password`);
+
+// One employee's previous payslip passwords (the last 5), newest first —
+// dates only; each on request, audited on the server.
+export const getPayslipPasswordHistory = (runId: string, employeeProfileId: string) =>
+  apiGet<PayslipPasswordHistoryEntry[]>(
+    `/payroll/runs/${runId}/payslips/${employeeProfileId}/pdf-password/history`,
+  );
+export const getPreviousPayslipPdfPassword = (runId: string, employeeProfileId: string, entryId: string) =>
+  apiGet<{ password: string }>(
+    `/payroll/runs/${runId}/payslips/${employeeProfileId}/pdf-password/history/${entryId}`,
+  );
 
 // Who on a run has a payslip password (profile ids, never the passwords) —
 // for the run's table while locking is off: copies sent while it was on still

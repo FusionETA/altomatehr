@@ -9,10 +9,13 @@ import {
   downloadMyPayslipPdf,
   downloadMyTp1Form,
   getMyPayslipPassword,
+  getMyPayslipPasswordHistory,
   getMyPayslips,
+  getMyPreviousPayslipPassword,
   type PayslipSummary,
 } from "../api";
 import { PayslipPasswordButton, PayslipPasswordRow } from "@/shared/components/PayslipPasswordRow";
+import { PayslipPasswordHistory } from "@/shared/components/PayslipPasswordHistory";
 import { ChangePayslipPasswordModal } from "./ChangePayslipPasswordModal";
 import { EaFormsCard } from "./EaFormsCard";
 import { PayslipDetailModal } from "./PayslipDetailModal";
@@ -178,6 +181,12 @@ export function PayslipsView() {
               already have still open with the old one.
             </p>
           ) : null}
+          <PayslipPasswordHistory
+            key={`history-${passwordVersion}`}
+            loadList={getMyPayslipPasswordHistory}
+            loadOne={getMyPreviousPayslipPassword}
+            className="mt-2 pl-6"
+          />
         </section>
       ) : null}
 

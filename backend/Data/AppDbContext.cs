@@ -109,6 +109,7 @@ public class AppDbContext : DbContext
     public DbSet<PayrollRun> PayrollRuns => Set<PayrollRun>();
     public DbSet<Payslip> Payslips => Set<Payslip>();
     public DbSet<PayslipLineItem> PayslipLineItems => Set<PayslipLineItem>();
+    public DbSet<PayslipPasswordHistory> PayslipPasswordHistories => Set<PayslipPasswordHistory>();
     public DbSet<PayrollRunAdjustment> PayrollRunAdjustments => Set<PayrollRunAdjustment>();
     public DbSet<PayrollRunClaim> PayrollRunClaims => Set<PayrollRunClaim>();
     public DbSet<PayrollRunMember> PayrollRunMembers => Set<PayrollRunMember>();
@@ -568,6 +569,11 @@ public class AppDbContext : DbContext
                  && (_scope.ProfileIds == null || _scope.ProfileIds.Contains(p.EmployeeProfileId)));
         modelBuilder.Entity<PayslipLineItem>().HasQueryFilter(
             li => _currentUser.OrganizationId == null || li.OrganizationId == _currentUser.OrganizationId);
+        modelBuilder.Entity<PayslipPasswordHistory>().HasQueryFilter(
+            h => (_currentUser.OrganizationId == null || h.OrganizationId == _currentUser.OrganizationId)
+                 && (_scope.ProfileIds == null || _scope.ProfileIds.Contains(h.EmployeeProfileId)));
+        modelBuilder.Entity<PayslipPasswordHistory>()
+            .HasIndex(h => new { h.OrganizationId, h.EmployeeProfileId, h.UsedUntil });
         modelBuilder.Entity<PayrollRunAdjustment>().HasQueryFilter(
             a => (_currentUser.OrganizationId == null || a.OrganizationId == _currentUser.OrganizationId)
                  && (_scope.ProfileIds == null || _scope.ProfileIds.Contains(a.EmployeeProfileId)));

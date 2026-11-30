@@ -1,4 +1,5 @@
 import { apiGet, apiGetFile, apiPut } from "@/shared/lib/api-client";
+import type { PayslipPasswordHistoryEntry } from "@/shared/components/PayslipPasswordHistory";
 import type { Payslip } from "@/features/payroll/api";
 
 // The employee's OWN payslips. Every read here is scoped to the caller's
@@ -38,6 +39,13 @@ export const getMyPayslips = () => apiGet<PayslipSummary[]>("/payslips");
 // My payslip password: one for all my payslip PDFs. Random until I change it.
 // Fetched on request, not with the list.
 export const getMyPayslipPassword = () => apiGet<{ password: string }>("/payslips/password");
+
+// My previous payslip passwords (the last 5), newest first — dates only; each
+// password on request. A PDF downloaded back then still opens with its own.
+export const getMyPayslipPasswordHistory = () =>
+  apiGet<PayslipPasswordHistoryEntry[]>("/payslips/password/history");
+export const getMyPreviousPayslipPassword = (entryId: string) =>
+  apiGet<{ password: string }>(`/payslips/password/history/${entryId}`);
 
 // Matches the server's rule (PayslipLock.Problem); the server has the final say.
 export const PAYSLIP_PASSWORD_MIN_LENGTH = 8;

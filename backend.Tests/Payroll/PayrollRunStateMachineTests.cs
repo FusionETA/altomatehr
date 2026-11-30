@@ -73,7 +73,8 @@ public class PayrollRunStateMachineTests : IDisposable
             new PayrollSettingsService(new PayrollSettingsRepository(_db), _audit),
             _secrets,
             _audit,
-            _currentUser);
+            _currentUser,
+            new PayslipPasswordHistoryRepository(_db));
 
         var directory = TestDirectory.Over(
             new OrganizationMembershipRepository(_db),
@@ -764,6 +765,88 @@ public class PayrollRunStateMachineTests : IDisposable
         SignInAs("usr-admin");
         Assert.True((await _passwords.ResetAsync(run.Id, profile.Id)).Ok);
         Assert.True(ChangedAt() >= changed);
+    }
+
+    // ─── Previous passwords ─────────────────────────────────────────────
+
+    // A change or a reset keeps the password it replaces — newest first,
+    // with when it was in use — and each opens on request: a PDF downloaded
+    // back then still needs it. The first, random password replaces nothing.
+    [Fact]
+    public async Task ChangesAndResets_KeepThePasswordTheyReplace()
+    {
+        var profile = AddEmployee("usr-1", "Aisyah Binti Rahman");
+        var run = await SubmittedRunAsync(2026, 1);
+        await LockPayslipsAsync();
+        SignInAs("usr-1");
+        var random = (await _passwords.GetMineAsync()).Password!;
+        Assert.Empty((await _passwords.GetMyHistoryAsync())!);
+        var lockedThen = await PayslipAsync(run.Id, profile.Id);
+
+        Assert.True((await _passwords.ChangeMineAsync("my-own-payslips")).Ok);
+        SignInAs("usr-admin");
+        Assert.True((await _passwords.ResetAsync(run.Id, profile.Id)).Ok);
+
+        SignInAs("usr-1");
+        var history = (await _passwords.GetMyHistoryAsync())!;
+        Assert.Equal(2, history.Count);
+        Assert.Equal("my-own-payslips", (await _passwords.GetMyPreviousAsync(history[0].Id)).Password);
+        Assert.Equal(random, (await _passwords.GetMyPreviousAsync(history[1].Id)).Password);
+        Assert.True(history[1].UsedUntil <= history[0].UsedUntil);
+        Assert.NotNull(history[1].UsedFrom);
+        Assert.Equal(DateTimeKind.Utc, history[0].UsedUntil.Kind);
+
+        // The copy downloaded back then opens with the one the list gives.
+        Assert.True(PayslipLockTests.Opens(lockedThen, (await _passwords.GetMyPreviousAsync(history[1].Id)).Password));
+
+        // Stored encrypted, never as typed.
+        Assert.All(_db.PayslipPasswordHistories, h => Assert.DoesNotContain("my-own-payslips", h.PasswordEncrypted));
+    }
+
+    [Fact]
+    public async Task OnlyTheLastFivePasswords_AreKept()
+    {
+        AddEmployee("usr-1", "Aisyah Binti Rahman");
+        await SubmittedRunAsync(2026, 1);
+        await LockPayslipsAsync();
+        SignInAs("usr-1");
+        await _passwords.GetMineAsync();
+
+        for (var i = 1; i <= 7; i++)
+            Assert.True((await _passwords.ChangeMineAsync($"password-number-{i}")).Ok);
+
+        var history = (await _passwords.GetMyHistoryAsync())!;
+        Assert.Equal(PayslipPasswordService.HistoryKept, history.Count);
+        Assert.Equal("password-number-6", (await _passwords.GetMyPreviousAsync(history[0].Id)).Password);
+        Assert.Equal("password-number-2", (await _passwords.GetMyPreviousAsync(history[4].Id)).Password);
+        Assert.Equal(5, _db.PayslipPasswordHistories.Count());
+    }
+
+    // Each person sees only their own; an admin only for someone on the run,
+    // and a look at a previous one is audited.
+    [Fact]
+    public async Task PreviousPasswords_AreTheirOwn_AndAnAdminsLookIsAudited()
+    {
+        var aisyah = AddEmployee("usr-1", "Aisyah Binti Rahman");
+        AddEmployee("usr-2", "Ben Tan");
+        (await _db.OrganizationMemberships.SingleAsync(m => m.UserId == "usr-2")).EmployeeNumber = "E-002";
+        await _db.SaveChangesAsync();
+        var run = await SubmittedRunAsync(2026, 1);
+        await LockPayslipsAsync();
+        SignInAs("usr-1");
+        await _passwords.GetMineAsync();
+        Assert.True((await _passwords.ChangeMineAsync("aisyahs-new-one")).Ok);
+        var aisyahsEntry = Assert.Single((await _passwords.GetMyHistoryAsync())!).Id;
+
+        SignInAs("usr-2");
+        Assert.False((await _passwords.GetMyPreviousAsync(aisyahsEntry)).Ok);
+
+        SignInAs("usr-admin");
+        Assert.Null(await _passwords.HistoryOnRunAsync(run.Id, "someone-else"));
+        Assert.Single((await _passwords.HistoryOnRunAsync(run.Id, aisyah.Id))!);
+        Assert.True((await _passwords.RevealPreviousAsync(run.Id, aisyah.Id, aisyahsEntry)).Ok);
+        var entry = Assert.Single(_audit.Written, e => e.Action == AuditActions.PayrollPayslipPasswordHistoryReveal);
+        Assert.Contains("Aisyah Binti Rahman", entry.Summary);
     }
 
     // From a run's page, only someone on that run.
