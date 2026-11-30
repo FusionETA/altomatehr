@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 33a5c26
+// whats-new-covered-up-to: 5abf8d2
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,16 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-11-30",
+    title: "Statutory files and annual forms no longer count claims as pay",
+    fixed: [
+      admins("The EPF file's Member Wage now uses the EPF wage, not gross pay, so claims and overtime no longer inflate it. Only months with those change, when downloaded again."),
+      admins("The PERKESO SOCSO/EIS file's Employee salary now uses the SOCSO wage, not gross pay, so it matches the contributions beside it. Only months with claims or non-SOCSO allowances change."),
+      admins("CP8D, CP21, CP22A and TP3 now report income from the Form EA lines. Reimbursed claims and tax-exempt allowances are no longer counted as income."),
+      admins("The FAH assistant now gives the current menu names, Company/User → Manage User, in its answers and import messages."),
+    ],
+  },
   {
     date: "2026-11-27",
     title: "One payslip password per employee, which they can change",
