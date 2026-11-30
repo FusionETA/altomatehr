@@ -46,7 +46,7 @@ public class GeneratedLetterService : IGeneratedLetterService
         "Company detail — set it in Payroll → Settings → Form E (LHDN) → Employer details.";
     private const string SignatoryHint =
         "Defaults to the declarant in Payroll → Settings → Form E (LHDN). Set it there, or type it here for this letter.";
-    private const string ManageEmployeeHint = "Set it in Company/Employee → Manage Employee.";
+    private const string ManageEmployeeHint = "Set it in Company/User → Manage User.";
 
     private readonly IDocumentTemplateRepository _templates;
     private readonly IGeneratedDocumentRepository _generated;
