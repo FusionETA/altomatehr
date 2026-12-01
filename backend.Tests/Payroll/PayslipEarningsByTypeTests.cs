@@ -84,6 +84,27 @@ public class PayslipEarningsByTypeTests
         Assert.Equal("OT 98 hrs @ RM 22.31/hr (HQ / OUT)", Assert.Single(overtime.Lines).Label);
     }
 
+    // Calculated overtime prints as its own "Overtime" row; overtime pay
+    // lines beside it must not be a second row of the same name.
+    [Fact]
+    public void EarningsByType_BesideCalculatedOvertime_PayLinesReadAsOtherOvertime()
+    {
+        var lines = new List<PayslipLineItem>
+        {
+            Line(PayslipLineKind.ALLOWANCE, "OT 10 hrs @ RM 20/hr (HQ)", 200m, C.WagesOvertime),
+        };
+        var p = PaidFor(lines);
+        p.OtPay = 300m;
+        p.GrossPay += 300m;
+
+        var dto = PayslipMapper.ToDto(p, lines, earningsByType: true);
+
+        Assert.Equal("Other overtime", Assert.Single(dto.EarningLines!).Label);
+        Assert.Equal("Other overtime", Assert.Single(dto.EarningBreakdown!).Label);
+        // With no calculated overtime beside them, the lines are plain "Overtime".
+        Assert.Equal("Overtime", Assert.Single(PayslipDisplayLines.EarningsByType(lines).Totals).Label);
+    }
+
     [Fact]
     public void EarningsByType_ALineWithNoCategory_IsItsOwnType()
     {

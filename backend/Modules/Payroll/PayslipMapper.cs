@@ -105,7 +105,7 @@ public static class PayslipMapper
         }).ToList(),
         EarningLines = DisplayLines(
             earningsByType
-                ? PayslipDisplayLines.EarningsByType(lineItems).Totals
+                ? PayslipDisplayLines.EarningsByType(lineItems, p.OtPay).Totals
                 : PayslipDisplayLines.Earnings(lineItems),
             l => PayslipDisplayLines.EarningsReconcile(p, l)),
         EarningBreakdown = earningsByType ? Breakdown(p, lineItems) : null,
@@ -122,7 +122,7 @@ public static class PayslipMapper
 
     private static List<PayslipBreakdownGroupDto>? Breakdown(Payslip p, IReadOnlyList<PayslipLineItem> lineItems)
     {
-        var byType = PayslipDisplayLines.EarningsByType(lineItems);
+        var byType = PayslipDisplayLines.EarningsByType(lineItems, p.OtPay);
         if (!PayslipDisplayLines.EarningsReconcile(p, byType.Totals)) return null;
         return byType.Breakdown.Select(g => new PayslipBreakdownGroupDto
         {

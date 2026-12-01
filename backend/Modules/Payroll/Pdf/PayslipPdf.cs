@@ -358,7 +358,7 @@ public static class PayslipPdf
     // decided to print.
     public static List<(string Label, decimal Amount)> BuildEarningLines(PayslipPdfModel model) =>
         (model.EarningsByType
-            ? PayslipDisplayLines.EarningsByType(model.LineItems).Totals
+            ? PayslipDisplayLines.EarningsByType(model.LineItems, model.Payslip.OtPay).Totals
             : PayslipDisplayLines.Earnings(model.LineItems))
         .Select(l => (l.Label, l.Amount)).ToList();
 
@@ -367,7 +367,7 @@ public static class PayslipPdf
     public static IReadOnlyList<PayslipDisplayLines.BreakdownGroup> BuildEarningsBreakdown(PayslipPdfModel model)
     {
         if (!model.EarningsByType) return [];
-        var byType = PayslipDisplayLines.EarningsByType(model.LineItems);
+        var byType = PayslipDisplayLines.EarningsByType(model.LineItems, model.Payslip.OtPay);
         return PayslipDisplayLines.EarningsReconcile(model.Payslip, byType.Totals) ? byType.Breakdown : [];
     }
 

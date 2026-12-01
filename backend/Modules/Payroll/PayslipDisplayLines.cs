@@ -82,11 +82,20 @@ public static class PayslipDisplayLines
     //
     // The totals add up to exactly what Earnings does, so EarningsReconcile
     // holds for either list.
-    public static EarningsByTypeResult EarningsByType(IEnumerable<PayslipLineItem> lineItems)
+    //
+    // `otPay` is the payslip's CALCULATED overtime (from attendance hours),
+    // which the payslip prints as its own "Overtime" row above these. When
+    // there is some, overtime pay LINES are labelled "Other overtime", so the
+    // two never read as two rows of the same name.
+    public static EarningsByTypeResult EarningsByType(IEnumerable<PayslipLineItem> lineItems, decimal otPay = 0m)
     {
         var groups = EarningItems(lineItems)
             .GroupBy(e => e.TypeKey, StringComparer.Ordinal)
-            .Select(g => (Key: g.Key, Label: g.First().TypeLabel, Lines: g.Select(e => e.Line).ToList()))
+            .Select(g => (Key: g.Key,
+                Label: g.Key == PayrollAdjustmentCategories.WagesOvertime && otPay != 0m
+                    ? "Other overtime"
+                    : g.First().TypeLabel,
+                Lines: g.Select(e => e.Line).ToList()))
             .ToList();
 
         var totals = groups.Select(g => new Line(g.Label, g.Lines.Sum(l => l.Amount))).ToList();
