@@ -95,6 +95,16 @@ public class PayslipPdfPasswordDto
     public string Password { get; set; } = string.Empty;
 }
 
+// One of someone's previous payslip passwords, without the password (shown on
+// request by its own endpoint): when it was in use, so they can match it to
+// a PDF downloaded back then. UsedFrom is null for one set before that was kept.
+public class PayslipPasswordHistoryEntryDto
+{
+    public string Id { get; set; } = string.Empty;
+    public DateTime? UsedFrom { get; set; }
+    public DateTime UsedUntil { get; set; }
+}
+
 // An employee choosing their own payslip password (PUT /payslips/password).
 // The length and other checks are PayslipLock.Problem's, so the message names
 // the rule that failed.

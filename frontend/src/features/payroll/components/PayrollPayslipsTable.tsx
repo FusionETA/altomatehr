@@ -2,14 +2,20 @@ import { useMemo, useState } from "react";
 import { Download, FileText, LoaderCircle, LockKeyhole, Mail, Sliders, TriangleAlert } from "lucide-react";
 import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import { PayslipPasswordButton, PayslipPasswordRow } from "@/shared/components/PayslipPasswordRow";
+import {
+  PayslipPasswordHistory,
+  type PayslipPasswordHistoryEntry,
+} from "@/shared/components/PayslipPasswordHistory";
 import { useConfirm } from "@/shared/components/ConfirmDialog";
 import {
   downloadPayslipPdf,
   downloadTp1Form,
   emailPayslip,
   getPayrollSettings,
+  getPayslipPasswordHistory,
   getPayslipPasswordHolders,
   getPayslipPdfPassword,
+  getPreviousPayslipPdfPassword,
   resetPayslipPdfPassword,
   type AdjustmentCategory,
   type Payslip,
@@ -98,14 +104,22 @@ export function PayrollPayslipsTable({
     () => new Set(unlocked ? (holdersQuery.data?.employeeProfileIds ?? []) : []),
     [unlocked, holdersQuery.data],
   );
+  const previous = (employeeProfileId: string) => ({
+    loadHistory: () => getPayslipPasswordHistory(runId, employeeProfileId),
+    loadPrevious: (entryId: string) => getPreviousPayslipPdfPassword(runId, employeeProfileId, entryId),
+  });
   const passwordFor = (payslip: Payslip): PasswordActions | undefined =>
     locked
       ? {
           load: () => getPayslipPdfPassword(runId, payslip.employeeProfileId),
           reset: () => resetPayslipPdfPassword(runId, payslip.employeeProfileId),
+          ...previous(payslip.employeeProfileId),
         }
       : holders.has(payslip.employeeProfileId)
-        ? { load: () => getPayslipPdfPassword(runId, payslip.employeeProfileId) }
+        ? {
+            load: () => getPayslipPdfPassword(runId, payslip.employeeProfileId),
+            ...previous(payslip.employeeProfileId),
+          }
         : undefined;
 
   // Ten rows a page, like the other admin tables — a 19-person run was one
@@ -644,12 +658,21 @@ type PasswordActions = {
   load: () => Promise<{ password: string }>;
   // Only while payslips are locked.
   reset?: () => Promise<{ password: string }>;
+  // Their previous passwords (the last 5), for copies sent back then.
+  loadHistory: () => Promise<PayslipPasswordHistoryEntry[]>;
+  loadPrevious: (entryId: string) => Promise<{ password: string }>;
 };
 
 // The employee's payslip password on their row: Show / Copy, and Reset for
 // someone who forgot theirs. The reset's new password is shown straight away
 // so it can be passed on — it is never emailed. Both are audited server-side.
-function AdminPasswordRow({ load, reset, name }: PasswordActions & { name: string }) {
+function AdminPasswordRow({
+  load,
+  reset,
+  loadHistory,
+  loadPrevious,
+  name,
+}: PasswordActions & { name: string }) {
   const [confirm, confirmDialog] = useConfirm();
   const [shown, setShown] = useState<{ version: number; password: string | null }>({
     version: 0,
@@ -701,6 +724,12 @@ function AdminPasswordRow({ load, reset, name }: PasswordActions & { name: strin
         ) : null}
       </PayslipPasswordRow>
       {error ? <p className="mt-1 text-[10px] font-medium text-destructive">{error}</p> : null}
+      <PayslipPasswordHistory
+        key={`history-${shown.version}`}
+        loadList={loadHistory}
+        loadOne={loadPrevious}
+        className="mt-1"
+      />
       {confirmDialog}
     </>
   );

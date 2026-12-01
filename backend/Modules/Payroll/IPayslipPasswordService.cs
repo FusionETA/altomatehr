@@ -30,4 +30,16 @@ public interface IPayslipPasswordService
     // A payroll admin replaces it with a new random one, and is shown it so
     // they can pass it on. Audited.
     Task<PayslipPasswordResult> ResetAsync(string runId, string employeeProfileId);
+
+    // ─── Previous passwords (the last PayslipPasswordService.HistoryKept) ───
+    // A downloaded PDF keeps the password of its day, so a change or reset
+    // keeps the one it replaces. Lists carry dates, never passwords; each is
+    // shown on request. Null list = not found.
+
+    Task<IReadOnlyList<Dtos.PayslipPasswordHistoryEntryDto>?> GetMyHistoryAsync();
+    Task<PayslipPasswordResult> GetMyPreviousAsync(string entryId);
+
+    // A payroll admin, for someone on that run. Showing one is audited.
+    Task<IReadOnlyList<Dtos.PayslipPasswordHistoryEntryDto>?> HistoryOnRunAsync(string runId, string employeeProfileId);
+    Task<PayslipPasswordResult> RevealPreviousAsync(string runId, string employeeProfileId, string entryId);
 }

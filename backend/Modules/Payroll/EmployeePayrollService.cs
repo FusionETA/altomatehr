@@ -48,6 +48,10 @@ public class EmployeePayrollService : IEmployeePayrollService
         var hint = settings is { LockPayslips: true } || profile.PayslipPasswordEncrypted is not null
             ? PayslipLock.Hint
             : null;
+        // Stored as UTC; MySQL hands it back unspecified.
+        var passwordChangedAt = hint is not null && profile.PayslipPasswordChangedAt is { } at
+            ? DateTime.SpecifyKind(at, DateTimeKind.Utc)
+            : (DateTime?)null;
 
         return [.. rows.Select(row => new EmployeePayslipSummaryDto
         {
@@ -65,6 +69,7 @@ public class EmployeePayrollService : IEmployeePayrollService
             Pcb = row.Payslip.Pcb - row.Payslip.PcbBorneByEmployer + row.Payslip.VoluntaryPcb,
             SubmittedAt = row.Run.SubmittedAt,
             PdfPasswordHint = hint,
+            PdfPasswordChangedAt = passwordChangedAt,
         })];
     }
 

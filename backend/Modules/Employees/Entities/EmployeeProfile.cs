@@ -163,6 +163,13 @@ public class EmployeeProfile : ITenantScoped
     // the file. Read and written only by PayslipPasswordService.
     [MaxLength(512)] public string? PayslipPasswordEncrypted { get; set; }
 
+    // When the current payslip password was set (made, changed or reset),
+    // UTC. A PDF already handed out keeps the password it was locked with —
+    // a file can't be re-locked once it has left — so the Payslips page says
+    // "current password since …": anything downloaded before then needs the
+    // password they had at the time. Null for one set before this was kept.
+    public DateTime? PayslipPasswordChangedAt { get; set; }
+
     // ---- Lifecycle ----
     public bool IsArchived { get; set; }
     public DateTime? ArchivedAt { get; set; }
