@@ -3427,6 +3427,9 @@ namespace AltomateHR.Api.Migrations
                     b.Property<int?>("PayrollStartYear")
                         .HasColumnType("int");
 
+                    b.Property<bool>("PayslipEarningsByType")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<bool>("SyncClaimsToXeroOnSubmit")
                         .HasColumnType("tinyint(1)");
 

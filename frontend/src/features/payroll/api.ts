@@ -36,6 +36,10 @@ export type PayrollSettings = {
   // Dock unpaid leave approved in the Leave module. Off for a company whose
   // unpaid leave comes as pay lines on the run (e.g. from ABPay's timesheet).
   dockApprovedUnpaidLeave: boolean;
+  // Payslip layout: Earnings shows one total per pay type, and the lines
+  // behind each (one per outlet, an OT line's hours and rate) are listed in a
+  // Breakdown section below. Off: every line in Earnings by its own name.
+  payslipEarningsByType: boolean;
   // Payslip passwords — saved on their own (savePayslipPassword), never with
   // the rest of the settings. Each employee has their own password.
   lockPayslips: boolean;
@@ -320,6 +324,9 @@ export type Payslip = {
   // to the total (an imported payslip): show the totals instead.
   earningLines: PayslipDisplayLine[] | null;
   deductionLines: PayslipDisplayLine[] | null;
+  // With earnings shown by type (payroll setting), the lines behind each
+  // total in earningLines. Null when the setting is off or nothing itemises.
+  earningBreakdown: PayslipBreakdownGroup[] | null;
   // On the payslip but not in pay: benefits in kind and TP1 reliefs.
   notInPayLines: PayslipDisplayLine[];
 };
@@ -335,6 +342,12 @@ export type PayslipOvertimeRow = {
 export type PayslipDisplayLine = {
   label: string;
   amount: number; // negative when it comes off gross
+};
+
+export type PayslipBreakdownGroup = {
+  label: string; // the pay type: "Commission"
+  total: number;
+  lines: PayslipDisplayLine[];
 };
 
 export type PayrollRunDetail = {

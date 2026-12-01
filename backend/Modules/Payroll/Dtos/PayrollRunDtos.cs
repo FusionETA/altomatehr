@@ -232,6 +232,12 @@ public class PayslipDto
     public List<PayslipDisplayLineDto>? EarningLines { get; set; }
     public List<PayslipDisplayLineDto>? DeductionLines { get; set; }
 
+    // With PayrollSettings.PayslipEarningsByType on, EarningLines holds one
+    // total per pay type and this lists the lines behind each total (one per
+    // outlet, an OT line with its hours and rate). Null when the setting is
+    // off or Earnings doesn't itemise (EarningLines is null).
+    public List<PayslipBreakdownGroupDto>? EarningBreakdown { get; set; }
+
     // On the payslip but not in pay: benefits in kind and TP1 reliefs.
     public List<PayslipDisplayLineDto> NotInPayLines { get; set; } = [];
 }
@@ -244,6 +250,13 @@ public class PayslipOvertimeRowDto
     public decimal Rate { get; set; }
     public decimal Hours { get; set; }
     public decimal Amount { get; set; }
+}
+
+public class PayslipBreakdownGroupDto
+{
+    public string Label { get; set; } = string.Empty;   // the pay type: "Commission"
+    public decimal Total { get; set; }
+    public List<PayslipDisplayLineDto> Lines { get; set; } = [];
 }
 
 public class PayslipDisplayLineDto

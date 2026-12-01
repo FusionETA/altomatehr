@@ -863,6 +863,7 @@ public class StatutoryFileService : IStatutoryFileService
             BankName = row.BankName,
             BankAccountNumber = row.BankAccountNumber,
             JoinDate = row.JoinDate,
+            EarningsByType = model.PayslipEarningsByType,
         };
 
     public async Task<PayrollDocumentModel?> LoadDocumentAsync(string runId)
@@ -885,6 +886,7 @@ public class StatutoryFileService : IStatutoryFileService
             StatusLabel = StatusLabel(payload.Run.Status),
             IssueDate = LastDayOfPeriod(payload.Run),
             Rows = payload.Rows,
+            PayslipEarningsByType = (await _settings.GetEffectiveAsync()).PayslipEarningsByType,
         };
     }
 

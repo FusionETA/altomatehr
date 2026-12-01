@@ -32,31 +32,72 @@ public static class PayslipDisplayLines
     // overtime: reimbursements and allowances as positives, gross-reducing
     // deductions (unpaid leave, an advance) as negatives. Benefits in kind are
     // excluded — they never enter gross and have their own section.
-    public static List<Line> Earnings(IEnumerable<PayslipLineItem> lineItems)
-    {
-        var lines = new List<Line>();
+    public static List<Line> Earnings(IEnumerable<PayslipLineItem> lineItems) =>
+        EarningItems(lineItems).Select(e => e.Line).ToList();
 
+    // One entry per earnings line: the line as printed, and the pay type it
+    // belongs to (its category; a line with none is its own type).
+    private static IEnumerable<(string TypeKey, string TypeLabel, Line Line)> EarningItems(
+        IEnumerable<PayslipLineItem> lineItems)
+    {
         foreach (var li in lineItems)
         {
             var meta = PayrollAdjustmentCategories.Find(li.Category);
+            var typeKey = li.Category ?? "label:" + li.Label;
+            var typeLabel = meta?.Label ?? li.Label;
 
             switch (li.Kind)
             {
                 case PayslipLineKind.REIMBURSEMENT:
-                    lines.Add(new Line(li.Label, li.Amount));
+                    yield return (typeKey, typeLabel, new Line(li.Label, li.Amount));
                     break;
 
                 case PayslipLineKind.ALLOWANCE when meta?.NonCash != true:
-                    lines.Add(new Line(li.Label, li.Amount));
+                    yield return (typeKey, typeLabel, new Line(li.Label, li.Amount));
                     break;
 
                 case PayslipLineKind.DEDUCTION when meta?.ReducesGross == true:
-                    lines.Add(new Line(li.Label, -li.Amount));
+                    yield return (typeKey, typeLabel, new Line(li.Label, -li.Amount));
                     break;
             }
         }
+    }
 
-        return lines;
+    // ─── Earnings by type (PayrollSettings.PayslipEarningsByType) ────────
+
+    // One pay type's lines, listed under the Breakdown heading.
+    public sealed record BreakdownGroup(string Label, decimal Total, IReadOnlyList<Line> Lines);
+
+    public sealed record EarningsByTypeResult(List<Line> Totals, List<BreakdownGroup> Breakdown);
+
+    // The same lines as Earnings, folded into ONE total per pay type, in the
+    // order each type first appears ("Commission 5,562.53"). Breakdown lists
+    // the lines behind a total where a total hides something:
+    //   · a type with several lines — commission at six stores;
+    //   · overtime, even as one line, when its name carries the detail
+    //     ("OT 98 hrs @ RM 22.31/hr (HQ / OUT)"): the hours and rate are what
+    //     staff look for, and a total alone would drop them.
+    // Any other single line is left to its total: repeating "Meal (HQ / OUT)
+    // 250.00" under "Meal Allowance 250.00" only makes the section longer.
+    //
+    // The totals add up to exactly what Earnings does, so EarningsReconcile
+    // holds for either list.
+    public static EarningsByTypeResult EarningsByType(IEnumerable<PayslipLineItem> lineItems)
+    {
+        var groups = EarningItems(lineItems)
+            .GroupBy(e => e.TypeKey, StringComparer.Ordinal)
+            .Select(g => (Key: g.Key, Label: g.First().TypeLabel, Lines: g.Select(e => e.Line).ToList()))
+            .ToList();
+
+        var totals = groups.Select(g => new Line(g.Label, g.Lines.Sum(l => l.Amount))).ToList();
+        var breakdown = groups
+            .Where(g => g.Lines.Count > 1
+                || (g.Key == PayrollAdjustmentCategories.WagesOvertime
+                    && !string.Equals(g.Lines[0].Label, g.Label, StringComparison.Ordinal)))
+            .Select(g => new BreakdownGroup(g.Label, g.Lines.Sum(l => l.Amount), g.Lines))
+            .ToList();
+
+        return new EarningsByTypeResult(totals, breakdown);
     }
 
     // Itemise only when the rows account for gross exactly. GrossPay is the

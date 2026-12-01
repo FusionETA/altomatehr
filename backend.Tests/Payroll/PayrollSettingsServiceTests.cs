@@ -171,6 +171,19 @@ public class PayrollSettingsServiceTests : IDisposable
         Assert.Single(await _db.PayrollSettings.ToListAsync());
     }
 
+    // The payslip layout switch is off until a company turns it on, and is
+    // remembered like every other setting.
+    [Fact]
+    public async Task PayslipEarningsByType_IsOffUntilSaved_AndIsRemembered()
+    {
+        Assert.False((await _service.GetAsync()).PayslipEarningsByType);
+
+        var dto = Save();
+        dto.PayslipEarningsByType = true;
+        Assert.True((await _service.SaveAsync(dto)).PayslipEarningsByType);
+        Assert.True((await _db.PayrollSettings.SingleAsync()).PayslipEarningsByType);
+    }
+
     [Fact]
     public async Task TheFirstSave_PreservesCreatedAt()
     {

@@ -25,6 +25,10 @@ public class PayrollSettingsDto
     // What employees are told opens the PDF. Never the password itself.
     public string PayslipPasswordHint { get; set; } = string.Empty;
 
+    // Payslip layout: one total per pay type in Earnings, the lines behind it
+    // in a Breakdown section (PayrollSettings.PayslipEarningsByType).
+    public bool PayslipEarningsByType { get; set; }
+
     public bool SyncClaimsToXeroOnSubmit { get; set; }
     public bool SyncPayrollToXeroOnSubmit { get; set; }
     public string? XeroMappingJson { get; set; }
@@ -70,6 +74,10 @@ public class SavePayrollSettingsDto
     // Defaults to on, so a client that doesn't send it keeps today's
     // behaviour rather than silently stopping unpaid-leave deductions.
     public bool DockApprovedUnpaidLeave { get; set; } = true;
+
+    // Payslip layout only (PayrollSettings.PayslipEarningsByType). Off when a
+    // client doesn't send it: every line in Earnings by its own name.
+    public bool PayslipEarningsByType { get; set; }
 
     public bool SyncClaimsToXeroOnSubmit { get; set; }
     public bool SyncPayrollToXeroOnSubmit { get; set; }

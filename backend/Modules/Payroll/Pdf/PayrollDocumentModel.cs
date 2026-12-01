@@ -26,4 +26,8 @@ public sealed record PayrollDocumentModel
     // When the document was produced, Malaysian time — printed in the summary's
     // footer.
     public DateTime GeneratedAt { get; init; }
+
+    // PayrollSettings.PayslipEarningsByType, read once for the run so every
+    // payslip in a ZIP is laid out the same way.
+    public bool PayslipEarningsByType { get; init; }
 }

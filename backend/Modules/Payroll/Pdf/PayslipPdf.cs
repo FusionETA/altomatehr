@@ -198,6 +198,15 @@ public static class PayslipPdf
                 });
             });
 
+            // ---- Breakdown ----
+            // With earnings shown by type, the lines behind each total: one
+            // per outlet, say, or an OT line with its hours and rate. Only
+            // when Earnings itemised at all (the totals reconcile) — an
+            // imported payslip shows plain totals and has nothing to break down.
+            var breakdown = BuildEarningsBreakdown(model);
+            if (breakdown.Count > 0)
+                col.Item().PaddingTop(12).Element(c => BreakdownSection(c, breakdown));
+
             // ---- Overtime ----
             // What the one "Overtime" figure in Earnings is made of. Absent on
             // a payslip from before the rates were kept.
@@ -348,7 +357,46 @@ public static class PayslipPdf
     // TotalDeductions is — a PDF's bytes are a poor place to test what it
     // decided to print.
     public static List<(string Label, decimal Amount)> BuildEarningLines(PayslipPdfModel model) =>
-        PayslipDisplayLines.Earnings(model.LineItems).Select(l => (l.Label, l.Amount)).ToList();
+        (model.EarningsByType
+            ? PayslipDisplayLines.EarningsByType(model.LineItems).Totals
+            : PayslipDisplayLines.Earnings(model.LineItems))
+        .Select(l => (l.Label, l.Amount)).ToList();
+
+    // The Breakdown section's groups: empty unless earnings are shown by type
+    // AND Earnings itemised (its rows reconcile to gross).
+    public static IReadOnlyList<PayslipDisplayLines.BreakdownGroup> BuildEarningsBreakdown(PayslipPdfModel model)
+    {
+        if (!model.EarningsByType) return [];
+        var byType = PayslipDisplayLines.EarningsByType(model.LineItems);
+        return PayslipDisplayLines.EarningsReconcile(model.Payslip, byType.Totals) ? byType.Breakdown : [];
+    }
+
+    // Each pay type's lines under its name, its total on the type's own row
+    // so the section reads against the Earnings column above it.
+    private static void BreakdownSection(
+        IContainer container, IReadOnlyList<PayslipDisplayLines.BreakdownGroup> groups)
+    {
+        container.Column(section =>
+        {
+            PayrollPdfShared.SectionLabel(section, "Breakdown");
+            foreach (var group in groups)
+            {
+                section.Item().PaddingTop(4).PaddingVertical(1.5f).Row(row =>
+                {
+                    row.RelativeItem().Text(group.Label).FontSize(8.5f).SemiBold();
+                    row.ConstantItem(80).AlignRight().Text(PayrollPdfShared.Rm(group.Total)).FontSize(8.5f).SemiBold();
+                });
+                foreach (var line in group.Lines)
+                {
+                    section.Item().PaddingLeft(12).PaddingVertical(1f).Row(row =>
+                    {
+                        row.RelativeItem().Text(line.Label).FontSize(8.5f);
+                        row.ConstantItem(80).AlignRight().Text(PayrollPdfShared.Rm(line.Amount)).FontSize(8.5f);
+                    });
+                }
+            }
+        });
+    }
 
     // Itemise only when the rows account for gross exactly.
     public static bool EarningsReconcile(
@@ -425,4 +473,8 @@ public sealed record PayslipPdfModel
     // Set while the run is not yet approved ("Draft — not yet approved"): the
     // PDF is then a watermarked preview, not a payslip.
     public string? DraftLabel { get; init; }
+
+    // PayrollSettings.PayslipEarningsByType: one total per pay type in
+    // Earnings, the lines behind each in a Breakdown section.
+    public bool EarningsByType { get; init; }
 }

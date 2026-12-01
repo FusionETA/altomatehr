@@ -11,7 +11,11 @@ namespace AltomateHR.Api.Modules.Payroll;
 // disagreeing with the one their employer is looking at.
 public static class PayslipMapper
 {
-    public static PayslipDto ToDto(Payslip p, IReadOnlyList<PayslipLineItem> lineItems) => new()
+    // `earningsByType`: PayrollSettings.PayslipEarningsByType — Earnings as one
+    // total per pay type, with the lines behind each in EarningBreakdown. The
+    // PDF reads the same rule (PayslipPdf.BuildEarningLines).
+    public static PayslipDto ToDto(
+        Payslip p, IReadOnlyList<PayslipLineItem> lineItems, bool earningsByType = false) => new()
     {
         Id = p.Id,
         EmployeeProfileId = p.EmployeeProfileId,
@@ -100,7 +104,11 @@ public static class PayslipMapper
             Amount = r.Amount,
         }).ToList(),
         EarningLines = DisplayLines(
-            PayslipDisplayLines.Earnings(lineItems), l => PayslipDisplayLines.EarningsReconcile(p, l)),
+            earningsByType
+                ? PayslipDisplayLines.EarningsByType(lineItems).Totals
+                : PayslipDisplayLines.Earnings(lineItems),
+            l => PayslipDisplayLines.EarningsReconcile(p, l)),
+        EarningBreakdown = earningsByType ? Breakdown(p, lineItems) : null,
         // Plus an imported payslip's zakat / CP38, which no line item stands for.
         DeductionLines = DisplayLines(
             PayslipDisplayLines.Deductions(lineItems), l => PayslipDisplayLines.DeductionsReconcile(p, l))
@@ -111,6 +119,18 @@ public static class PayslipMapper
             .Select(l => new PayslipDisplayLineDto { Label = l.Label, Amount = l.Amount })
             .ToList(),
     };
+
+    private static List<PayslipBreakdownGroupDto>? Breakdown(Payslip p, IReadOnlyList<PayslipLineItem> lineItems)
+    {
+        var byType = PayslipDisplayLines.EarningsByType(lineItems);
+        if (!PayslipDisplayLines.EarningsReconcile(p, byType.Totals)) return null;
+        return byType.Breakdown.Select(g => new PayslipBreakdownGroupDto
+        {
+            Label = g.Label,
+            Total = g.Total,
+            Lines = g.Lines.Select(l => new PayslipDisplayLineDto { Label = l.Label, Amount = l.Amount }).ToList(),
+        }).ToList();
+    }
 
     private static List<PayslipDisplayLineDto>? DisplayLines(
         List<PayslipDisplayLines.Line> lines, Func<List<PayslipDisplayLines.Line>, bool> reconciles) =>

@@ -88,6 +88,7 @@ public class PayrollSettingsService : IPayrollSettingsService
                 settings.HrdfRate,
                 settings.AutoApplySocsoEisRelief,
                 settings.DockApprovedUnpaidLeave,
+                settings.PayslipEarningsByType,
             }));
 
         // EPF rates, the working-days rule and HRDF all change what a draft
@@ -219,6 +220,7 @@ public class PayrollSettingsService : IPayrollSettingsService
 
         settings.AutoApplySocsoEisRelief = dto.AutoApplySocsoEisRelief;
         settings.DockApprovedUnpaidLeave = dto.DockApprovedUnpaidLeave;
+        settings.PayslipEarningsByType = dto.PayslipEarningsByType;
 
         settings.SyncClaimsToXeroOnSubmit = dto.SyncClaimsToXeroOnSubmit;
         settings.SyncPayrollToXeroOnSubmit = dto.SyncPayrollToXeroOnSubmit;
@@ -245,6 +247,7 @@ public class PayrollSettingsService : IPayrollSettingsService
         AutoApplySocsoEisRelief = s.AutoApplySocsoEisRelief,
         DockApprovedUnpaidLeave = s.DockApprovedUnpaidLeave,
         LockPayslips = s.LockPayslips,
+        PayslipEarningsByType = s.PayslipEarningsByType,
         PayslipPasswordHint = PayslipLock.Hint,
         SyncClaimsToXeroOnSubmit = s.SyncClaimsToXeroOnSubmit,
         SyncPayrollToXeroOnSubmit = s.SyncPayrollToXeroOnSubmit,

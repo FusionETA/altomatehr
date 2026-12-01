@@ -181,7 +181,8 @@ public class PayrollRunService : IPayrollRunService
             .Select(m => m.EmployeeProfileId)
             .ToList();
 
-        var detail = BuildDetail(run, payslips, lineItems, memberIds);
+        var detail = BuildDetail(run, payslips, lineItems, memberIds,
+            (await _settings.GetEffectiveAsync()).PayslipEarningsByType);
         if (_scope is { IsLimited: true })
         {
             detail.Run = WithTotalsOf(run, payslips);
@@ -786,7 +787,8 @@ public class PayrollRunService : IPayrollRunService
 
         return new PayrollRunGenerateResult(true, new GeneratePayrollRunResultDto
         {
-            Detail = BuildDetail(run, payslips, lineItems, memberIds.ToList()),
+            Detail = BuildDetail(run, payslips, lineItems, memberIds.ToList(),
+                (await _settings.GetEffectiveAsync()).PayslipEarningsByType),
             PayslipCount = payslips.Count,
             SkippedEmployees = skipped,
         }, null);
@@ -2097,7 +2099,8 @@ public class PayrollRunService : IPayrollRunService
         PayrollRun run,
         IReadOnlyList<Payslip> payslips,
         IReadOnlyList<PayslipLineItem> lineItems,
-        List<string> memberIds)
+        List<string> memberIds,
+        bool earningsByType)
     {
         var byPayslip = lineItems
             .GroupBy(li => li.PayslipId, StringComparer.Ordinal)
@@ -2109,7 +2112,8 @@ public class PayrollRunService : IPayrollRunService
             Payslips = payslips
                 .Select(p => PayslipMapper.ToDto(
                     p,
-                    byPayslip.TryGetValue(p.Id, out var items) ? items : []))
+                    byPayslip.TryGetValue(p.Id, out var items) ? items : [],
+                    earningsByType))
                 .ToList(),
             MemberEmployeeProfileIds = memberIds,
             HasRoster = memberIds.Count > 0,

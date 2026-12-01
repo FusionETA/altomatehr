@@ -96,6 +96,22 @@ export function PayslipDetailModal({
               <Row label="Gross pay" value={payslip.grossPay} strong />
             </Group>
 
+            {/* With earnings shown by type, the lines behind each total. */}
+            {payslip.earningBreakdown && payslip.earningBreakdown.length > 0 ? (
+              <Group title="Breakdown">
+                {payslip.earningBreakdown.map((group, g) => (
+                  <div key={`${group.label}-${g}`}>
+                    <Row label={group.label} value={Math.abs(group.total)} negative={group.total < 0} strong />
+                    {group.lines.map((line, i) => (
+                      <div key={`${line.label}-${i}`} className="pl-4">
+                        <Row label={line.label} value={Math.abs(line.amount)} negative={line.amount < 0} />
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </Group>
+            ) : null}
+
             {payslip.overtimeRows.length > 0 ? <OvertimeTable rows={payslip.overtimeRows} /> : null}
 
             <Group title="Deductions">
