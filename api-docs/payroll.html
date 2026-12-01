@@ -483,6 +483,7 @@
               <tr><td><code>pcb</code></td><td>decimal</td><td>Tax actually taken from the employee's pay — includes any Additional PCB and <strong>excludes PCB the company paid for them</strong> (<code>pcbBorneByEmployer</code> on the payslip). Not the same as <code>pcb</code> on the payslip detail, which still contains the borne part.</td></tr>
               <tr><td><code>submittedAt</code></td><td>string?</td><td>ISO timestamp the run went live.</td></tr>
               <tr><td><code>pdfPasswordHint</code></td><td>string?</td><td>What opens the payslip PDF: <code>"your payslip password, shown at the top of your Payslips page in AltomateHR"</code>. Set while the company locks payslips, and also after it stops if this employee has a payslip password (copies they already hold still need it); <code>null</code> otherwise. The same on every row. Never the password itself.</td></tr>
+              <tr><td><code>pdfPasswordChangedAt</code></td><td>string?</td><td>When the employee's <em>current</em> payslip password was set, as a UTC ISO 8601 timestamp, so a client can tell which password a PDF downloaded earlier needs (compare it with the download date: a copy fetched before this moment may need a <a href="#not-for-keys">previous password</a>). <code>null</code> when <code>pdfPasswordHint</code> is <code>null</code>, and also for a password set before this date was kept. The same on every row.</td></tr>
             </tbody>
           </table>
         </div>
@@ -1575,11 +1576,73 @@
       <li><code>GET /payslips/password</code> and <code>PUT /payslips/password</code> (<code>{ "newPassword": "&hellip;" }</code>):
         an employee shows, or chooses, their own payslip password. A new one must be 8&ndash;64 characters, with no space at
         either end, and not the employee's sign-in password; the <code>PUT</code> is rate-limited.
-        (These replace <code>GET /payslips/{id}/pdf-password</code>, which no longer exists.)</li>
+        (These replace <code>GET /payslips/{id}/pdf-password</code>, which no longer exists.)
+        A change keeps the password it replaces in that employee's <a href="#password-history">password history</a>.
+        Besides the checks above, the <code>PUT</code> answers <code>400</code> <code>{ "error": "This payslip password was being changed at the same moment. Try again." }</code>
+        when it keeps losing a race with another change or reset; <code>404</code> when the caller has no employee profile.</li>
+      <li><code>GET /payslips/password/history</code> and <code>GET /payslips/password/history/{entryId}</code>:
+        an employee's previous payslip passwords. See <a href="#password-history">Payslip password history</a>.</li>
       <li><code>GET /payroll/runs/{id}/payslips/{employeeProfileId}/pdf-password</code>: shows a payroll admin that employee's single
         payslip password; <code>POST &hellip;/pdf-password/reset</code> replaces it with a new random one and returns it;
-        <code>GET /payroll/runs/{id}/payslip-passwords</code> lists which employees on the run have one. Each look and each reset is audited.</li>
+        <code>GET /payroll/runs/{id}/payslip-passwords</code> lists which employees on the run have one. Each look and each reset is audited. A reset keeps the password it replaces in the <a href="#password-history">password history</a>, and fails with
+        <code>409</code> <code>{ "error": "This payslip password was being changed at the same moment. Try again." }</code> when it keeps losing a race.</li>
+      <li><code>GET /payroll/runs/{id}/payslips/{employeeProfileId}/pdf-password/history</code> and <code>&hellip;/history/{entryId}</code>:
+        the same history for a payroll admin. See <a href="payroll-runs.html#password-history">Payroll runs</a>.</li>
     </ul>
+
+    <section class="section" id="password-history">
+      <h2>Payslip password history</h2>
+      <p>
+        A PDF can't be re-locked once it has been handed out, so a copy downloaded before the employee changed (or an admin reset)
+        their payslip password still needs the password of its day. Every change or reset therefore keeps the password it replaces. The
+        last <strong>5</strong> are kept per employee; older ones are dropped. Setting a password for the first time keeps nothing (there
+        was nothing to replace). Both endpoints below are <code>[HumanOnly]</code>: they carry <code>payroll:read</code> and the Payroll
+        module gate, but a key gets <code>403</code>. They are listed for completeness, not for integrations.
+      </p>
+
+      <section class="endpoint">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/payslips/password/history</span>
+          <span class="tag scope">payroll:read</span>
+        </div>
+        <p>The caller's previous payslip passwords, newest first, with no passwords in them. <strong>People only.</strong></p>
+        <h3>Response <code>200</code> &mdash; array (up to 5) of</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>id</code></td><td>string</td><td>The entry id, for the endpoint below.</td></tr>
+              <tr><td><code>usedFrom</code></td><td>string?</td><td>UTC ISO 8601: when that password was set. <code>null</code> for one set before this was kept.</td></tr>
+              <tr><td><code>usedUntil</code></td><td>string</td><td>UTC ISO 8601: when it was replaced.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Errors</h3>
+        <ul>
+          <li><code>403</code> &mdash; an API key, or no Payroll module on the plan.</li>
+          <li><code>404</code> empty body &mdash; the caller has no employee profile.</li>
+        </ul>
+        <p>An empty array when they have never changed it.</p>
+      </section>
+
+      <section class="endpoint">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/payslips/password/history/{entryId}</span>
+          <span class="tag scope">payroll:read</span>
+        </div>
+        <p>One previous password in clear, on request. Not audited (it is the caller's own). <strong>People only.</strong></p>
+        <h3>Response <code>200</code></h3>
+<pre><code>{ "password": "K7PM-X4QR" }</code></pre>
+        <h3>Errors</h3>
+        <ul>
+          <li><code>403</code> &mdash; an API key, or no Payroll module on the plan.</li>
+          <li><code>404</code> empty body &mdash; no profile, or no such entry for the caller.</li>
+          <li><code>409</code> <code>{ "error": "This payslip password can't be read on this server, so payslips can't be locked. Contact support." }</code> &mdash; the stored password can't be decrypted on this server.</li>
+        </ul>
+      </section>
+    </section>
     <p>
       Every other Payroll action documented here is reachable with a key. (Payroll run generation,
       submission, approval and statutory-file/document downloads are on

@@ -85,6 +85,26 @@ public class PayslipsController : ControllerBase
         return Ok(new Dtos.PayslipPdfPasswordDto { Password = result.Password! });
     }
 
+    // The caller's previous payslip passwords (the last few), newest first:
+    // dates only. A PDF downloaded back then still opens with the one of its
+    // day. People only.
+    [HumanOnly]
+    [RequireScope("payroll:read")]
+    [HttpGet("password/history")]
+    public async Task<IActionResult> GetPasswordHistory() =>
+        await _passwords.GetMyHistoryAsync() is { } history ? Ok(history) : NotFound();
+
+    // One of them, on request.
+    [HumanOnly]
+    [RequireScope("payroll:read")]
+    [HttpGet("password/history/{entryId}")]
+    public async Task<IActionResult> GetPreviousPassword(string entryId)
+    {
+        var result = await _passwords.GetMyPreviousAsync(entryId);
+        if (!result.Ok) return result.Error is null ? NotFound() : Conflict(new { error = result.Error });
+        return Ok(new Dtos.PayslipPdfPasswordDto { Password = result.Password! });
+    }
+
     // The caller chooses their own. Every payslip downloaded from now on
     // opens with it; copies they already have keep their old one.
     //

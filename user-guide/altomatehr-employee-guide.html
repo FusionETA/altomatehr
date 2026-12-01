@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 5abf8d2
+  user-guide-covered-up-to: cbf4446
 -->
 <html lang="en">
 <head>
@@ -933,12 +933,18 @@
         <span class="btn-name">Copy</span> to copy it (<span class="btn-name">Hide</span> hides it again). It starts as a
         random one like <em>K7PM-X4QR</em>, dash included. The payslip email says where to find it, and never contains the
         password itself. If you forget it, ask payroll: they can give you a new one.</li>
+      <li><strong>Since when, and earlier passwords</strong> — under the password, a line says <em>Current password since</em>
+        and a date. PDFs you downloaded before that date open with the password you had at the time. Press
+        <span class="btn-name">Previous passwords</span> (closed until you press it) to list your last 5 earlier passwords.
+        Each shows <em>Used</em> and the dates it was in use, with <span class="btn-name">Show</span> and
+        <span class="btn-name">Copy</span>. Pick the one whose dates cover the day you downloaded the PDF. Only the last 5
+        are kept, so a PDF from long ago may need one that's no longer listed.</li>
       <li><strong>Change your payslip password</strong> — press <span class="btn-name">Change</span> in the Payslip password
         box. The <em>Change payslip password</em> form asks for a <em>New payslip password</em> and
         <em>Confirm new payslip password</em>. Use at least 8 characters, and not the password you sign in with. Press
         <span class="btn-name">Save password</span>; you stay signed in. Payslips you download from then on, for any month,
-        open with the new password. Copies you already downloaded or were emailed still open with the old one, so keep it
-        in mind if you need to open those.</li>
+        open with the new password. Copies you already downloaded or were emailed still open with the old one, which is now
+        listed under <span class="btn-name">Previous passwords</span>. The same happens when payroll resets your password.</li>
     </ul>
     <p><strong>Form EA.</strong> Above your payslips and year tabs, a <strong>Form EA</strong> card has one row for each year you were
       paid in — your yearly statement of pay, for filing your income tax return. When every month of that year's payroll
@@ -959,8 +965,12 @@
           <p class="shot-cap">Deductions listed by name</p>
         </div>
         <div class="shot-item">
-          <img src="shots/employee/payslips-password-note.png" alt="The Payslips tab with the Payslip password box above the payslips, showing the password with Hide, Copy and Change buttons" loading="lazy">
-          <p class="shot-cap">Payslip password box</p>
+          <img src="shots/employee/payslips-password-note.png" alt="The Payslips tab with the Payslip password box above the payslips: the password with Hide, Copy and Change buttons, the Current password since line and Previous passwords" loading="lazy">
+          <p class="shot-cap">Payslip password box, with since when</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/employee/payslips-password-history.png" alt="The Payslip password box with Previous passwords opened: each earlier password listed with the dates it was used, a Show button, and a note that only the last 5 are kept" loading="lazy">
+          <p class="shot-cap">Previous passwords</p>
         </div>
         <div class="shot-item">
           <img src="shots/employee/payslips-password-change.png" alt="The Change payslip password form with New payslip password and Confirm new payslip password boxes, Save password and Cancel" loading="lazy">

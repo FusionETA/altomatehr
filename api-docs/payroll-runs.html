@@ -2117,7 +2117,7 @@ curl "https://&lt;api-host&gt;/payroll/runs/run_123/documents/bank-file?paymentD
     <section class="section">
       <h2>Not available to API keys</h2>
       <p>
-        These three <code>PayrollRunsController</code> actions are <code>[HumanOnly]</code>: they answer <code>403</code> to any key
+        These <code>PayrollRunsController</code> actions are <code>[HumanOnly]</code>: they answer <code>403</code> to any key
         even though they carry <code>payroll:read</code> or <code>payroll:write</code>. They exist for the AltomateHR app, because
         an employee's payslip password is never readable with a key:
       </p>
@@ -2128,6 +2128,26 @@ curl "https://&lt;api-host&gt;/payroll/runs/run_123/documents/bank-file?paymentD
         <li><code>POST /payroll/runs/{id}/payslips/{employeeProfileId}/pdf-password/reset</code> replaces it with a new random one and returns it
           (copies already sent keep their old password). Audited.</li>
         <li><code>GET /payroll/runs/{id}/payslip-passwords</code> lists the <code>employeeProfileIds</code> on the run who have a password.</li>
+      </ul>
+      <p>
+        A reset keeps the password it replaces. It answers <code>409</code> <code>{ "error": "This payslip password was being changed at the same moment. Try again." }</code>
+        when it keeps losing a race with another change or reset, and <code>409</code> with the "can't be read on this server" message when the secrets key is missing.
+        Both <code>404</code> with an empty body when the employee isn't on the run.
+      </p>
+      <h3 id="password-history">Previous payslip passwords</h3>
+      <p>
+        Each change or reset keeps the password it replaced, last <strong>5</strong> per employee, so an admin can open a copy sent
+        before the change. Both actions are <code>[HumanOnly]</code>, carry <code>payroll:read</code>, need the Payroll module, and
+        answer <code>404</code> (empty body) for an employee who isn't on the run.
+      </p>
+      <ul>
+        <li><code>GET /payroll/runs/{id}/payslips/{employeeProfileId}/pdf-password/history</code> &mdash; array, newest first, no passwords:
+          <code>{ "id": "…", "usedFrom": "2026-01-05T02:00:00Z" | null, "usedUntil": "2026-03-01T08:30:00Z" }</code>.
+          <code>usedFrom</code> is <code>null</code> for one set before the date was kept; an empty array when there is none.</li>
+        <li><code>GET /payroll/runs/{id}/payslips/{employeeProfileId}/pdf-password/history/{entryId}</code> &mdash; <code>{ "password": "K7PM-X4QR" }</code>.
+          <strong>Audited</strong> (<code>payroll.payslip-password.history-reveal</code>, naming the employee and the day it was in use until).
+          <code>404</code> for no such entry for that employee; <code>409</code> <code>{ "error": "This payslip password can't be read on this server, so payslips can't be locked. Contact support." }</code>
+          when it can't be decrypted.</li>
       </ul>
       <p>
         Every other action on <code>PayrollRunsController</code> is reachable with a scoped API key. All of them also require the <strong>Payroll</strong> module on

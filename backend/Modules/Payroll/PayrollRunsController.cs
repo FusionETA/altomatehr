@@ -326,6 +326,21 @@ public class PayrollRunsController : ControllerBase
     public async Task<IActionResult> ResetPayslipPassword(string id, string employeeProfileId) =>
         PasswordResult(await _passwords.ResetAsync(id, employeeProfileId));
 
+    // That person's previous payslip passwords (the last few), newest first:
+    // dates only — so an admin can find what opens a copy sent back then.
+    [HumanOnly]
+    [RequireScope("payroll:read")]
+    [HttpGet("{id}/payslips/{employeeProfileId}/pdf-password/history")]
+    public async Task<IActionResult> PayslipPasswordHistory(string id, string employeeProfileId) =>
+        await _passwords.HistoryOnRunAsync(id, employeeProfileId) is { } history ? Ok(history) : NotFound();
+
+    // One of them, on request. Audited.
+    [HumanOnly]
+    [RequireScope("payroll:read")]
+    [HttpGet("{id}/payslips/{employeeProfileId}/pdf-password/history/{entryId}")]
+    public async Task<IActionResult> PreviousPayslipPassword(string id, string employeeProfileId, string entryId) =>
+        PasswordResult(await _passwords.RevealPreviousAsync(id, employeeProfileId, entryId));
+
     private IActionResult PasswordResult(PayslipPasswordResult result) =>
         result.Ok
             ? Ok(new PayslipPdfPasswordDto { Password = result.Password! })

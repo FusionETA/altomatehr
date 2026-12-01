@@ -152,6 +152,28 @@ public class EmployeePayrollServiceTests : IDisposable
         Assert.Empty(await _service.GetMyPayslipsAsync());
     }
 
+    // Once they have a payslip password, every row says since when it's been
+    // their current one — an older download needs the one they had then.
+    [Fact]
+    public async Task MyPayslips_SaySinceWhenMyPasswordIsCurrent()
+    {
+        SeedPayslip(2026, 1);
+        SeedPayslip(2026, 2);
+        Assert.All(await _service.GetMyPayslipsAsync(), p => Assert.Null(p.PdfPasswordChangedAt));
+
+        var profile = _db.EmployeeProfiles.Single(p => p.Id == "emp-1");
+        profile.PayslipPasswordEncrypted = "sealed";
+        profile.PayslipPasswordChangedAt = new DateTime(2026, 11, 30, 2, 15, 0);
+        _db.SaveChanges();
+
+        var rows = await _service.GetMyPayslipsAsync();
+        Assert.All(rows, p =>
+        {
+            Assert.Equal(new DateTime(2026, 11, 30, 2, 15, 0), p.PdfPasswordChangedAt);
+            Assert.Equal(DateTimeKind.Utc, p.PdfPasswordChangedAt!.Value.Kind);
+        });
+    }
+
     [Fact]
     public async Task OnlyMyOwnPayslipsAreListed()
     {

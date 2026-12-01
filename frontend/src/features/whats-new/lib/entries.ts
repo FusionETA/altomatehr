@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 5abf8d2
+// whats-new-covered-up-to: cbf4446
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,15 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-01",
+    improved: [
+      "Your Payslips page now shows when your password became current. Older PDFs still open with the password you had before the change.",
+      "Below your current password, open Previous passwords to see your last 5 passwords and when each was in use — for PDFs you downloaded before a change.",
+      admins("On a payroll run's Payslips table, tap Previous passwords for each employee to see their last 5 passwords and when they were in use. Views are recorded in the activity log."),
+      admins("When you reset an employee's password or they change it, the old one joins the history so your team can unlock older PDFs with it."),
+    ],
+  },
   {
     date: "2026-11-30",
     title: "Statutory files and annual forms no longer count claims as pay",

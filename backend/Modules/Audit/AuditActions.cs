@@ -67,6 +67,8 @@ public static class AuditActions
     // their own is recorded too — never the password itself.
     public const string PayrollPayslipPasswordReveal = "payroll.payslip-password.reveal";
     public const string PayrollPayslipPasswordReset = "payroll.payslip-password.reset";
+    // ...and one of their PREVIOUS passwords, which opens copies sent back then.
+    public const string PayrollPayslipPasswordHistoryReveal = "payroll.payslip-password.history-reveal";
     public const string PayslipPasswordChange = "payslip-password.change";
 
     // Seeding a year of history writes SUBMITTED payslips that every later
@@ -240,6 +242,7 @@ public static class AuditActions
         [SupportLoginUnblock] = "Sign-in unblocked by support",
         [PayrollPayslipPasswordReveal] = "Payslip password shown to an admin",
         [PayrollPayslipPasswordReset] = "Payslip password reset by an admin",
+        [PayrollPayslipPasswordHistoryReveal] = "Previous payslip password shown to an admin",
         [PayslipPasswordChange] = "Payslip password changed",
         [AuthLogin] = "Signed in",
         [AuthLoginFailed] = "Failed sign-in",

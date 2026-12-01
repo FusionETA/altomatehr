@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 5abf8d2
+  user-guide-covered-up-to: cbf4446
 -->
 <html lang="en">
 <head>
@@ -1989,8 +1989,12 @@
           <p class="shot-cap">Searching a run's payslips</p>
         </div>
         <div class="shot-item">
-          <img src="shots/admin/payroll-payslip-password-row.png" alt="A payslip row in a run's Payslips table with the PDF password line, showing the password with Hide, Copy and Reset buttons" loading="lazy">
-          <p class="shot-cap">An employee's payslip password, with Reset</p>
+          <img src="shots/admin/payroll-payslip-password-row.png" alt="A payslip row in a run's Payslips table with the PDF password line, showing the password with Hide, Copy and Reset buttons and the Previous passwords line" loading="lazy">
+          <p class="shot-cap">An employee's payslip password, with Reset and Previous passwords</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/admin/payroll-payslip-password-history.png" alt="A payslip row with Previous passwords opened: each earlier password with the dates it was used and a Show button, and a note that only the last 5 are kept" loading="lazy">
+          <p class="shot-cap">An employee's previous passwords</p>
         </div>
       </div>
       <p class="shot-cap shot-cap-main">A payroll run</p>
@@ -2257,10 +2261,15 @@
       same password on every month's row for that person. Use it to pass the password to someone who doesn't sign in to
       AltomateHR. The password is only fetched when you press <span class="btn-name">Show</span>, and each look is recorded
       in the activity log.</p>
+    <p>Under that line, <span class="btn-name">Previous passwords</span> (closed until you press it) lists the last 5
+      passwords that person had before, each with <em>Used</em> and the dates it was in use, and its own
+      <span class="btn-name">Show</span> and <span class="btn-name">Copy</span>. Use it when someone can't open a PDF they
+      downloaded or were emailed earlier: pick the password whose dates cover that day. Only the last 5 are kept. Each
+      <span class="btn-name">Show</span> on a previous password is recorded in the activity log too.</p>
     <p>If someone has forgotten theirs, press <span class="btn-name">Reset</span> on their row. A box asks you to confirm;
       choose <span class="btn-name">Reset password</span> and they get a new random password, shown on the row straight away
       so you can tell them. It isn't emailed. Payslips downloaded or emailed from then on open with it; copies they already
-      have still open with the old one. Resets are recorded in the activity log too.</p>
+      have still open with the old one, which is added to their <span class="btn-name">Previous passwords</span>. Resets are recorded in the activity log too.</p>
     <p>If you switch passwords off later, anyone who already has a password keeps a <span class="btn-name">Show</span>
       button (without <span class="btn-name">Reset</span>), because payslips sent while it was on still need it. A note above
       the table says so.</p>

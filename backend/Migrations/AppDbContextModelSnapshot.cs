@@ -1507,6 +1507,9 @@ namespace AltomateHR.Api.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("varchar(80)");
 
+                    b.Property<DateTime?>("PayslipPasswordChangedAt")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("PayslipPasswordEncrypted")
                         .HasMaxLength(512)
                         .HasColumnType("varchar(512)");
@@ -3801,6 +3804,39 @@ namespace AltomateHR.Api.Migrations
                     b.HasIndex("PayslipId");
 
                     b.ToTable("PayslipLineItems");
+                });
+
+            modelBuilder.Entity("AltomateHR.Api.Modules.Payroll.Entities.PayslipPasswordHistory", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("EmployeeProfileId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("OrganizationId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("PasswordEncrypted")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<DateTime?>("UsedFrom")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("UsedUntil")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "EmployeeProfileId", "UsedUntil");
+
+                    b.ToTable("PayslipPasswordHistories");
                 });
 
             modelBuilder.Entity("AltomateHR.Api.Modules.Payroll.Entities.SalaryChange", b =>
