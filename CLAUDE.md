@@ -145,7 +145,11 @@ merge**, so their output ships in the same PR:
 6. If anything a user sees or does changed since the bookmark in the
    `user-guide/` pages, run **user-guide**. It retakes the affected
    screenshots on the local demo data. List any it couldn't take.
-7. Commit their edits on the branch, push, open the PR, merge once.
+7. Run **fah-check** (every time). It reads everything after its bookmark in
+   `backend/Modules/Fah/CLAUDE.md`, fixes FAH's out-of-date wording (screen
+   and menu names) and reports anything bigger: allow-list or MCP-tool
+   changes are shown to the user, not made.
+8. Commit their edits on the branch, push, open the PR, merge once.
 
 ### Which agent when
 
@@ -157,9 +161,10 @@ The main session decides; agents don't call each other.
 | `whats-new` | before a merge to main (every time; it skips invisible changes) | `frontend/src/features/whats-new/lib/entries.ts` |
 | `api-docs` | before a merge when `backend/Modules` changed; "document the API" | `api-docs/` |
 | `user-guide` | before a merge when a screen or flow changed; "update the guide" | `user-guide/` (text + screenshots, retaken via `qa/guide-shots/` on local demo data) |
+| `fah-check` | before a merge to main (every time); "check FAH" | FAH's wording in `backend/Modules/Fah/` + its bookmark; reports the rest |
 
-Independent ones (`whats-new`, `api-docs`, `user-guide`) can run in parallel
-after `bug-check` passes.
+Independent ones (`whats-new`, `api-docs`, `user-guide`, `fah-check`) can run
+in parallel after `bug-check` passes.
 
 ## Verify before saying done
 

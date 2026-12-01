@@ -299,7 +299,7 @@ public partial class FahImportService : IFahImportService
         var skipped = plan.Rows.Count - importing.Count;
         if (skipped > 0) text.Append($"\n{skipped} row(s) with problems or repeats were left out, as shown on the card.");
         text.Append("\nNo emails were sent. A new person's first password is their email followed by their birthday as MMDD; "
-            + "a welcome email can be sent from their page in Manage Employee.");
+            + "a welcome email can be sent from their page in Company/User → Manage User.");
         return (text.ToString(), result.Created + result.Updated > 0);
     }
 
