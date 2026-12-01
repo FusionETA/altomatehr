@@ -80,6 +80,16 @@ public class PayrollSettings : ITenantScoped
     // make drafts stale.
     public bool LockPayslips { get; set; }
 
+    // Payslip layout. On: Earnings shows ONE total per pay type (Overtime,
+    // Commission, Meal Allowance …) and the lines behind each total are
+    // listed in a "Breakdown" section under it, the way SQL Payroll's payslip
+    // reads. For a company whose pay arrives as several lines of one type —
+    // Ayu Borneo's ABPay timesheet posts a line per outlet ("Comm (SA / OUT)",
+    // "OT 60 hrs @ RM 22.31/hr (BB / OUT)"). Off (the default): every line
+    // sits in Earnings under its own name, as before. Display only — the
+    // figures, and what they total, are the same either way.
+    public bool PayslipEarningsByType { get; set; }
+
     // ---- Xero ----
 
     // Both are gated in the UI behind an active Xero connection.

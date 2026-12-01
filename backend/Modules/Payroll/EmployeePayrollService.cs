@@ -78,7 +78,8 @@ public class EmployeePayrollService : IEmployeePayrollService
         var payslip = await MineAsync(payslipId);
         if (payslip is null) return null;
 
-        return PayslipMapper.ToDto(payslip, await _payslips.GetLineItemsAsync(payslip.Id));
+        var byType = _settings is not null && (await _settings.GetEffectiveAsync()).PayslipEarningsByType;
+        return PayslipMapper.ToDto(payslip, await _payslips.GetLineItemsAsync(payslip.Id), byType);
     }
 
     public async Task<StatutoryFileResult> RenderMyPayslipPdfAsync(string payslipId)

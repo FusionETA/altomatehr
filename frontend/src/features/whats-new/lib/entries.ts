@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: cbf4446
+// whats-new-covered-up-to: 9621f42
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -30,6 +30,11 @@ export type WhatsNewEntry = {
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-01",
+    new: [
+      admins("New setting in Payroll → Settings → Payslip layout: show earnings by type. Each pay type, such as Overtime or Commission, then shows as one total. It's off by default."),
+      admins("With it on, a Breakdown under Earnings shows the lines behind each total, such as commission per outlet and overtime hours and rate. Amounts don't change."),
+      "If your company shows earnings by type, your payslip lists each pay type once, with a Breakdown below. The amounts are the same.",
+    ],
     improved: [
       "Your Payslips page now shows when your password became current. Older PDFs still open with the password you had before the change.",
       "Below your current password, open Previous passwords to see your last 5 passwords and when each was in use — for PDFs you downloaded before a change.",

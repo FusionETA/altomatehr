@@ -498,6 +498,27 @@ export function PayrollSettingsForm() {
             />
           </section>
 
+          {/* ── Payslip layout ─────────────────────────────────────── */}
+          <section className={CARD}>
+            <header className="mb-5">
+              <h3 className="text-[15px] font-semibold text-foreground">Payslip layout</h3>
+              <p className={HINT}>
+                How earnings are listed on the payslip. On: Earnings shows one total for each
+                pay type (Overtime, Commission, Meal Allowance…), and the lines behind each
+                total are listed in a Breakdown section below — one per outlet, say, or an
+                overtime line with its hours and rate. Off: every line is listed in Earnings by
+                its own name. The figures are the same either way.
+              </p>
+            </header>
+
+            <Toggle
+              id="payslipEarningsByType"
+              label="Show earnings by type, with a breakdown below"
+              checked={settings.payslipEarningsByType}
+              onChange={(payslipEarningsByType) => patchSettings({ payslipEarningsByType })}
+            />
+          </section>
+
           {/* ── SKBBK, read-only ───────────────────────────────────── */}
           <section className={CARD}>
             <header className="mb-3">
