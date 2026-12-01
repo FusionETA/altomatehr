@@ -44,6 +44,10 @@ public class PayslipPasswordService : IPayslipPasswordService
 
     // Can't be made or read here: no secrets key, or a password saved under a
     // key this server no longer has.
+    // Changed again and again underneath every retry (or the profile went).
+    public const string ChangedMeanwhile =
+        "This payslip password was being changed at the same moment. Try again.";
+
     public const string Unreadable =
         "This payslip password can't be read on this server, so payslips can't be locked. Contact support.";
 
@@ -77,8 +81,9 @@ public class PayslipPasswordService : IPayslipPasswordService
         }
 
         if (_secrets.Encrypt(newPassword) is not { } encrypted) return new(false, null, Unreadable);
-        await KeepPreviousAsync(profile);
-        await _profiles.SetPayslipPasswordAsync(profile.Id, encrypted);
+        // Keeps the password it replaces, for PDFs downloaded while it was current.
+        if (!await _history.ReplacePasswordAsync(profile.Id, encrypted, HistoryKept))
+            return new(false, null, ChangedMeanwhile);
 
         await _audit.WriteAsync(new AuditEvent(
             AuditActions.PayslipPasswordChange,
@@ -124,8 +129,8 @@ public class PayslipPasswordService : IPayslipPasswordService
 
         var password = PayslipLock.NewRandomPassword();
         if (_secrets.Encrypt(password) is not { } encrypted) return new(false, null, Unreadable);
-        await KeepPreviousAsync(profile);
-        await _profiles.SetPayslipPasswordAsync(profile.Id, encrypted);
+        if (!await _history.ReplacePasswordAsync(profile.Id, encrypted, HistoryKept))
+            return new(false, null, ChangedMeanwhile);
 
         var name = await NameOfAsync(profile);
         await _audit.WriteAsync(new AuditEvent(
@@ -174,7 +179,7 @@ public class PayslipPasswordService : IPayslipPasswordService
             var name = await NameOfAsync(profile);
             await _audit.WriteAsync(new AuditEvent(
                 AuditActions.PayrollPayslipPasswordHistoryReveal,
-                $"Showed {name}'s previous payslip password (in use until {entry.UsedUntil:d MMM yyyy})",
+                $"Showed {name}'s previous payslip password (in use until {InMalaysia(entry.UsedUntil):d MMM yyyy})",
                 TargetType: "EmployeeProfile",
                 TargetId: profile.Id,
                 Metadata: new { EmployeeName = name, PayrollRunId = runId, HistoryEntryId = entry.Id }));
@@ -182,19 +187,10 @@ public class PayslipPasswordService : IPayslipPasswordService
         return result;
     }
 
-    // A change or reset keeps the password it replaces: a PDF downloaded
-    // while it was current still opens with it. Only the last HistoryKept.
-    private async Task KeepPreviousAsync(EmployeeProfile profile)
-    {
-        if (profile.PayslipPasswordEncrypted is not { } current) return;
-        await _history.AddAndTrimAsync(new PayslipPasswordHistory
-        {
-            EmployeeProfileId = profile.Id,
-            PasswordEncrypted = current,
-            UsedFrom = profile.PayslipPasswordChangedAt is { } from ? DateTime.SpecifyKind(from, DateTimeKind.Utc) : null,
-            UsedUntil = DateTime.UtcNow,
-        }, HistoryKept);
-    }
+    // The day as the admin's screen shows it: stored UTC, read in Malaysia.
+    private static readonly TimeZoneInfo Myt = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kuala_Lumpur");
+    private static DateTime InMalaysia(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Myt);
 
     private async Task<IReadOnlyList<PayslipPasswordHistoryEntryDto>> HistoryOfAsync(string profileId) =>
         [.. (await _history.GetForProfileAsync(profileId)).Select(h => new PayslipPasswordHistoryEntryDto

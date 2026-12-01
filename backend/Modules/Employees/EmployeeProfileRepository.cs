@@ -100,16 +100,6 @@ public class EmployeeProfileRepository : IEmployeeProfileRepository
             .Select(p => p.Id)
             .ToListAsync();
 
-    public async Task SetPayslipPasswordAsync(string profileId, string encrypted)
-    {
-        var profile = await _db.EmployeeProfiles.FirstOrDefaultAsync(p => p.Id == profileId);
-        if (profile is null) return;
-        profile.PayslipPasswordEncrypted = encrypted;
-        profile.PayslipPasswordChangedAt = DateTime.UtcNow;
-        profile.UpdatedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync();
-    }
-
     public async Task<EmployeeProfile> AddAsync(EmployeeProfile profile)
     {
         var now = DateTime.UtcNow;

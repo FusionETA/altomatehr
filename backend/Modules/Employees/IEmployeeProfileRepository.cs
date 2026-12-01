@@ -41,13 +41,13 @@ public interface IEmployeeProfileRepository
     // The person's payslip password (EmployeeProfile.PayslipPasswordEncrypted),
     // for PayslipPasswordService only. Sets it unless one is already set and
     // returns the one stored now — two first downloads at once then agree on
-    // ONE password. Null when the profile isn't in this org. Both writes stamp
+    // ONE password. Null when the profile isn't in this org. Stamps
     // PayslipPasswordChangedAt.
     Task<string?> SetPayslipPasswordIfNoneAsync(string profileId, string encrypted) =>
         Task.FromResult<string?>(encrypted);
 
-    // Replaces it: the employee's change, or an admin's reset to random.
-    Task SetPayslipPasswordAsync(string profileId, string encrypted) => Task.CompletedTask;
+    // Replacing it (a change or reset) is PayslipPasswordHistoryRepository's
+    // ReplacePasswordAsync: it has to file the old one in the same step.
 
     // Which of these profiles (in the current org) have a payslip password.
     Task<List<string>> GetIdsWithPayslipPasswordAsync(IReadOnlyCollection<string> profileIds) =>
