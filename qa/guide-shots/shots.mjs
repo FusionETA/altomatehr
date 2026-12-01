@@ -837,6 +837,29 @@ const admin = {
     await page.evaluate(() => window.scrollBy(0, -120));
     await shoot(page, "admin", "payroll-payslip-password-row");
   },
+  // Same row, with its "Previous passwords" list opened (Evan has some from
+  // earlier changes and resets) and the newest one shown.
+  "payroll-payslip-password-history": async (page) => {
+    await inDemoCo(page);
+    await go(page, "payroll");
+    await clickText(page, "Payroll runs");
+    await clickText(page, "September 2026");
+    const box = page.getByPlaceholder("Search name, employee ID, or job title").filter({ visible: true }).first();
+    await box.waitFor({ timeout: 20000 });
+    await box.fill("evan");
+    await page.getByText("PDF password").first().waitFor({ timeout: 15000 });
+    await page.getByRole("button", { name: "Show", exact: true }).first().click();
+    await page.getByRole("button", { name: "Copy the PDF password" }).first().waitFor({ timeout: 15000 });
+    await page.getByRole("button", { name: /Previous passwords/ }).first().click();
+    await page.getByText(/Only the last 5 are kept/).first().waitFor({ timeout: 15000 });
+    await settle(page, 400);
+    await page.getByRole("button", { name: "Show", exact: true }).first().click();
+    await page.getByRole("button", { name: "Copy the PDF password" }).nth(1).waitFor({ timeout: 15000 });
+    await box.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await settle(page, 500);
+    await page.evaluate(() => window.scrollBy(0, -120));
+    await shoot(page, "admin", "payroll-payslip-password-history");
+  },
   // AB Test Co A's November 2026 draft (not stale, so the computed HRDF levy
   // shows greyed): one monthly employee's adjustments drawer, scrolled to the
   // Unpaid leave / Employer HRDF levy / Overtime boxes. Nothing is saved.
@@ -1345,6 +1368,25 @@ const evan = {
     await page.evaluate(() => window.scrollTo(0, 0));
     await settle(page, 400);
     await shoot(page, "employee", "payslips-password-note");
+  },
+  // The "Previous passwords" list opened under the Payslip password box, with
+  // the newest one shown.
+  "payslips-password-history": async (page) => {
+    await go(page, "payslips");
+    await page.getByText(/Your payslip PDFs are password-protected/).first().waitFor({ timeout: 15000 });
+    await page.getByRole("button", { name: "Show", exact: true }).first().click();
+    await page.getByRole("button", { name: "Copy the PDF password" }).first().waitFor({ timeout: 15000 });
+    await page.getByRole("button", { name: /Previous passwords/ }).first().click();
+    await page.getByText(/Only the last 5 are kept/).first().waitFor({ timeout: 15000 });
+    await settle(page, 400);
+    await page.getByRole("button", { name: "Show", exact: true }).first().click();
+    await page.getByRole("button", { name: "Copy the PDF password" }).nth(1).waitFor({ timeout: 15000 });
+    await settle(page, 400);
+    await page.getByText(/Your payslip PDFs are password-protected/).first().evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await settle(page, 500);
+    await page.evaluate(() => window.scrollBy(0, -110));
+    await settle(page, 400);
+    await shoot(page, "employee", "payslips-password-history");
   },
   // The "Change payslip password" form, filled in but never saved.
   "payslips-password-change": async (page) => {
