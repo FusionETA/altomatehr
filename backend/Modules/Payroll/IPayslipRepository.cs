@@ -86,19 +86,6 @@ public interface IPayslipRepository
     Task<IReadOnlyDictionary<string, PayrollYtdTotals>> GetYtdByEmployeeInOrgAsync(
         string organizationId, int year, int? beforeMonth = null);
 
-    // Year-to-date as a PAYSLIP shows it — gross, net and each contribution
-    // split employee/employer — through and including `month`.
-    //
-    // Different from GetYtdByEmployeeAsync in both shape and scope. That one
-    // feeds LHDN's formula and must count only what has actually been filed.
-    // This one is display: it counts submitted months AND `includeRunId`, so a
-    // payslip previewed from a draft run does not show a year-to-date that is
-    // mysteriously missing the very month being read. Once the run is
-    // submitted the two views agree, and there is no double counting because
-    // the run is named rather than added.
-    Task<IReadOnlyDictionary<string, PayslipYtdSummary>> GetYtdThroughPeriodAsync(
-        int year, int month, string? includeRunId);
-
     // Each person's months that sit in a SUBMITTED or PENDING_APPROVAL run,
     // optionally for one person. What a loan's "paid" and "locked" months
     // are read from: the borrower's own payslip, not just "the month has a
@@ -109,18 +96,3 @@ public interface IPayslipRepository
 }
 
 public sealed record PayslipFiledPeriod(string EmployeeProfileId, int Year, int Month, PayrollRunStatus Status);
-
-public sealed record PayslipYtdSummary
-{
-    public decimal Gross { get; init; }
-    public decimal Net { get; init; }
-    public decimal EpfEmployee { get; init; }
-    public decimal EpfEmployer { get; init; }
-    public decimal SocsoEmployee { get; init; }
-    public decimal SocsoEmployer { get; init; }
-    public decimal EisEmployee { get; init; }
-    public decimal EisEmployer { get; init; }
-    public decimal SkbbkEmployee { get; init; }
-    public decimal Pcb { get; init; }
-    public decimal Hrdf { get; init; }
-}

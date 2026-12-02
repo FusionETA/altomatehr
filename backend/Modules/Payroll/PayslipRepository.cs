@@ -118,48 +118,6 @@ public class PayslipRepository : IPayslipRepository
             .Select(m => m.Code)
             .ToHashSet(StringComparer.Ordinal);
 
-    public async Task<IReadOnlyDictionary<string, PayslipYtdSummary>> GetYtdThroughPeriodAsync(
-        int year, int month, string? includeRunId)
-    {
-        // Submitted months up to and including this one, plus the run being
-        // rendered — see the note on the interface for why the latter is here.
-        var runIds = await _db.PayrollRuns
-            .Where(r => r.PeriodYear == year
-                        && r.PeriodMonth <= month
-                        && (r.Status == PayrollRunStatus.SUBMITTED
-                            || (includeRunId != null && r.Id == includeRunId)))
-            .Select(r => r.Id)
-            .ToListAsync();
-
-        if (runIds.Count == 0) return new Dictionary<string, PayslipYtdSummary>();
-
-        var payslips = await _db.Payslips
-            .Where(p => runIds.Contains(p.PayrollRunId))
-            .ToListAsync();
-
-        return payslips
-            .GroupBy(p => p.EmployeeProfileId, StringComparer.Ordinal)
-            .ToDictionary(
-                g => g.Key,
-                g => new PayslipYtdSummary
-                {
-                    Gross = g.Sum(p => p.GrossPay),
-                    Net = g.Sum(p => p.NetPay),
-                    EpfEmployee = g.Sum(p => p.EpfEmployee),
-                    EpfEmployer = g.Sum(p => p.EpfEmployer),
-                    SocsoEmployee = g.Sum(p => p.SocsoEmployee),
-                    SocsoEmployer = g.Sum(p => p.SocsoEmployer),
-                    EisEmployee = g.Sum(p => p.EisEmployee),
-                    EisEmployer = g.Sum(p => p.EisEmployer),
-                    SkbbkEmployee = g.Sum(p => p.SkbbkEmployee),
-                    // Tax actually withheld, so Additional PCB is included —
-                    // unlike the MTD formula's X, which must exclude it.
-                    Pcb = g.Sum(p => p.Pcb + p.VoluntaryPcb),
-                    Hrdf = g.Sum(p => p.Hrdf),
-                },
-                StringComparer.Ordinal);
-    }
-
     public Task<IReadOnlyDictionary<string, PayrollYtdTotals>> GetYtdByEmployeeAsync(
         int year, string? excludeRunId) =>
         ComputeYtdAsync(year, excludeRunId, organizationId: null, beforeMonth: null);
