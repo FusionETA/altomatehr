@@ -164,7 +164,7 @@ public class StatutoryFileService : IStatutoryFileService
             return StatutoryFileResult.Refused("That employee has no payslip on this run.");
         }
 
-        var (payslip, _) = await BuildPayslipAsync(model, row);
+        var payslip = await BuildPayslipAsync(model, row);
         var pdf = PayslipPdf.Render(payslip with { DraftLabel = IsPreview(model.Run) ? model.StatusLabel : null });
 
         // Every copy is locked when the company asks for it — the admin's
@@ -203,10 +203,6 @@ public class StatutoryFileService : IStatutoryFileService
                 "Run payroll before downloading the payslips.");
         }
 
-        // The YTD read is one query for the whole run, so it is hoisted out
-        // rather than repeated per employee.
-        var ytd = await _payslips.GetYtdThroughPeriodAsync(
-            model.Run.PeriodYear, model.Run.PeriodMonth, model.Run.Id);
         var lineItems = (await _payslips.GetLineItemsForRunAsync(model.Run.Id))
             .GroupBy(li => li.PayslipId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<Entities.PayslipLineItem>)g.ToList(),
@@ -244,7 +240,7 @@ public class StatutoryFileService : IStatutoryFileService
                 var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
 
                 await using var stream = entry.Open();
-                var pdf = PayslipPdf.Render(BuildPayslipModel(model, row, ytd, lineItems));
+                var pdf = PayslipPdf.Render(BuildPayslipModel(model, row, lineItems));
                 if (passwords.TryGetValue(row.Payslip.Id, out var password))
                     pdf = PayslipLock.Lock(pdf, password);
                 await stream.WriteAsync(pdf);
@@ -829,32 +825,26 @@ public class StatutoryFileService : IStatutoryFileService
         return collapsed.Length > 80 ? collapsed[..80] : collapsed;
     }
 
-    private async Task<(PayslipPdfModel Model, PayslipYtdSummary Ytd)> BuildPayslipAsync(
+    private async Task<PayslipPdfModel> BuildPayslipAsync(
         PayrollDocumentModel model, StatutoryEmployeeRow row)
     {
-        var ytd = await _payslips.GetYtdThroughPeriodAsync(
-            model.Run.PeriodYear, model.Run.PeriodMonth, model.Run.Id);
-
         var lineItems = (await _payslips.GetLineItemsForRunAsync(model.Run.Id))
             .GroupBy(li => li.PayslipId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<Entities.PayslipLineItem>)g.ToList(),
                 StringComparer.Ordinal);
 
-        var built = BuildPayslipModel(model, row, ytd, lineItems);
-        return (built, built.Ytd);
+        return BuildPayslipModel(model, row, lineItems);
     }
 
     private static PayslipPdfModel BuildPayslipModel(
         PayrollDocumentModel model,
         StatutoryEmployeeRow row,
-        IReadOnlyDictionary<string, PayslipYtdSummary> ytd,
         IReadOnlyDictionary<string, IReadOnlyList<Entities.PayslipLineItem>> lineItems) => new()
         {
             Payslip = row.Payslip,
             OrganizationName = model.OrganizationName,
             PeriodLabel = PayrollPeriodLabel.For(model.Run.PeriodYear, model.Run.PeriodMonth),
             IssueDate = model.IssueDate,
-            Ytd = ytd.GetValueOrDefault(row.Payslip.EmployeeProfileId) ?? new PayslipYtdSummary(),
             LineItems = lineItems.GetValueOrDefault(row.Payslip.Id) ?? [],
             IdNumber = row.IdNumber,
             EpfNumber = row.EpfNumber,

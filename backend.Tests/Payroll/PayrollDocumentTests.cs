@@ -146,7 +146,6 @@ public class PayrollDocumentTests
             OrganizationName = "Globe Engineering Sdn Bhd",
             PeriodLabel = "March 2026",
             IssueDate = new DateTime(2026, 3, 31),
-            Ytd = new PayslipYtdSummary(),
         })));
     }
 
@@ -174,7 +173,6 @@ public class PayrollDocumentTests
             OrganizationName = "Globe Engineering Sdn Bhd",
             PeriodLabel = "March 2026",
             IssueDate = new DateTime(2026, 3, 31),
-            Ytd = new PayslipYtdSummary { Gross = 15000m, Net = 12916.05m },
         };
 
         Assert.True(IsPdf(PayslipPdf.Render(model)));
@@ -194,7 +192,6 @@ public class PayrollDocumentTests
             OrganizationName = "Globe Engineering Sdn Bhd",
             PeriodLabel = "June 2026",
             IssueDate = new DateTime(2026, 6, 30),
-            Ytd = new PayslipYtdSummary { Gross = 30000m, SkbbkEmployee = 5.40m },
             LineItems =
             [
                 new PayslipLineItem

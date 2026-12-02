@@ -83,7 +83,6 @@ public class PayslipLockTests
         OrganizationName = "Globe Engineering Sdn Bhd",
         PeriodLabel = "January 2026",
         IssueDate = new DateTime(2026, 1, 31),
-        Ytd = new PayslipYtdSummary(),
     });
 
     // Opening a PDF with qpdf, the way a viewer would: true when `password`
@@ -128,8 +127,19 @@ public class PayslipLockTests
     [Fact]
     public void Lock_LeavesNoTempFilesBehind()
     {
-        var before = Directory.GetFiles(Path.GetTempPath(), "payslip-*.pdf").Length;
-        PayslipLock.Lock(APayslip(), "secret");
-        Assert.Equal(before, Directory.GetFiles(Path.GetTempPath(), "payslip-*.pdf").Length);
+        // A folder of its own: tests run in parallel, and counting files in
+        // the shared temp folder also counted other tests' payslips mid-lock.
+        var directory = Directory.CreateTempSubdirectory("payslip-lock-test-").FullName;
+        try
+        {
+            var locked = PayslipLock.Lock(APayslip(), "secret", directory);
+
+            Assert.NotEmpty(locked);
+            Assert.Empty(Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 }

@@ -277,44 +277,6 @@ public static class PayslipPdf
                     }
                 });
             }
-
-            // ---- Year to date ----
-            col.Item().PaddingTop(14).Column(section =>
-            {
-                PayrollPdfShared.SectionLabel(section, $"Year to date (through {model.PeriodLabel})");
-
-                PayrollPdfShared.AmountRow(section, "Gross pay", model.Ytd.Gross);
-                PayrollPdfShared.AmountRow(section, "Net pay", model.Ytd.Net);
-
-                section.Item().PaddingTop(6).Table(table =>
-                {
-                    table.ColumnsDefinition(c =>
-                    {
-                        c.RelativeColumn();
-                        c.ConstantColumn(70);
-                        c.ConstantColumn(70);
-                        c.ConstantColumn(70);
-                    });
-
-                    table.Header(h =>
-                    {
-                        HeaderCell(h, "");
-                        HeaderCell(h, "Employee", right: true);
-                        HeaderCell(h, "Employer", right: true);
-                        HeaderCell(h, "Total", right: true);
-                    });
-
-                    MatrixRow(table, "EPF", model.Ytd.EpfEmployee, model.Ytd.EpfEmployer);
-                    MatrixRow(table, "SOCSO", model.Ytd.SocsoEmployee, model.Ytd.SocsoEmployer);
-                    MatrixRow(table, "EIS", model.Ytd.EisEmployee, model.Ytd.EisEmployer);
-
-                    if (model.Ytd.SkbbkEmployee > 0m)
-                        MatrixRow(table, "SKBBK", model.Ytd.SkbbkEmployee, 0m);
-
-                    MatrixRow(table, "PCB", model.Ytd.Pcb, 0m);
-                    MatrixRow(table, "HRDF", 0m, model.Ytd.Hrdf);
-                });
-            });
         });
     }
 
@@ -338,17 +300,6 @@ public static class PayslipPdf
 
         (right ? cell.AlignRight() : cell)
             .Text(text).FontSize(7.5f).FontColor(PayrollPdfShared.Muted);
-    }
-
-    private static void MatrixRow(TableDescriptor table, string label, decimal employee, decimal employer)
-    {
-        table.Cell().PaddingVertical(1.5f).Text(label).FontSize(8.5f);
-        table.Cell().PaddingVertical(1.5f).AlignRight()
-            .Text(PayrollPdfShared.Rm(employee)).FontSize(8.5f);
-        table.Cell().PaddingVertical(1.5f).AlignRight()
-            .Text(PayrollPdfShared.Rm(employer)).FontSize(8.5f);
-        table.Cell().PaddingVertical(1.5f).AlignRight()
-            .Text(PayrollPdfShared.Rm(employee + employer)).FontSize(8.5f).SemiBold();
     }
 
     // The cash lines making up the Earnings column — see
@@ -456,7 +407,6 @@ public sealed record PayslipPdfModel
     public required string OrganizationName { get; init; }
     public required string PeriodLabel { get; init; }
     public required DateTime IssueDate { get; init; }
-    public required PayslipYtdSummary Ytd { get; init; }
 
     public IReadOnlyList<PayslipLineItem> LineItems { get; init; } = [];
 

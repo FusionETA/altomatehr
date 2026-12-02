@@ -61,13 +61,16 @@ public static class PayslipLock
     // thrown away — nobody needs to lift the restrictions on a payslip.
     //
     // qpdf works on files, so this goes through two temp files, always
-    // deleted.
-    public static byte[] Lock(byte[] pdf, string password)
+    // deleted. `tempDirectory` is the system temp folder unless given — a test
+    // passes its own, so it can check this call's files are gone without
+    // other tests' files in the shared folder getting in the way.
+    public static byte[] Lock(byte[] pdf, string password, string? tempDirectory = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(password);
 
-        var input = Path.Combine(Path.GetTempPath(), $"payslip-{Guid.NewGuid():N}.pdf");
-        var output = Path.Combine(Path.GetTempPath(), $"payslip-{Guid.NewGuid():N}-locked.pdf");
+        var directory = tempDirectory ?? Path.GetTempPath();
+        var input = Path.Combine(directory, $"payslip-{Guid.NewGuid():N}.pdf");
+        var output = Path.Combine(directory, $"payslip-{Guid.NewGuid():N}-locked.pdf");
         try
         {
             File.WriteAllBytes(input, pdf);
