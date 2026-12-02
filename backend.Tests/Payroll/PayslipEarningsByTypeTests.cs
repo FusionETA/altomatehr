@@ -129,7 +129,6 @@ public class PayslipEarningsByTypeTests
             OrganizationName = "Ayu Borneo (Management) Sdn Bhd",
             PeriodLabel = "October 2026",
             IssueDate = new DateTime(2026, 10, 31),
-            Ytd = new PayslipYtdSummary(),
             LineItems = lines,
             EarningsByType = byType,
         };

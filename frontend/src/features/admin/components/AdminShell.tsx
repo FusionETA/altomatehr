@@ -14,7 +14,6 @@ import { useAccountTerms } from "@/features/settings/lib/account-terms";
 import { EmployeesSettings } from "@/features/settings/components/EmployeesSettings";
 import { OrganizationSettings } from "@/features/settings/components/OrganizationSettings";
 import { PoliciesSettings } from "@/features/settings/components/PoliciesSettings";
-import { AdminsSettings } from "@/features/settings/components/AdminsSettings";
 import { NotificationsSettings } from "@/features/settings/components/NotificationsSettings";
 import { ApiIntegrationsSettings } from "@/features/settings/components/ApiIntegrationsSettings";
 import { ApiMonitoringPanel } from "@/features/api-monitoring/components/ApiMonitoringPanel";
@@ -493,8 +492,6 @@ function AdminContent({
       return <PoliciesSettings />;
     case "settings-notifications":
       return <NotificationsSettings />;
-    case "settings-admins":
-      return <AdminsSettings />;
     case "settings-api":
       return <ApiIntegrationsSettings organizationName={user.activeOrganizationName} />;
     case "settings-api-monitoring":

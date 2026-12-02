@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 9621f42
+  user-guide-covered-up-to: 68a3030
 -->
 <html lang="en">
 <head>
@@ -348,7 +348,7 @@
       <thead><tr><th></th><th>Owner</th><th>Admin</th></tr></thead>
       <tbody>
         <tr><td>Everything in the admin portal</td><td class="yes">Yes</td><td>Yes, unless the owner narrows it — a page an admin hasn't been given doesn't appear in their sidebar</td></tr>
-        <tr><td>System Settings → Admins (add admins, choose what they see)</td><td class="yes">Yes</td><td class="no">No</td></tr>
+        <tr><td>Company/User → Manage User → adding admins and choosing what they see</td><td class="yes">Yes</td><td class="no">No</td></tr>
         <tr><td>Set another person's password</td><td class="yes">Yes</td><td>Yes — except an owner's</td></tr>
       </tbody>
     </table></div>
@@ -586,8 +586,8 @@
         <p>Under <strong>Leave entitlements</strong> you set the days per year for each leave type, or leave a box blank to
           use the leave type's default. A line there reminds you that staff always get at least the Employment Act
           minimum for their years of service, whatever the policy says (see <a href="#leave">Leave</a>).</p>
-        <p>Every admin can edit the policies their access covers, so there's nothing to switch on for Policies under
-          <strong>Admins</strong>. An admin limited to some policies sees only those; a policy that also applies to the
+        <p>Every admin can edit the policies their access covers, so there's nothing to switch on for Policies in an admin's
+          access. An admin limited to some policies sees only those; a policy that also applies to the
           company's admins or owner shows <em>Owner only</em> where <span class="btn-name">Edit</span> would be. Only the
           owner sees <span class="btn-name">New policy</span>, <span class="btn-name">Make default</span> and
           <span class="btn-name">Archive</span> / <span class="btn-name">Restore</span>; an admin sees a short note
@@ -620,69 +620,9 @@
           reminder goes once per date; changing the date on the employee record restarts them. A document that has
           already expired when it's first noticed gets one reminder. Opening an admin's reminder takes them to that
           person's record, at the date field.</p></li>
-      <li><h4>Admins <span class="badge owner">Owner only</span></h4>
-        <p>Add admins and decide how far each one can go. Owners are listed too, marked <em>Owner · full access</em> —
-          an owner's access can't be restricted. Each admin row shows their name with their login email underneath, a one-line summary (for example
-          <em>5 modules (3 view only) · 1 policy · no settings</em>) and three buttons:</p>
-        <ul>
-          <li><span class="btn-name">Edit</span> — opens <strong>Edit admin</strong> to change their
-            <strong>Name</strong> and <strong>Email</strong>, then <span class="btn-name">Save</span>. The email is the one
-            they sign in with, and it changes in every company they belong to. If that login also opens a company you
-            don't own, the email can't be changed here and the dialog tells you to ask Altomate support; the name can
-            still be changed.</li>
-          <li><span class="btn-name">Manage access</span> — opens a dialog with three tabs, then
-            <span class="btn-name">Save</span>:
-            <ul>
-              <li><strong>Modules</strong> — tick <em>All modules, full control</em>, or set each module
-                (Employees, Leave, Projects, Teams, Claim item types / Chart of accounts, Overtime, Claims, Attendance, Payroll, Documents,
-                Activity log) to <span class="btn-name">Off</span>, <span class="btn-name">View</span> or
-                <span class="btn-name">Manage</span>. <em>View</em> lets them see the screens and download what's
-                there; <em>Manage</em> also lets them edit, approve and run. A module set to Off disappears from that
-                admin's sidebar.</li>
-              <li><strong>Employees</strong> — <em>All employees</em>, or <em>Only employees on these policies</em>
-                with the policies ticked. Everyone else is hidden from that admin in employees, payroll, claims, leave
-                and attendance. With Payroll at <span class="btn-name">Manage</span>, an admin limited to some policies can
-                start payroll runs for their own people and run, submit, approve, revert and file any run made up only of
-                them; see <a href="#payroll-limited">Running payroll as an admin limited to some policies</a>.
-                They can still create teams and change any team made up only of their own people; see
-                <a href="#structure">Company Structure &amp; approvals</a>.</li>
-              <li><strong>Settings</strong> — <em>Can change company settings</em>. Turn it off to let someone work
-                (run payroll, approve, edit employees) without changing how the company is set up. It covers
-                Organization, Work Schedule, Payroll settings, company and statutory details, portal logins and the Xero
-                connection. Claim item types and Projects follow their own module level.</li>
-            </ul></li>
-          <li><span class="btn-name">Remove</span> — takes the person off as an admin straight away (you confirm
-            first). Their login isn't deleted, and you can add them again later. If they are also on the staff
-            (Employee &amp; admin), they stay on the staff as an employee or supervisor — still paid, with their own
-            portal — and only lose admin access.</li>
-        </ul>
-        <p>Only the owner can add admins or change admin access. To add someone, open the <strong>Add admin</strong> tab, enter their name and email (and a temporary password
-          for a new account), and press <span class="btn-name">Add admin</span>. <strong>Manage access</strong> opens
           straight away so you can set their limits — a new admin starts with full access until you do.</p></li>
     </ol>
     
-    <figure class="shot" data-place="System Settings">
-      <div class="shot-grid" data-orient="screen">
-        <div class="shot-item">
-          <img src="shots/admin/admins-list.png" alt="System Settings → Admins: the owner marked full access, and two admin rows, each with the login email under the name and Edit, Manage access and Remove buttons" loading="lazy">
-          <p class="shot-cap">Admins</p>
-        </div>
-        <div class="shot-item">
-          <img src="shots/admin/admins-edit.png" alt="The Edit admin dialog with the Name and Email boxes, a note that the email changes in every company they belong to, and Cancel and Save" loading="lazy">
-          <p class="shot-cap">Edit admin</p>
-        </div>
-        <div class="shot-item">
-          <img src="shots/admin/admins-access-modules.png" alt="The Manage access dialog on its Modules tab, with Off, View and Manage for each module" loading="lazy">
-          <p class="shot-cap">Modules tab</p>
-        </div>
-        <div class="shot-item">
-          <img src="shots/admin/admins-access-employees.png" alt="The Manage access dialog on its Employees tab, limited to employees on the Full-time policy, with the payroll note" loading="lazy">
-          <p class="shot-cap">Employees tab</p>
-        </div>
-      </div>
-      <p class="shot-cap shot-cap-main">Admins and Manage access</p>
-    </figure>
-
     <figure class="shot" data-place="System Settings">
       <div class="shot-grid" data-orient="screen">
         <div class="shot-item">
@@ -1021,16 +961,51 @@
           <strong>Letters</strong> card with the <a href="#letters">HR letters</a> kept for this person</td></tr>
         <tr><td><strong>Admin access</strong> <span class="badge owner">Owner only</span></td><td>Shown only to the owner.
           <span class="btn-name">Give admin access</span> makes an employee an Employee &amp; admin (then set their limits);
-          <span class="btn-name">Edit access</span> changes them; <span class="btn-name">Remove admin access</span>
+          <span class="btn-name">Edit access</span> changes them (same Manage access dialog as for admin-only people); <span class="btn-name">Remove admin access</span>
           takes the admin side away and keeps them on the staff</td></tr>
       </tbody>
     </table></div>
     <h3>Admin access, and admin-only people</h3>
+    <p>This is the only place admins are managed, and only the owner sees it. To add one, press
+      <span class="btn-name">Add user</span> and choose <strong>Admin only</strong> (or <strong>Employee &amp; admin</strong>),
+      then set their access. Owners are never restricted: an owner's access can't be narrowed.</p>
     <ul>
       <li>Open an <strong>Admin only</strong> person (the owner sees them in the <em>admin only</em> box) and you get a
-        simpler page: their access, with <span class="btn-name">Edit access</span> and
-        <span class="btn-name">Remove admin access</span> (for them it removes them from the company; their login isn't deleted),
-        and an <strong>Employee record</strong> card. Pick <em>Employee</em> or <em>Supervisor</em> and press
+        simpler page: an <strong>Admin access</strong> card with a one-line summary of their access (for example
+        <em>5 modules (3 view only) · 1 policy · no settings</em>) and three buttons, plus an <strong>Employee record</strong> card.
+        <ul>
+          <li><span class="btn-name">Edit details</span> — opens <strong>Edit admin</strong> to change their
+            <strong>Name</strong> and <strong>Email</strong>, then <span class="btn-name">Save</span>. The email is the one
+            they sign in with, and it changes in every company they belong to. If that login also opens a company you
+            don't own, the email can't be changed here and the dialog tells you to ask Altomate support; the name can
+            still be changed. (For an Employee &amp; admin, change the name and email on their employee record instead.)</li>
+          <li><span class="btn-name">Edit access</span> — opens a <strong>Manage access</strong> dialog with three tabs, then
+            <span class="btn-name">Save</span>:
+            <ul>
+              <li><strong>Modules</strong> — tick <em>All modules, full control</em>, or set each module
+                (Employees, Leave, Projects, Teams, Claim item types / Chart of accounts, Overtime, Claims, Attendance, Payroll, Documents,
+                Activity log) to <span class="btn-name">Off</span>, <span class="btn-name">View</span> or
+                <span class="btn-name">Manage</span>. <em>View</em> lets them see the screens and download what's
+                there; <em>Manage</em> also lets them edit, approve and run. A module set to Off disappears from that
+                admin's sidebar.</li>
+              <li><strong>Employees</strong> — <em>All employees</em>, or <em>Only employees on these policies</em>
+                with the policies ticked. Everyone else is hidden from that admin in employees, payroll, claims, leave
+                and attendance. With Payroll at <span class="btn-name">Manage</span>, an admin limited to some policies can
+                start payroll runs for their own people and run, submit, approve, revert and file any run made up only of
+                them; see <a href="#payroll-limited">Running payroll as an admin limited to some policies</a>.
+                They can still create teams and change any team made up only of their own people; see
+                <a href="#structure">Company Structure &amp; approvals</a>.</li>
+              <li><strong>Settings</strong> — <em>Can change company settings</em>. Turn it off to let someone work
+                (run payroll, approve, edit employees) without changing how the company is set up. It covers
+                Organization, Work Schedule, Payroll settings, company and statutory details, portal logins and the Xero
+                connection. Claim item types and Projects follow their own module level.</li>
+            </ul>A new admin starts with full access until you set their limits.</li>
+          <li><span class="btn-name">Remove admin access</span> — takes the person off as an admin straight away (you confirm
+            first). For an admin-only person that removes them from the company; their login isn't deleted, and you can add them
+            again later. An Employee &amp; admin stays on the staff as an employee or supervisor — still paid, with their own
+            portal — and only loses admin access.</li>
+        </ul>
+        On the <strong>Employee record</strong> card, pick <em>Employee</em> or <em>Supervisor</em> and press
         <span class="btn-name">Create employee record</span> to put them on the staff as well.</li>
       <li><strong>Your own record.</strong> If you are an Employee &amp; admin, you can't change your own salary, payroll
         adjustments, loans, leave or your own rows in an import from the admin portal. Ask another admin or the owner.
@@ -1046,6 +1021,18 @@
         <div class="shot-item">
           <img src="shots/admin/user-admin-only.png" alt="An admin-only person's page with their access and the Create employee record card" loading="lazy">
           <p class="shot-cap">Admin only person</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/admin/admins-edit.png" alt="The Edit admin dialog with the Name and Email boxes, a note that the email changes in every company they belong to, and Cancel and Save" loading="lazy">
+          <p class="shot-cap">Edit details</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/admin/admins-access-modules.png" alt="The Manage access dialog on its Modules tab, with Off, View and Manage for each module" loading="lazy">
+          <p class="shot-cap">Edit access: Modules tab</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/admin/admins-access-employees.png" alt="The Manage access dialog on its Employees tab, limited to employees on the Full-time policy, with the payroll note" loading="lazy">
+          <p class="shot-cap">Edit access: Employees tab</p>
         </div>
       </div>
       <p class="shot-cap shot-cap-main">Admin access</p>
@@ -2643,7 +2630,7 @@
       <strong>Probation (months)</strong> and <strong>Confirmation date</strong>.</p>
 
     <div class="note"><span class="nt">Who can use it</span>
-      <p><strong>Documents</strong> is one of the modules in System Settings → Admins → Manage access. <em>View</em>
+      <p><strong>Documents</strong> is one of the modules in Company/User → Manage User → an admin's <strong>Admin access</strong> → <strong>Edit access</strong>. <em>View</em>
         lets an admin see templates and letters and download them; <em>Manage</em> also lets them write and delete
         templates and make and delete letters. Because a letter prints the employee's record, they also need access to
         <strong>Employees</strong> — without it the Letters list says <em>You need access to Employees to view saved

@@ -25,7 +25,6 @@ public class PayslipEarningLinesTests
             OrganizationName = "Globe Engineering Sdn Bhd",
             PeriodLabel = "November 2026",
             IssueDate = new DateTime(2026, 11, 30),
-            Ytd = new PayslipYtdSummary { Gross = gross, Net = gross },
         };
 
     private static PayslipLineItem Line(PayslipLineKind kind, string label, decimal amount, string? category = null) =>

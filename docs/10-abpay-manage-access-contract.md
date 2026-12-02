@@ -19,7 +19,7 @@ filters what it shows to what that endpoint allows.
 
 Read this before mapping anything — the model is not "a list of employees".
 An **Owner is never restricted**; only an **Admin** can be. The Owner sets
-three independent limits per admin (`Settings → Admins → Manage access`):
+three independent limits per admin (`Company/User → Manage User → a person → Edit access`):
 
 | Limit | Stored as | What it means |
 |---|---|---|

@@ -4,7 +4,7 @@ import { Briefcase, Check, Copy, LoaderCircle, ShieldCheck, Sparkles, UserCog, X
 import { createEmployee, getNextEmployeeNumber, STAFF_ROLES, type Employee } from "@/features/employees/api";
 import type { Policy } from "@/features/policies/api";
 import { getAdmins, getModuleAccess, type AdminAccess } from "../api";
-import { AccessDialog, AddAdminForm } from "./AdminsSettings";
+import { AccessDialog, AddAdminForm } from "./AdminAccessForms";
 import { USER_KIND_LABEL, type UserKind } from "@/features/employees/lib/user-kind";
 import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import { DefaultPolicyTag } from "@/features/policies/components/DefaultPolicyTag";

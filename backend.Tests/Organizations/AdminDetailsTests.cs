@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AltomateHR.Api.Tests.Organizations;
 
-// The Owner edits an admin's name and login email from the Admins page. The
+// The Owner edits an admin's name and login email from their record in Company/User › Manage User. The
 // email signs that person in everywhere, so it may only change when every
 // company the login opens is one this owner owns.
 public class AdminDetailsTests : IDisposable

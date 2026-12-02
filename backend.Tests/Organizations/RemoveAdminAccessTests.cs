@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AltomateHR.Api.Tests.Organizations;
 
-// Settings › Admins → Remove. For an admin who is admin only it takes them
+// Company/User › Manage User → Remove admin access. For an admin who is admin only it takes them
 // out of the company, as it always did. For an Employee & admin it removes
 // only the admin access: they are still on the staff, still paid.
 public class RemoveAdminAccessTests : IDisposable
