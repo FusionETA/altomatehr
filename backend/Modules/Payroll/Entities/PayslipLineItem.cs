@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using AltomateHR.Api.Common;
 using Microsoft.EntityFrameworkCore;
+using AltomateHR.Api.Modules.PayrollVault;
 
 namespace AltomateHR.Api.Modules.Payroll.Entities;
 
@@ -9,7 +10,7 @@ namespace AltomateHR.Api.Modules.Payroll.Entities;
 // ⚠️ These rows are WIPED AND REBUILT on every generation. Nothing that must
 // survive a regeneration may live here alone — that is what PayrollRunAdjustment
 // and PayrollRunClaim are for (phase 4). Treat this table as derived output.
-public class PayslipLineItem : ITenantScoped
+public class PayslipLineItem : ITenantScoped, IVaultSealedEntity, IVaultEmployeeCopy
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
 
@@ -23,7 +24,7 @@ public class PayslipLineItem : ITenantScoped
     [MaxLength(160)] public string Label { get; set; } = string.Empty;
 
     // Always positive. The kind decides the sign at calculation time.
-    [Precision(12, 2)] public decimal Amount { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal Amount { get; set; }
 
     // The `PayrollAdjustmentCategories` code this line came from. Null for
     // free-form manual deductions and for claim reimbursements, which map to no
@@ -40,7 +41,7 @@ public class PayslipLineItem : ITenantScoped
     // On a TP1 relief row it is the relief GRANTED once the item and group
     // limits applied — so ΣLP and next month's limits read what counted, not
     // an over-claim.
-    [Precision(12, 2)] public decimal? PcbTaxableAmount { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? PcbTaxableAmount { get; set; }
 
     // The claim this reimbursement came from (phase 4). Null otherwise.
     [MaxLength(40)] public string? ClaimId { get; set; }
@@ -69,4 +70,14 @@ public class PayslipLineItem : ITenantScoped
     [Precision(6, 2)] public decimal? CarriedDays { get; set; }
 
     public DateTime CreatedAt { get; set; }
+
+    // Payroll Vault: the [VaultSealed] values, sealed with the company key,
+    // while this company has the vault on — their own columns then hold empty
+    // values. Null for every other company. See AppDbContext.Vault.cs.
+    public string? VaultSealed { get; set; }
+
+    // The same values sealed to the employee's OWN key ("{their public
+    // key}.{blob}"), so they can open their payslips without the company key.
+    // Null until they have a key pair. See AppDbContext.Vault.cs.
+    public string? VaultEmployeeCopy { get; set; }
 }

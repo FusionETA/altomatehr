@@ -44,6 +44,11 @@ public class PayrollSettingsDto
     // follows the API keys.
     public bool AbPayEnabled { get; set; }
 
+    // Read-only: the Payroll Vault is on (PayrollSettings.PayrollVaultEnabled).
+    // Turned on from the vault's own endpoints, never by saving settings; while
+    // it is on, LockPayslips can't be turned off.
+    public bool PayrollVaultEnabled { get; set; }
+
     // False until the admin saves for the first time — the GET returns the
     // statutory defaults rather than 404, and the UI uses this to show whether
     // it is looking at real configuration or a starting point.

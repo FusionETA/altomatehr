@@ -642,6 +642,13 @@ export function DashboardView({
                 {latestPayslip.submittedAt ? ` · paid ${shortDate(latestPayslip.submittedAt)}` : ""}
               </p>
             </>
+          ) : payslipsQuery.error ? (
+            // Couldn't be read here — in a Payroll Vault company, they open
+            // with the employee's password on the Payslips page. Never "none".
+            <>
+              <p className="text-sm font-bold text-foreground">Open Payslips to see them</p>
+              <p className="text-xs text-muted-foreground">They couldn&rsquo;t be shown here.</p>
+            </>
           ) : (
             <>
               <p className="text-sm font-bold text-foreground">No payslips yet</p>

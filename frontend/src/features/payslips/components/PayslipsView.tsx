@@ -19,6 +19,7 @@ import { PayslipPasswordHistory } from "@/shared/components/PayslipPasswordHisto
 import { ChangePayslipPasswordModal } from "./ChangePayslipPasswordModal";
 import { EaFormsCard } from "./EaFormsCard";
 import { PayslipDetailModal } from "./PayslipDetailModal";
+import { OwnPayslipsGate } from "@/features/payroll-vault/components/OwnPayslipsGate";
 
 const CARD =
   "rounded-[28px] border border-border/70 bg-card/90 shadow-ambient backdrop-blur-sm";
@@ -29,6 +30,16 @@ const CARD =
 // Gross and the statutory deductions sit under it — an employee checking a
 // payslip is usually reconciling what left their pay, not what it started as.
 export function PayslipsView() {
+  // In a Payroll Vault company the payslips open with the employee's own
+  // key; the gate asks for their password when it isn't open this session.
+  return (
+    <OwnPayslipsGate>
+      <PayslipsList />
+    </OwnPayslipsGate>
+  );
+}
+
+function PayslipsList() {
   const [selected, setSelected] = useState<PayslipSummary | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

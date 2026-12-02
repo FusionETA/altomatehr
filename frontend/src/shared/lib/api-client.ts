@@ -177,7 +177,7 @@ async function sessionClosedMessage(res: Response): Promise<string | null> {
 // the retry rebuilds its headers with the NEW token rather than replaying
 // the expired one.
 async function withRefresh(path: string, send: () => Promise<Response>): Promise<Response> {
-  const res = await send();
+  const res = notifyIfLocked(await send());
   if (res.status !== 401 || isAuthPath(path)) return res;
 
   const closed = await sessionClosedMessage(res);
@@ -186,7 +186,30 @@ async function withRefresh(path: string, send: () => Promise<Response>): Promise
     return res;
   }
 
-  return (await refreshAccessToken()) ? send() : res;
+  return (await refreshAccessToken()) ? notifyIfLocked(await send()) : res;
+}
+
+// A 423: what was asked for is locked until the person does something —
+// today, a company's Payroll Vault waiting to be unlocked with a password
+// (code "payroll_vault_locked"). The request still fails as usual; listeners
+// only get the chance to show the way back in, wherever the 423 came from.
+type LockedListener = (code: string | null) => void;
+const lockedListeners = new Set<LockedListener>();
+
+export function onLocked(listener: LockedListener): () => void {
+  lockedListeners.add(listener);
+  return () => lockedListeners.delete(listener);
+}
+
+function notifyIfLocked(res: Response): Response {
+  if (res.status !== 423 || lockedListeners.size === 0) return res;
+  res
+    .clone()
+    .json()
+    .then((body: { code?: unknown }) => (typeof body.code === "string" ? body.code : null))
+    .catch(() => null)
+    .then((code) => lockedListeners.forEach((listener) => listener(code)));
+  return res;
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {

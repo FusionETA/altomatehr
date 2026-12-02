@@ -10,6 +10,12 @@ namespace AltomateHR.Api.Modules.Employees.Dtos;
 // route + User). Enums serialize as strings (global JsonStringEnumConverter).
 public class EmployeeProfileDto
 {
+    // Read-only. The company's Payroll Vault is locked for the caller: the
+    // salary, hourly rate, bank account number, fixed allowances and
+    // previous-employer figures below are empty because they can't be read,
+    // not because none are set. Saving leaves them as they are on file.
+    public bool PayrollLocked { get; set; }
+
     // ---- Context (read-only; server-set) ----
     public string Id { get; set; } = string.Empty;        // the user id
     // The profile record's own id — what payroll keys on (salary history,

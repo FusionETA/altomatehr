@@ -10,6 +10,8 @@ public class PayslipRepository : IPayslipRepository
 
     public PayslipRepository(AppDbContext db) => _db = db;
 
+    public bool IsVaultLocked(object row) => _db.IsVaultLocked(row);
+
     public Task<List<Payslip>> GetForRunAsync(string payrollRunId) =>
         _db.Payslips
             .Where(p => p.PayrollRunId == payrollRunId)
@@ -195,8 +197,18 @@ public class PayslipRepository : IPayslipRepository
 
         if (runIds.Count == 0) return new Dictionary<string, PayrollYtdTotals>();
 
-        var payslips = await payslipsQuery
+        // Whole rows, then the fields: a Payroll Vault company's figures are
+        // only in each row's sealed blob, which is opened as a row loads — a
+        // SQL projection of the columns would read their 0s. And a row still
+        // sealed (no key for that company — another company's, in a transfer)
+        // refuses the read rather than totalling 0s into someone's PCB.
+        var payslipRows = await payslipsQuery
+            .AsNoTracking()
             .Where(p => runIds.Contains(p.PayrollRunId))
+            .ToListAsync();
+        ThrowIfVaultLocked(payslipRows);
+
+        var payslips = payslipRows
             .Select(p => new
             {
                 p.Id,
@@ -211,15 +223,20 @@ public class PayslipRepository : IPayslipRepository
                 p.Zakat,
                 p.PcbCalculationJson,
             })
-            .ToListAsync();
+            .ToList();
 
         if (payslips.Count == 0) return new Dictionary<string, PayrollYtdTotals>();
 
         var employeeByPayslip = payslips.ToDictionary(
             p => p.Id, p => p.EmployeeProfileId, StringComparer.Ordinal);
 
-        var lineItems = await lineItemsQuery
+        var lineItemRows = await lineItemsQuery
+            .AsNoTracking()
             .Where(li => employeeByPayslip.Keys.Contains(li.PayslipId))
+            .ToListAsync();
+        ThrowIfVaultLocked(lineItemRows);
+
+        var lineItems = lineItemRows
             .Select(li => new
             {
                 li.PayslipId,
@@ -230,7 +247,7 @@ public class PayslipRepository : IPayslipRepository
                 li.SubjectToPcb,
                 li.Label,
             })
-            .ToListAsync();
+            .ToList();
 
         var totals = new Dictionary<string, PayrollYtdTotals>(StringComparer.Ordinal);
         var taxableAllowances = new Dictionary<string, decimal>(StringComparer.Ordinal);
@@ -394,5 +411,12 @@ public class PayslipRepository : IPayslipRepository
             select new { p.EmployeeProfileId, r.PeriodYear, r.PeriodMonth, r.Status })
             .ToListAsync();
         return [.. rows.Select(x => new PayslipFiledPeriod(x.EmployeeProfileId, x.PeriodYear, x.PeriodMonth, x.Status))];
+    }
+
+    // Rows read while their company's Payroll Vault is locked for this caller
+    // carry 0s, not figures. Where those would be added up into tax, refuse.
+    private void ThrowIfVaultLocked(IEnumerable<object> rows)
+    {
+        if (rows.Any(_db.IsVaultLocked)) throw new AltomateHR.Api.Modules.PayrollVault.VaultLockedException();
     }
 }

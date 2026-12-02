@@ -156,6 +156,9 @@ public class PayrollSettingsService : IPayrollSettingsService
         // the payroll defaults, so ConfiguredAt stays as it was.
         settings ??= new PayrollSettings { CreatedAt = now };
 
+        if (settings.PayrollVaultEnabled && !dto.LockPayslips)
+            return new(null, "Payslip passwords stay on while the Payroll Vault is on.");
+
         var changed = settings.LockPayslips != dto.LockPayslips;
         settings.LockPayslips = dto.LockPayslips;
         settings.UpdatedAt = now;
@@ -180,6 +183,32 @@ public class PayrollSettingsService : IPayrollSettingsService
         var saved = ToDto(settings, settings.ConfiguredAt is not null);
         saved.AbPayEnabled = await AbPayEnabledAsync();
         return new(saved, null);
+    }
+
+    public async Task EnablePayrollVaultAsync()
+    {
+        var settings = await _repo.GetAsync();
+        var isFirstSave = settings is null;
+        var now = DateTime.UtcNow;
+        settings ??= new PayrollSettings { CreatedAt = now };
+
+        settings.PayrollVaultEnabled = true;
+        settings.LockPayslips = true;
+        settings.UpdatedAt = now;
+
+        if (isFirstSave) await _repo.AddAsync(settings);
+        else await _repo.UpdateAsync(settings);
+        // Not a payroll input: no draft goes stale. The vault service writes
+        // the audit entry — it knows what was set up.
+    }
+
+    public async Task StartTurningOffPayrollVaultAsync()
+    {
+        var settings = await _repo.GetAsync()
+            ?? throw new InvalidOperationException("The Payroll Vault isn't on.");
+        settings.PayrollVaultTurningOff = true;
+        settings.UpdatedAt = DateTime.UtcNow;
+        await _repo.UpdateAsync(settings);
     }
 
     private sealed record Split(XeroJournalMode Mode, string? Prompt, string RulesJson);
@@ -247,6 +276,7 @@ public class PayrollSettingsService : IPayrollSettingsService
         AutoApplySocsoEisRelief = s.AutoApplySocsoEisRelief,
         DockApprovedUnpaidLeave = s.DockApprovedUnpaidLeave,
         LockPayslips = s.LockPayslips,
+        PayrollVaultEnabled = s.PayrollVaultEnabled,
         PayslipEarningsByType = s.PayslipEarningsByType,
         PayslipPasswordHint = PayslipLock.Hint,
         SyncClaimsToXeroOnSubmit = s.SyncClaimsToXeroOnSubmit,

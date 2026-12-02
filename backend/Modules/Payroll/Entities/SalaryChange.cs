@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using AltomateHR.Api.Common;
 using AltomateHR.Api.Modules.Policies.Entities;
 using Microsoft.EntityFrameworkCore;
+using AltomateHR.Api.Modules.PayrollVault;
 
 namespace AltomateHR.Api.Modules.Payroll.Entities;
 
@@ -29,7 +30,7 @@ public enum SalaryChangeReason
 // derived by walking the chain: the profile can be edited by hand, and a
 // history that has to be reconstructed from the current state is not a
 // history.
-public class SalaryChange : ITenantScoped
+public class SalaryChange : ITenantScoped, IVaultSealedEntity
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
 
@@ -45,13 +46,13 @@ public class SalaryChange : ITenantScoped
 
     // ---- Before ----
     public SalaryType PreviousSalaryType { get; set; } = SalaryType.MONTHLY;
-    [Precision(12, 2)] public decimal? PreviousMonthlySalary { get; set; }
-    [Precision(12, 2)] public decimal? PreviousHourlyRate { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? PreviousMonthlySalary { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? PreviousHourlyRate { get; set; }
 
     // ---- After ----
     public SalaryType NewSalaryType { get; set; } = SalaryType.MONTHLY;
-    [Precision(12, 2)] public decimal? NewMonthlySalary { get; set; }
-    [Precision(12, 2)] public decimal? NewHourlyRate { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? NewMonthlySalary { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? NewHourlyRate { get; set; }
 
     public SalaryChangeReason Reason { get; set; } = SalaryChangeReason.RAISE;
 
@@ -64,4 +65,9 @@ public class SalaryChange : ITenantScoped
     public string? ChangedByUserId { get; set; }
 
     public DateTime CreatedAt { get; set; }
+
+    // Payroll Vault: the [VaultSealed] values, sealed with the company key,
+    // while this company has the vault on — their own columns then hold empty
+    // values. Null for every other company. See AppDbContext.Vault.cs.
+    public string? VaultSealed { get; set; }
 }

@@ -67,15 +67,17 @@ const RULES: Record<SectionId, Rule[]> = {
   ],
   employment: [
     { label: "Join date", applies: always, filled: (p) => present(p.joinDate) },
+    // Locked by the Payroll Vault: on file, just not readable right now —
+    // not missing.
     {
       label: "Monthly salary",
       applies: (p) => p.salaryType === "MONTHLY",
-      filled: (p) => present(p.monthlySalary),
+      filled: (p) => p.payrollLocked === true || present(p.monthlySalary),
     },
     {
       label: "Hourly rate",
       applies: (p) => p.salaryType === "HOURLY",
-      filled: (p) => present(p.hourlyRate),
+      filled: (p) => p.payrollLocked === true || present(p.hourlyRate),
     },
   ],
   // Only gated when they actually contribute to the scheme.

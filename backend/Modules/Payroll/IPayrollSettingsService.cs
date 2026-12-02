@@ -26,7 +26,18 @@ public interface IPayrollSettingsService
     // employee's own password is PayslipPasswordService's.
     // Not a payroll input, so drafts aren't marked stale. Default keeps
     // hand-written test doubles compiling.
-    // Error is reserved for a refused save (nothing saved); none today.
+    // Error is a refused save (nothing saved): turning passwords off while
+    // the Payroll Vault is on.
     Task<PayslipPasswordSaveResult> SavePayslipPasswordAsync(SavePayslipPasswordDto dto) =>
         throw new NotSupportedException();
+
+    // Turns the Payroll Vault on (PayrollSettings.PayrollVaultEnabled), and
+    // payslip passwords with it. Only PayrollVaultService calls this, after it
+    // has set up the keys. Default keeps hand-written test doubles compiling.
+    Task EnablePayrollVaultAsync() => throw new NotSupportedException();
+
+    // Starts turning the Payroll Vault off (PayrollSettings.
+    // PayrollVaultTurningOff); the decrypt job finishes it. Only
+    // PayrollVaultService calls this.
+    Task StartTurningOffPayrollVaultAsync() => throw new NotSupportedException();
 }

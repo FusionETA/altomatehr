@@ -23,7 +23,10 @@ public record AuthResult(
     bool FormerEmployee = false,
     // An Employee & admin: this session can switch to their other portal
     // (POST /auth/switch-portal). Role says which one they are in now.
-    bool CanSwitchPortal = false);
+    bool CanSwitchPortal = false,
+    // The sign-in session this token belongs to (claim "asid"). Server-side
+    // only: never serialised into a response by the controllers.
+    string? SessionId = null);
 
 // An org the signed-in account can act in (drives the org switcher). Role is the
 // account's role IN THAT org — Employee here, Supervisor there, etc. Name is the

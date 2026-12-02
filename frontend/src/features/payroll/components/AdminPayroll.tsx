@@ -8,6 +8,7 @@ import { PayrollRunDetailView } from "./PayrollRunDetail";
 import { PayrollLoansTab } from "./PayrollLoansTab";
 import { PayrollAnnualTab } from "./PayrollAnnualTab";
 import { PayrollSettingsForm } from "./PayrollSettingsForm";
+import { PayrollVaultGate } from "@/features/payroll-vault/components/PayrollVaultGate";
 
 // The payroll admin surface.
 //
@@ -30,7 +31,7 @@ import { PayrollSettingsForm } from "./PayrollSettingsForm";
 // has one place for employees instead of a roster in each module.
 type PayrollTab = "overview" | "runs" | "loans" | "annual" | "settings";
 
-export function AdminPayroll({
+function AdminPayrollContent({
   // Handed down from the admin shell so the overview can send an admin to
   // Manage Employee, which already owns people, instead of duplicating it.
   onOpen,
@@ -104,5 +105,19 @@ export function AdminPayroll({
         />
       )}
     </div>
+  );
+}
+
+// Behind the Payroll Vault gate: a company that hasn't turned the vault on
+// sees exactly the page above; one that has sees the unlock card first. The
+// gate wraps the whole page, runs query included, so nothing is fetched
+// while payroll is locked.
+export function AdminPayroll(props: {
+  onOpen?: (parentId: string, childId: string) => void;
+}) {
+  return (
+    <PayrollVaultGate>
+      <AdminPayrollContent {...props} />
+    </PayrollVaultGate>
   );
 }

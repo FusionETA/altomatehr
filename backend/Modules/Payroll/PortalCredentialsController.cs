@@ -4,6 +4,7 @@ using AltomateHR.Api.Modules.Payroll.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AltomateHR.Api.Modules.Organizations;
+using AltomateHR.Api.Modules.PayrollVault;
 
 namespace AltomateHR.Api.Modules.Payroll;
 
@@ -16,6 +17,7 @@ namespace AltomateHR.Api.Modules.Payroll;
 [RequireSettings]
 [RequireModule(OrgModules.Payroll)]
 [Authorize(Roles = "Admin,Owner")]
+[RequiresUnlockedVault]
 public class PortalCredentialsController : ControllerBase
 {
     private readonly IPortalCredentialService _credentials;

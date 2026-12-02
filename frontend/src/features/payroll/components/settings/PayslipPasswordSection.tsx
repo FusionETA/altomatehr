@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LoaderCircle, LockKeyhole } from "lucide-react";
 import { savePayslipPassword, type PayrollSettings } from "../../api";
 import { BUTTON, CARD, ERROR_PANEL, WARN_PANEL } from "../../lib/ui";
@@ -24,6 +24,12 @@ export function PayslipPasswordSection({
   const [error, setError] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState<string | null>(null);
 
+  // Follows the saved value when something else changes it — turning on the
+  // Payroll Vault turns passwords on.
+  useEffect(() => setLock(settings.lockPayslips), [settings.lockPayslips]);
+
+  // The Payroll Vault keeps payslip passwords on while it is on.
+  const lockedByVault = settings.payrollVaultEnabled;
   const dirty = lock !== settings.lockPayslips;
 
   async function save() {
@@ -61,7 +67,7 @@ export function PayslipPasswordSection({
         >
           <span className="font-medium text-foreground">Password-protect payslips</span>
           <span className="inline-flex shrink-0 items-center gap-2">
-            <CheckBox id="lockPayslips" checked={lock} onChange={setLock} />
+            <CheckBox id="lockPayslips" checked={lock} onChange={setLock} disabled={lockedByVault} />
             <span className="font-medium text-foreground">Yes</span>
           </span>
         </label>
@@ -83,6 +89,12 @@ export function PayslipPasswordSection({
             Staff who don't sign in to AltomateHR can't see their password. A payroll admin can look it
             up on the run's Payslips table and pass it on.
           </div>
+        ) : null}
+
+        {lockedByVault ? (
+          <p className="text-sm text-muted-foreground">
+            Payslip passwords stay on while the Payroll Vault is on.
+          </p>
         ) : null}
 
         {error ? <p className={ERROR_PANEL}>{error}</p> : null}

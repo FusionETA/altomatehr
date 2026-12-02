@@ -1,0 +1,125 @@
+using System.Collections.Concurrent;
+using System.Security.Cryptography;
+
+namespace AltomateHR.Api.Modules.PayrollVault;
+
+// Where an UNLOCKED company key lives: this process's memory, and nowhere
+// else — never the database, Redis, a cookie or a log. One entry per
+// sign-in session (company + person + session), so unlocking on one device
+// unlocks nothing on another, and switching company locks you out of the
+// one you left.
+//
+// An entry ends after IdleTimeout unused or MaxLifetime after unlocking,
+// whichever comes first — or when the person locks, loses access, or the
+// server restarts (every deploy). Then they unlock again with their password. Ended keys are wiped
+// from memory, not just dropped.
+//
+// A singleton: it must outlive the request that unlocked.
+public interface IVaultKeyStore
+{
+    void Put(VaultSlot slot, byte[] companyKey);
+
+    // A copy of the key (the caller may wipe it), refreshing the idle timer;
+    // null when there is none or it has run out.
+    byte[]? Get(VaultSlot slot);
+
+    void Remove(VaultSlot slot);
+
+    // Every session of one person in one company — their access was removed.
+    void RemovePerson(string organizationId, string userId);
+
+    // Every session in one company — its vault was turned off.
+    void RemoveOrganization(string organizationId);
+
+    // Wipes every entry past its idle or lifetime limit. Run on a timer
+    // (VaultKeySweeper), so an expired key doesn't wait in memory for the
+    // next unlock to notice it.
+    void SweepExpired();
+}
+
+public readonly record struct VaultSlot(string OrganizationId, string UserId, string SessionId)
+{
+    // The company key, for an admin with access.
+    public static VaultSlot Company(string organizationId, string userId, string? sessionId) =>
+        new(organizationId, userId, sessionId ?? "-");
+
+    // The person's own private key — what opens their employee copies.
+    public static VaultSlot Personal(string organizationId, string userId, string? sessionId) =>
+        new(organizationId, userId, (sessionId ?? "-") + "#personal");
+}
+
+public sealed class VaultKeyStore(TimeProvider clock) : IVaultKeyStore
+{
+    public static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan MaxLifetime = TimeSpan.FromHours(12);
+
+    private sealed class Entry(byte[] key, DateTimeOffset unlockedAt)
+    {
+        public byte[] Key { get; } = key;
+        public DateTimeOffset UnlockedAt { get; } = unlockedAt;
+        public DateTimeOffset LastUsed { get; set; } = unlockedAt;
+    }
+
+    private readonly ConcurrentDictionary<VaultSlot, Entry> _entries = new();
+
+    public void Put(VaultSlot slot, byte[] companyKey)
+    {
+        var entry = new Entry((byte[])companyKey.Clone(), clock.GetUtcNow());
+        _entries.AddOrUpdate(slot, entry, (_, old) => { Wipe(old); return entry; });
+        Sweep();
+    }
+
+    public byte[]? Get(VaultSlot slot)
+    {
+        if (!_entries.TryGetValue(slot, out var entry)) return null;
+
+        var now = clock.GetUtcNow();
+        if (Expired(entry, now))
+        {
+            Remove(slot);
+            return null;
+        }
+
+        entry.LastUsed = now;
+        return (byte[])entry.Key.Clone();
+    }
+
+    public void Remove(VaultSlot slot)
+    {
+        if (_entries.TryRemove(slot, out var entry)) Wipe(entry);
+    }
+
+    public void RemovePerson(string organizationId, string userId)
+    {
+        foreach (var slot in _entries.Keys)
+        {
+            if (slot.OrganizationId == organizationId && slot.UserId == userId) Remove(slot);
+        }
+    }
+
+    public void RemoveOrganization(string organizationId)
+    {
+        foreach (var slot in _entries.Keys)
+        {
+            if (slot.OrganizationId == organizationId) Remove(slot);
+        }
+    }
+
+    public void SweepExpired() => Sweep();
+
+    // Ended entries are wiped as they're found, so a key isn't left sitting in
+    // memory just because nobody asked for it again.
+    private void Sweep()
+    {
+        var now = clock.GetUtcNow();
+        foreach (var (slot, entry) in _entries)
+        {
+            if (Expired(entry, now)) Remove(slot);
+        }
+    }
+
+    private static bool Expired(Entry entry, DateTimeOffset now) =>
+        now - entry.LastUsed > IdleTimeout || now - entry.UnlockedAt > MaxLifetime;
+
+    private static void Wipe(Entry entry) => CryptographicOperations.ZeroMemory(entry.Key);
+}

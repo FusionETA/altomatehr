@@ -1,0 +1,19 @@
+namespace AltomateHR.Api.Modules.Auth;
+
+// Told the moment a person proves their password — the only moments the
+// plain password exists on the server. The Payroll Vault uses it to open the
+// person's own keys for the session (so nobody types a password twice) and to
+// re-lock them when the password changes. Implementations must never throw
+// out of these: a sign-in or password change can't fail over them.
+public interface IPasswordSignInHook
+{
+    // A password sign-in into `organizationId`, session `sessionId`.
+    Task SignedInAsync(string userId, string organizationId, string? sessionId, string password);
+
+    // They changed their own password, having proved the old one.
+    Task PasswordChangedAsync(string userId, string oldPassword, string newPassword);
+
+    // They signed out of this session: whatever was opened for it goes now.
+    // Default keeps test doubles compiling.
+    Task SignedOutAsync(string userId, string organizationId, string? sessionId) => Task.CompletedTask;
+}

@@ -3,6 +3,7 @@ using AltomateHR.Api.Modules.Payroll.Dtos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AltomateHR.Api.Modules.Organizations;
+using AltomateHR.Api.Modules.PayrollVault;
 
 namespace AltomateHR.Api.Modules.Payroll;
 
@@ -16,6 +17,7 @@ namespace AltomateHR.Api.Modules.Payroll;
 [RequireFullEmployeeScope(IncludeReads = true)]   // annual returns cover every employee
 [RequireModule(OrgModules.Payroll)]
 [Authorize(Roles = "Admin,Owner")]
+[RequiresUnlockedVault]
 public class PayrollAnnualController : ControllerBase
 {
     private readonly IPayrollAnnualReportService _annual;

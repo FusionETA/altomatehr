@@ -4,6 +4,7 @@ using AltomateHR.Api.Modules.Payroll.Dtos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AltomateHR.Api.Modules.Organizations;
+using AltomateHR.Api.Modules.PayrollVault;
 
 namespace AltomateHR.Api.Modules.Payroll;
 
@@ -23,6 +24,7 @@ namespace AltomateHR.Api.Modules.Payroll;
 [EmployeeInScope("employeeProfileId")]
 [RequireModule(OrgModules.Payroll)]
 [Authorize(Roles = "Admin,Owner")]
+[RequiresUnlockedVault]
 public class PayrollRunsController : ControllerBase
 {
     private readonly IPayrollRunService _runs;

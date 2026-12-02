@@ -10,6 +10,8 @@ public class EmployeeProfileRepository : IEmployeeProfileRepository
 
     public EmployeeProfileRepository(AppDbContext db) => _db = db;
 
+    public bool IsPayrollLocked(EmployeeProfile profile) => _db.IsVaultLocked(profile);
+
     // Tenant filter scopes this to the current org, so UserId is unique within it.
     public Task<EmployeeProfile?> GetByUserAsync(string userId) =>
         _db.EmployeeProfiles.FirstOrDefaultAsync(p => p.UserId == userId);

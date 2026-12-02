@@ -34,6 +34,8 @@ public class AuthService : IAuthService
     private readonly IActivityService? _activity;
     private readonly ICurrentUser? _currentUser;
 
+    private readonly IReadOnlyList<IPasswordSignInHook> _signInHooks;
+
     public AuthService(
         ITokenService tokens,
         IRefreshTokenRepository refreshRepo,
@@ -50,8 +52,10 @@ public class AuthService : IAuthService
         IOrganizationStatus? status = null,
         ILoginGuard? guard = null,
         IActivityService? activity = null,
-        ICurrentUser? currentUser = null)
+        ICurrentUser? currentUser = null,
+        IEnumerable<IPasswordSignInHook>? signInHooks = null)
     {
+        _signInHooks = signInHooks?.ToList() ?? [];
         _guard = guard;
         _activity = activity;
         _currentUser = currentUser;
@@ -193,6 +197,12 @@ public class AuthService : IAuthService
 
         var result = await IssueTokensAsync(
             user.Id, user.Email, active.Role, active.OrganizationId, startSessionVia: SessionVia.Password);
+
+        // The password exists here and nowhere later: let the Payroll Vault
+        // open this person's keys for the new session.
+        foreach (var hook in _signInHooks)
+            await hook.SignedInAsync(user.Id, active.OrganizationId, result.SessionId, password);
+
         if (_teamChat is not null) await _teamChat.SignedInAsync(user.Id, active.Role, active.OrganizationId, "password");
         return result;
     }
@@ -410,6 +420,8 @@ public class AuthService : IAuthService
             stored.RevokedAt = DateTime.UtcNow;
             await _refreshRepo.UpdateAsync(stored);
             if (_activity is not null) await _activity.EndSessionAsync(stored.SessionId);
+            foreach (var hook in _signInHooks)
+                await hook.SignedOutAsync(stored.UserId, stored.OrganizationId, stored.SessionId);
         }
     }
 
@@ -533,6 +545,11 @@ public class AuthService : IAuthService
 
         user.PasswordHash = BC.HashPassword(newPassword);
         await _userRepo.UpdateAsync(user);
+
+        // Their Payroll Vault keys are locked with the password: re-lock them
+        // with the new one, or the change would cost them their access.
+        foreach (var hook in _signInHooks)
+            await hook.PasswordChangedAsync(user.Id, currentPassword, newPassword);
 
         // Same reason as the reset path: a stolen refresh token must not survive
         // the change meant to shut it out. The caller's own session goes too —
@@ -690,6 +707,7 @@ public class AuthService : IAuthService
             OrganizationName: orgName,
             ViaSso: sso,
             FormerEmployee: former,
-            CanSwitchPortal: canSwitch);
+            CanSwitchPortal: canSwitch,
+            SessionId: sessionId);
     }
 }

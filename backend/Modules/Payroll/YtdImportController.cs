@@ -3,6 +3,7 @@ using AltomateHR.Api.Common.Tabular;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AltomateHR.Api.Modules.Organizations;
+using AltomateHR.Api.Modules.PayrollVault;
 
 namespace AltomateHR.Api.Modules.Payroll;
 
@@ -16,6 +17,7 @@ namespace AltomateHR.Api.Modules.Payroll;
 [RequireFullEmployeeScope(IncludeReads = true)]   // a year-to-date import loads every employee's history
 [RequireModule(OrgModules.Payroll)]
 [Authorize(Roles = "Admin,Owner")]
+[RequiresUnlockedVault]
 public class YtdImportController : ControllerBase
 {
     private readonly IYtdImportService _import;

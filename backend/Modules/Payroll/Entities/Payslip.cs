@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using AltomateHR.Api.Common;
 using AltomateHR.Api.Modules.Policies.Entities;   // SalaryType
 using Microsoft.EntityFrameworkCore;
+using AltomateHR.Api.Modules.PayrollVault;
 
 namespace AltomateHR.Api.Modules.Payroll.Entities;
 
@@ -18,7 +19,7 @@ namespace AltomateHR.Api.Modules.Payroll.Entities;
 // ⚠️ This carries its own `OrganizationId`. The reference schema keys payslips
 // off `employeeProfileId` alone, which would leave the row outside the tenant
 // filter — see the tenancy note in the module's CLAUDE.md.
-public class Payslip : ITenantScoped
+public class Payslip : ITenantScoped, IVaultSealedEntity, IVaultEmployeeCopy
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
 
@@ -50,8 +51,8 @@ public class Payslip : ITenantScoped
     // ---- Salary snapshot ----
 
     public SalaryType SnapshotSalaryType { get; set; } = SalaryType.MONTHLY;
-    [Precision(12, 2)] public decimal? SnapshotMonthlySalary { get; set; }
-    [Precision(12, 2)] public decimal? SnapshotHourlyRate { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? SnapshotMonthlySalary { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? SnapshotHourlyRate { get; set; }
 
     // The EPF percentages and ringgit split that actually applied, as JSON. The
     // branch overrides the profile's declared rate for everything outside Part
@@ -102,12 +103,12 @@ public class Payslip : ITenantScoped
     // employer" was on for this month); 0 otherwise. Still inside `Pcb` and
     // remitted with it, but not taken from net pay — and the year's total is
     // added as a perquisite on the person's first run of the next year.
-    [Precision(12, 2)] public decimal PcbBorneByEmployer { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal PcbBorneByEmployer { get; set; }
 
     // ---- Earnings ----
 
-    [Precision(12, 2)] public decimal BasicPay { get; set; }
-    [Precision(12, 2)] public decimal ProratedPay { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal BasicPay { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal ProratedPay { get; set; }
 
     [Precision(8, 2)] public decimal OtNormalHours { get; set; }
     [Precision(8, 2)] public decimal OtRestHours { get; set; }
@@ -117,43 +118,43 @@ public class Payslip : ITenantScoped
     // `PayslipOvertimeLine` — name and multiplier SNAPSHOTTED, so renaming or
     // re-rating a type later doesn't rewrite what this payslip says. Inside
     // OtPay. Empty array, never null.
-    public string OtCustomJson { get; set; } = "[]";
+    [VaultSealed] public string OtCustomJson { get; set; } = "[]";
 
     // What the overtime above was priced at, snapshotted for the payslip's
     // Overtime table (PayslipOvertimeBreakdown): the hourly rate the
     // multipliers applied to — unrounded, as the calculation used it — and
     // the three built-in multipliers. Null on payslips generated before these
     // were kept (and on imported ones); those show overtime as one total.
-    [Precision(14, 6)] public decimal? OtHourlyRate { get; set; }
+    [VaultSealed] [Precision(14, 6)] public decimal? OtHourlyRate { get; set; }
     [Precision(4, 2)] public decimal? OtRateNormal { get; set; }
     [Precision(4, 2)] public decimal? OtRateRest { get; set; }
     [Precision(4, 2)] public decimal? OtRatePublicHoliday { get; set; }
 
-    [Precision(12, 2)] public decimal OtPay { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal OtPay { get; set; }
 
-    [Precision(12, 2)] public decimal TotalAllowances { get; set; }
-    [Precision(12, 2)] public decimal TotalReimbursements { get; set; }
-    [Precision(12, 2)] public decimal TotalDeductions { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal TotalAllowances { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal TotalReimbursements { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal TotalDeductions { get; set; }
 
     // Non-cash benefits. Taxable and disclosed on Form EA, but deliberately
     // outside gross and net — the employee never receives the amount.
-    [Precision(12, 2)] public decimal TotalBenefitsInKind { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal TotalBenefitsInKind { get; set; }
 
     // ---- Statutory ----
 
-    [Precision(12, 2)] public decimal EpfEmployee { get; set; }
-    [Precision(12, 2)] public decimal EpfEmployer { get; set; }
-    [Precision(12, 2)] public decimal SocsoEmployee { get; set; }
-    [Precision(12, 2)] public decimal SocsoEmployer { get; set; }
-    [Precision(12, 2)] public decimal EisEmployee { get; set; }
-    [Precision(12, 2)] public decimal EisEmployer { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal EpfEmployee { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal EpfEmployer { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal SocsoEmployee { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal SocsoEmployer { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal EisEmployee { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal EisEmployer { get; set; }
 
     // SKBBK (Skim LINDUNG 24 Jam) — employee-only, from Jun 2026. The wage is
     // persisted separately from the SOCSO wage even though they are equal today,
     // so a historical payslip stays interpretable if PERKESO ever decouples the
     // two wage definitions.
-    [Precision(12, 2)] public decimal SkbbkEmployee { get; set; }
-    [Precision(12, 2)] public decimal SkbbkWage { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal SkbbkEmployee { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal SkbbkWage { get; set; }
 
     // The wage EPF was contributed on: basic plus every allowance flagged
     // subject to EPF, less base-reducing deductions. No overtime (EPF Act 1991
@@ -162,7 +163,7 @@ public class Payslip : ITenantScoped
     //
     // Null on payslips generated before it was stored; PayslipEpfWage rebuilds
     // those from the snapshotted line items.
-    [Precision(12, 2)] public decimal? EpfWage { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? EpfWage { get; set; }
 
     // The wage SOCSO and EIS were contributed on: basic, overtime, and every
     // allowance flagged subject to SOCSO, less base-reducing deductions. No
@@ -173,31 +174,31 @@ public class Payslip : ITenantScoped
     // Null on payslips generated before it was stored; PayslipSocsoWage
     // rebuilds those from the snapshotted line items. Not SkbbkWage: rows
     // migrated from v1 carry v1's value there, which may be zero.
-    [Precision(12, 2)] public decimal? SocsoWage { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? SocsoWage { get; set; }
 
-    [Precision(12, 2)] public decimal Pcb { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal Pcb { get; set; }
 
     // Court-ordered tax arrears, held apart from Pcb. The MTD spec's X —
     // accumulated PCB paid this year — excludes tax instalments, so folding CP38
     // into Pcb would suppress next month's withholding. It is also remitted
     // through CP39's own CP38 column.
-    [Precision(12, 2)] public decimal Cp38 { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal Cp38 { get; set; }
 
     // Additional PCB (Employment Income), from `deduct_additional_pcb` rows.
     // Held apart from Pcb because the MTD spec's X excludes "additional Monthly
     // Tax Deduction requested by the employee" — folding it in would suppress
     // next month's withholding. CP39 has no column for it: the PCB field
     // carries Pcb + VoluntaryPcb.
-    [Precision(12, 2)] public decimal VoluntaryPcb { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal VoluntaryPcb { get; set; }
 
-    [Precision(12, 2)] public decimal Zakat { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal Zakat { get; set; }
 
-    [Precision(12, 2)] public decimal Hrdf { get; set; }
-    [Precision(12, 2)] public decimal HrdfWage { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal Hrdf { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal HrdfWage { get; set; }
 
     // The normal / additional split behind Pcb, for the CP39 file.
-    [Precision(12, 2)] public decimal PcbNormal { get; set; }
-    [Precision(12, 2)] public decimal PcbAdditional { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal PcbNormal { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal PcbAdditional { get; set; }
 
     // The line-by-line LHDN decomposition (Y, K, P, M, R, B, Z, X…) that
     // produced Pcb, snapshotted so the Detailed Calculations PDF can always show
@@ -205,13 +206,13 @@ public class Payslip : ITenantScoped
     //
     // Nullable only because payslips generated before phase 6 have none. Every
     // payslip written from now on carries it.
-    public string? PcbCalculationJson { get; set; }
+    [VaultSealed] public string? PcbCalculationJson { get; set; }
 
     // ---- Aggregates ----
 
-    [Precision(12, 2)] public decimal GrossPay { get; set; }
-    [Precision(12, 2)] public decimal NetPay { get; set; }
-    [Precision(12, 2)] public decimal TotalCostToEmployer { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal GrossPay { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal NetPay { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal TotalCostToEmployer { get; set; }
 
     // Missing statutory identifiers, as a comma-separated list of stable codes.
     // The calc still runs — the MTD spec never gates it on having a TIN — but
@@ -221,4 +222,14 @@ public class Payslip : ITenantScoped
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+
+    // Payroll Vault: the [VaultSealed] values, sealed with the company key,
+    // while this company has the vault on — their own columns then hold empty
+    // values. Null for every other company. See AppDbContext.Vault.cs.
+    public string? VaultSealed { get; set; }
+
+    // The same values sealed to the employee's OWN key ("{their public
+    // key}.{blob}"), so they can open their payslips without the company key.
+    // Null until they have a key pair. See AppDbContext.Vault.cs.
+    public string? VaultEmployeeCopy { get; set; }
 }

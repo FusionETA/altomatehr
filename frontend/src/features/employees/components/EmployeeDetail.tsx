@@ -7,6 +7,7 @@ import { TransferDialog } from "./TransferDialog";
 import { DuplicateDialog } from "./DuplicateDialog";
 import { SalaryChangeDialog, salaryText, type SalaryClassification } from "./SalaryChangeDialog";
 import { SalaryHistoryDialog } from "./SalaryHistoryDialog";
+import { PayrollLockedNote, PayrollLockedValue } from "./PayrollLocked";
 import { ArrowLeft, Check, CircleAlert, History, LoaderCircle, Plus, Trash2 } from "lucide-react";
 import { UnsavedChangesBar } from "@/shared/components/UnsavedChangesBar";
 import { useConfirm } from "@/shared/components/ConfirmDialog";
@@ -1542,6 +1543,7 @@ export function EmployeeDetail({
               </>
             ) : section === "employment" ? (
               <>
+                {profile.payrollLocked ? <PayrollLockedNote /> : null}
                 <Group title="Compensation" hint="The salary structure payroll calculates from.">
                   <Field label="Basis">
                     <Picker
@@ -1557,14 +1559,22 @@ export function EmployeeDetail({
                       monthly salary AND an hourly rate on record disagreeing. */}
                   {profile.salaryType === "MONTHLY" ? (
                     <Field label="Monthly salary">
-                      <Money
-                        value={profile.monthlySalary}
-                        onChange={(v) => set("monthlySalary", v)}
-                      />
+                      {profile.payrollLocked ? (
+                        <PayrollLockedValue />
+                      ) : (
+                        <Money
+                          value={profile.monthlySalary}
+                          onChange={(v) => set("monthlySalary", v)}
+                        />
+                      )}
                     </Field>
                   ) : (
                     <Field label="Hourly rate">
-                      <Money value={profile.hourlyRate} onChange={(v) => set("hourlyRate", v)} />
+                      {profile.payrollLocked ? (
+                        <PayrollLockedValue />
+                      ) : (
+                        <Money value={profile.hourlyRate} onChange={(v) => set("hourlyRate", v)} />
+                      )}
                     </Field>
                   )}
                   {/* Raises and promotions saved as salary adjustments, with
@@ -1588,6 +1598,9 @@ export function EmployeeDetail({
                   title="Fixed adjustments"
                   hint="Recurring monthly additions or deductions added to every payroll run. One-off amounts belong on the run itself."
                   action={
+                    // Locked by the Payroll Vault: the list can't be read, so
+                    // it can't be added to either.
+                    profile.payrollLocked ? null : (
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -1606,9 +1619,12 @@ export function EmployeeDetail({
                         Add deduction
                       </button>
                     </div>
+                    )
                   }
                 >
-                  {allowances.length === 0 ? (
+                  {profile.payrollLocked ? (
+                    <PayrollLockedValue />
+                  ) : allowances.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
                       No fixed adjustments. Add one for recurring monthly allowances, benefits, or
                       deductions.
@@ -1722,44 +1738,62 @@ export function EmployeeDetail({
                   hint="For a mid-year joiner: what a previous employer already paid and deducted, so PCB isn't calculated as if this is their only income."
                 >
                   <Field label="Year" error={tp3Problem}>
+                    {/* Locked with the figures it dates: changing it alone
+                        would re-date the hidden TP3 figures. */}
+                    {profile.payrollLocked ? (
+                      <PayrollLockedValue />
+                    ) : (
                     <Text
                       value={profile.prevEmploymentYear == null || Number.isNaN(profile.prevEmploymentYear) ? null : String(profile.prevEmploymentYear)}
                       onChange={(v) => set("prevEmploymentYear", v === null ? null : Number(v))}
                       // "e.g." so an empty box can't be mistaken for one already filled in.
                       placeholder={`e.g. ${new Date().getFullYear()}`}
                     />
+                    )}
                   </Field>
                   <Field label="Remuneration">
-                    <Money
-                      value={profile.prevRemuneration}
-                      onChange={(v) => set("prevRemuneration", v)}
-                    />
+                    {profile.payrollLocked ? (
+                      <PayrollLockedValue />
+                    ) : (
+                      <Money
+                        value={profile.prevRemuneration}
+                        onChange={(v) => set("prevRemuneration", v)}
+                      />
+                    )}
                   </Field>
                   <Field label="EPF paid">
-                    <Money value={profile.prevEpf} onChange={(v) => set("prevEpf", v)} />
+                    {profile.payrollLocked ? <PayrollLockedValue /> : <Money value={profile.prevEpf} onChange={(v) => set("prevEpf", v)} />}
                   </Field>
                   <Field label="PCB paid">
-                    <Money value={profile.prevPcb} onChange={(v) => set("prevPcb", v)} />
+                    {profile.payrollLocked ? <PayrollLockedValue /> : <Money value={profile.prevPcb} onChange={(v) => set("prevPcb", v)} />}
                   </Field>
                   <Field
                     label="Other allowable deductions"
                     hint="Only reliefs not listed item by item below."
                   >
-                    <Money
-                      value={profile.prevAllowableDeductions}
-                      onChange={(v) => set("prevAllowableDeductions", v)}
-                    />
+                    {profile.payrollLocked ? (
+                      <PayrollLockedValue />
+                    ) : (
+                      <Money
+                        value={profile.prevAllowableDeductions}
+                        onChange={(v) => set("prevAllowableDeductions", v)}
+                      />
+                    )}
                   </Field>
                   <Field label="Zakat paid">
-                    <Money value={profile.prevZakat} onChange={(v) => set("prevZakat", v)} />
+                    {profile.payrollLocked ? <PayrollLockedValue /> : <Money value={profile.prevZakat} onChange={(v) => set("prevZakat", v)} />}
                   </Field>
                   <Field label="Includes an earlier spell here" span>
+                    {profile.payrollLocked ? (
+                      <PayrollLockedValue />
+                    ) : (
                     <Toggle
                       label="Covers a prior period at this company"
                       hint="Tick when the figures above include time they worked here before."
                       checked={profile.prevIncludesPriorThisOrgPeriod}
                       onChange={(v) => set("prevIncludesPriorThisOrgPeriod", v)}
                     />
+                    )}
                   </Field>
                 </Group>
 
@@ -1771,6 +1805,9 @@ export function EmployeeDetail({
                   title="Previous employment (TP3) — items with a yearly limit"
                   hint="What the previous employer already paid or gave for each tax-exempt allowance or TP1 relief this year. Uses up that item's yearly limit here; TP1 items also count as relief already given. Leave pay and other deductions in the totals above."
                   action={
+                    // Locked by the Payroll Vault: the items can't be read, so
+                    // none can be added either.
+                    profile.payrollLocked ? null : (
                     <button
                       type="button"
                       disabled={carryableCategories.length === 0}
@@ -1785,9 +1822,12 @@ export function EmployeeDetail({
                       <Plus className="h-3.5 w-3.5" />
                       Add item
                     </button>
+                    )
                   }
                 >
-                  {previousItems.length === 0 ? (
+                  {profile.payrollLocked ? (
+                    <PayrollLockedValue />
+                  ) : previousItems.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
                       None. Add one when the previous employer paid an exempt allowance (e.g. travel
                       for official duty) or gave a TP1 relief this year.
@@ -1894,6 +1934,7 @@ export function EmployeeDetail({
               </>
             ) : section === "statutory" ? (
               <>
+                {profile.payrollLocked ? <PayrollLockedNote /> : null}
                 {isForeignWorker ? (
                   <p className="flex items-start gap-2 rounded-2xl border border-warning bg-warning/40 px-4 py-3 text-sm font-medium text-warning-foreground">
                     <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
@@ -2140,10 +2181,14 @@ export function EmployeeDetail({
                         )}
                       </Field>
                       <Field label="Account number">
-                        <Text
-                          value={profile.bankAccountNumber}
-                          onChange={(v) => set("bankAccountNumber", v)}
-                        />
+                        {profile.payrollLocked ? (
+                          <PayrollLockedValue />
+                        ) : (
+                          <Text
+                            value={profile.bankAccountNumber}
+                            onChange={(v) => set("bankAccountNumber", v)}
+                          />
+                        )}
                       </Field>
                       <Field
                         label="Account holder"
@@ -2169,10 +2214,14 @@ export function EmployeeDetail({
                         <Text value={profile.bankName} onChange={(v) => set("bankName", v)} />
                       </Field>
                       <Field label="Account / wallet number">
-                        <Text
-                          value={profile.bankAccountNumber}
-                          onChange={(v) => set("bankAccountNumber", v)}
-                        />
+                        {profile.payrollLocked ? (
+                          <PayrollLockedValue />
+                        ) : (
+                          <Text
+                            value={profile.bankAccountNumber}
+                            onChange={(v) => set("bankAccountNumber", v)}
+                          />
+                        )}
                       </Field>
                       <Field label="Account holder">
                         <Text

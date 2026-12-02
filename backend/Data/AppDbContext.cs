@@ -14,6 +14,8 @@ using AltomateHR.Api.Modules.Organizations.Entities;
 using AltomateHR.Api.Modules.Overtime.Entities;
 using AltomateHR.Api.Modules.Partners.Entities;
 using AltomateHR.Api.Modules.Payroll.Entities;
+using AltomateHR.Api.Modules.PayrollVault;
+using AltomateHR.Api.Modules.PayrollVault.Entities;
 using AltomateHR.Api.Modules.Policies.Entities;
 using AltomateHR.Api.Modules.Projects.Entities;
 using AltomateHR.Api.Modules.Shifts.Entities;
@@ -24,7 +26,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AltomateHR.Api.Data;
 
-public class AppDbContext : DbContext
+public partial class AppDbContext : DbContext
 {
     private readonly ICurrentUser _currentUser;
 
@@ -32,12 +34,17 @@ public class AppDbContext : DbContext
     // absent — background jobs, seeding, and tests that build the context.
     private readonly IEmployeeScope _scope;
 
+    // `vaultKeys`: which company key this request may seal and unseal Payroll
+    // Vault rows with (AppDbContext.Vault.cs). Absent in most tests, where no
+    // company has the vault.
     public AppDbContext(
-        DbContextOptions<AppDbContext> options, ICurrentUser currentUser, IEmployeeScope? scope = null)
+        DbContextOptions<AppDbContext> options, ICurrentUser currentUser, IEmployeeScope? scope = null,
+        IVaultKeyAccess? vaultKeys = null)
         : base(options)
     {
         _currentUser = currentUser;
         _scope = scope ?? new EmployeeScope();
+        _vaultKeys = vaultKeys;
     }
 
     public DbSet<Organization> Organizations => Set<Organization>();
@@ -110,6 +117,8 @@ public class AppDbContext : DbContext
     public DbSet<Payslip> Payslips => Set<Payslip>();
     public DbSet<PayslipLineItem> PayslipLineItems => Set<PayslipLineItem>();
     public DbSet<PayslipPasswordHistory> PayslipPasswordHistories => Set<PayslipPasswordHistory>();
+    public DbSet<VaultCompanyKey> VaultCompanyKeys => Set<VaultCompanyKey>();
+    public DbSet<VaultUserKey> VaultUserKeys => Set<VaultUserKey>();
     public DbSet<PayrollRunAdjustment> PayrollRunAdjustments => Set<PayrollRunAdjustment>();
     public DbSet<PayrollRunClaim> PayrollRunClaims => Set<PayrollRunClaim>();
     public DbSet<PayrollRunMember> PayrollRunMembers => Set<PayrollRunMember>();
@@ -358,6 +367,22 @@ public class AppDbContext : DbContext
         payrollSettings.HasIndex(s => s.OrganizationId).IsUnique();
         payrollSettings.Property(s => s.WorkingDaysRule).HasConversion<string>().HasMaxLength(20);
 
+        // Payroll Vault: a protected row's sealed blob is its concurrency token.
+        // A background job that loaded a row can't then write its older copy over
+        // what a request saved meanwhile (the job skips that row and retries).
+        // For a company without the vault the column is always null, so nothing
+        // changes for it.
+        modelBuilder.Entity<Payslip>().Property(x => x.VaultSealed).IsConcurrencyToken();
+        modelBuilder.Entity<PayslipLineItem>().Property(x => x.VaultSealed).IsConcurrencyToken();
+        modelBuilder.Entity<PayrollRun>().Property(x => x.VaultSealed).IsConcurrencyToken();
+        modelBuilder.Entity<PayrollRunAdjustment>().Property(x => x.VaultSealed).IsConcurrencyToken();
+        modelBuilder.Entity<SalaryChange>().Property(x => x.VaultSealed).IsConcurrencyToken();
+        modelBuilder.Entity<EmployeeProfile>().Property(x => x.VaultSealed).IsConcurrencyToken();
+
+        // Payroll Vault: one company key per org, one key pair per person per org.
+        modelBuilder.Entity<VaultCompanyKey>().HasIndex(k => k.OrganizationId).IsUnique();
+        modelBuilder.Entity<VaultUserKey>().HasIndex(k => new { k.OrganizationId, k.UserId }).IsUnique();
+
         var companyInfo = modelBuilder.Entity<PayrollCompanyInfo>();
         companyInfo.HasIndex(c => c.OrganizationId).IsUnique();
         companyInfo.Property(c => c.DeclarantIdType).HasConversion<string>().HasMaxLength(20);
@@ -549,6 +574,10 @@ public class AppDbContext : DbContext
                  && (_scope.UserIds == null || _scope.UserIds.Contains(p.UserId)));
         modelBuilder.Entity<PayrollSettings>().HasQueryFilter(
             s => _currentUser.OrganizationId == null || s.OrganizationId == _currentUser.OrganizationId);
+        modelBuilder.Entity<VaultCompanyKey>().HasQueryFilter(
+            k => _currentUser.OrganizationId == null || k.OrganizationId == _currentUser.OrganizationId);
+        modelBuilder.Entity<VaultUserKey>().HasQueryFilter(
+            k => _currentUser.OrganizationId == null || k.OrganizationId == _currentUser.OrganizationId);
         modelBuilder.Entity<EmployeeLoan>().HasQueryFilter(
             l => (_currentUser.OrganizationId == null || l.OrganizationId == _currentUser.OrganizationId)
                  && (_scope.ProfileIds == null || _scope.ProfileIds.Contains(l.EmployeeProfileId)));
@@ -603,17 +632,8 @@ public class AppDbContext : DbContext
                  && (_scope.UserIds == null || _scope.UserIds.Contains(d.EmployeeUserId)));
     }
 
-    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
-    {
-        StampTenant();
-        return base.SaveChangesAsync(cancellationToken);
-    }
-
-    public override int SaveChanges()
-    {
-        StampTenant();
-        return base.SaveChanges();
-    }
+    // SaveChanges / SaveChangesAsync are overridden in AppDbContext.Vault.cs:
+    // they stamp the tenant (below), then seal Payroll Vault rows.
 
     // Auto-STAMP OrganizationId on newly-added tenant-scoped entities, so services never
     // have to remember to set it. (Seeding sets it explicitly, before any request context.)
