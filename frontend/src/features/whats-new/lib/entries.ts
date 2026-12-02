@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 9621f42
+// whats-new-covered-up-to: 1943dc4
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,12 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-02",
+    improved: [
+      "Payslips no longer have a Year to date section at the end. Payslips you download or email from now on show this month only; pay figures are unchanged.",
+    ],
+  },
   {
     date: "2026-12-01",
     new: [
