@@ -35,12 +35,18 @@ public class TeamChatSenderBackgroundService : BackgroundService
                     using var scope = _scopeFactory.CreateScope();
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                     timeout.CancelAfter(TimeSpan.FromSeconds(10));
-                    await scope.ServiceProvider.GetRequiredService<IBitrixClient>()
-                        .PostAsync(message.Channel, message.Text, timeout.Token);
+                    if (message.Group is { } group)
+                        await scope.ServiceProvider.GetRequiredService<IWazzupClient>()
+                            .SendToGroupAsync(group, message.Text, timeout.Token);
+                    else
+                        await scope.ServiceProvider.GetRequiredService<IBitrixClient>()
+                            .PostAsync(message.Channel, message.Text, timeout.Token);
                 }
                 catch (Exception e) when (!stoppingToken.IsCancellationRequested)
                 {
-                    _logger.LogWarning(e, "Couldn't post an alert to the team chat.");
+                    _logger.LogWarning(e, message.Group is null
+                        ? "Couldn't post an alert to the team chat."
+                        : "Couldn't send an alert to a company's WhatsApp group.");
                 }
                 await Task.Delay(Gap, stoppingToken);
             }

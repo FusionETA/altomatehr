@@ -16,6 +16,7 @@ public class TeamChatAlerts : ITeamChatAlerts
     private readonly ICurrentUser _currentUser;
     private readonly TeamChatOptions _options;
     private readonly ILogger<TeamChatAlerts> _logger;
+    private readonly IWazzupClient? _wazzup;
 
     public TeamChatAlerts(
         ITeamChatQueue queue,
@@ -23,8 +24,10 @@ public class TeamChatAlerts : ITeamChatAlerts
         IOrganizationRepository organizations,
         ICurrentUser currentUser,
         IOptions<TeamChatOptions> options,
-        ILogger<TeamChatAlerts> logger)
+        ILogger<TeamChatAlerts> logger,
+        IWazzupClient? wazzup = null)
     {
+        _wazzup = wazzup;
         _queue = queue;
         _users = users;
         _organizations = organizations;
@@ -49,13 +52,13 @@ public class TeamChatAlerts : ITeamChatAlerts
 
     public Task PayrollRunApprovedAsync(
         string organizationId, string runLabel, int people, decimal totalNet, bool firstEver) =>
-        SayAsync(TeamChatChannel.Action, "payroll-approved", async () =>
+        SayAsync(TeamChatChannel.Action, "payroll-approved", organizationId, async () =>
             PayrollApprovedText(await CompanyNameAsync(organizationId), runLabel, people, totalNet, firstEver, _currentUser.Email));
 
     public Task LeaveDecidedAsync(
         string organizationId, string employeeUserId, string leaveType, double days,
         DateTime start, DateTime end, bool approved, bool byAdmin) =>
-        SayAsync(TeamChatChannel.Action, "leave-decided", async () =>
+        SayAsync(TeamChatChannel.Action, "leave-decided", organizationId, async () =>
         {
             var employee = await _users.GetByIdAsync(employeeUserId);
             return LeaveDecidedText(
@@ -65,7 +68,7 @@ public class TeamChatAlerts : ITeamChatAlerts
 
     public Task ClaimDecidedAsync(
         string organizationId, string employeeUserId, string title, string currency, decimal amount, bool approved) =>
-        SayAsync(TeamChatChannel.Action, "claim-decided", async () =>
+        SayAsync(TeamChatChannel.Action, "claim-decided", organizationId, async () =>
         {
             var employee = await _users.GetByIdAsync(employeeUserId);
             return ClaimDecidedText(
@@ -75,7 +78,7 @@ public class TeamChatAlerts : ITeamChatAlerts
 
     public Task AttendanceRejectedAsync(
         string organizationId, string employeeUserId, string what, DateTime eventAtUtc, string? reason) =>
-        SayAsync(TeamChatChannel.Action, "attendance-rejected", async () =>
+        SayAsync(TeamChatChannel.Action, "attendance-rejected", organizationId, async () =>
         {
             var employee = await _users.GetByIdAsync(employeeUserId);
             return AttendanceRejectedText(
@@ -369,18 +372,39 @@ public class TeamChatAlerts : ITeamChatAlerts
 
     // Builds the message only when the channel posts somewhere, and never
     // lets a failure reach the caller.
-    private async Task SayAsync(TeamChatChannel channel, string what, Func<Task<string>> build)
+    private Task SayAsync(TeamChatChannel channel, string what, Func<Task<string>> build) =>
+        SayAsync(channel, what, null, build);
+
+    // groupOrganizationId: that company's WhatsApp group (if it has one) gets
+    // the same message as the Bitrix chat.
+    private async Task SayAsync(
+        TeamChatChannel channel, string what, string? groupOrganizationId, Func<Task<string>> build)
     {
-        if (!_options.IsConfigured(channel)) return;
         try
         {
+            var toBitrix = _options.IsConfigured(channel);
+            var group = groupOrganizationId is not null && _wazzup is { IsConfigured: true }
+                ? await GroupOfAsync(groupOrganizationId)
+                : null;
+            if (!toBitrix && group is null) return;
+
             var text = await build();
-            if (!_queue.TryEnqueue(new TeamChatMessage(channel, text)))
+            if (toBitrix && !_queue.TryEnqueue(new TeamChatMessage(channel, text)))
                 _logger.LogWarning("Team chat queue is full; a {What} alert was dropped.", what);
+            if (group is not null && !_queue.TryEnqueue(new TeamChatMessage(channel, text, group)))
+                _logger.LogWarning("Team chat queue is full; a {What} WhatsApp group alert was dropped.", what);
         }
         catch (Exception e)
         {
             _logger.LogWarning(e, "Couldn't queue the {What} team chat alert.", what);
         }
+    }
+
+    private async Task<WhatsAppGroup?> GroupOfAsync(string organizationId)
+    {
+        var org = await _organizations.GetByIdAsync(organizationId);
+        return org is null || org.IsDeactivated
+            ? null
+            : WhatsAppGroup.From(org.WhatsAppChannelId, org.WhatsAppGroupChatId);
     }
 }

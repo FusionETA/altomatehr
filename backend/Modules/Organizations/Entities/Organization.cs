@@ -112,6 +112,18 @@ public class Organization
     [MaxLength(160)]
     public string? DeactivatedBy { get; set; }
 
+    // ---- WhatsApp group (set by a Fusioneta superadmin) ----
+    // A WhatsApp group that also hears this company's team-chat news (payroll
+    // approved, leave and claims decided, attendance rejected, and its own
+    // part of the 18:00 summary), sent through Wazzup. Both set = on; either
+    // empty = off. Sent only ever to this one group (chatType "whatsgroup"),
+    // so a Wazzup number shared with other work never messages anyone else.
+    [MaxLength(64)]
+    public string? WhatsAppChannelId { get; set; }
+
+    [MaxLength(100)]
+    public string? WhatsAppGroupChatId { get; set; }
+
     [NotMapped]  // computed, not a column
     public bool IsDeactivated => DeactivatedAt is not null;
 

@@ -2,7 +2,9 @@ using System.Threading.Channels;
 
 namespace AltomateHR.Api.Modules.TeamChat;
 
-public sealed record TeamChatMessage(TeamChatChannel Channel, string Text);
+// Group set: it goes to that company's WhatsApp group (through Wazzup)
+// instead of the channel's Bitrix chat; Channel then only says what it is.
+public sealed record TeamChatMessage(TeamChatChannel Channel, string Text, WhatsAppGroup? Group = null);
 
 // Messages waiting to be posted. A sign-in only drops its line in here and
 // moves on; TeamChatSenderBackgroundService posts them. Bounded, so a Bitrix

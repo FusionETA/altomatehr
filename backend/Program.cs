@@ -631,6 +631,13 @@ builder.Services.AddScoped<AltomateHR.Api.Modules.TeamChat.ITeamChatAlerts,
 // default HttpClient logs would write out on every message.
 builder.Services.AddHttpClient<AltomateHR.Api.Modules.TeamChat.IBitrixClient,
     AltomateHR.Api.Modules.TeamChat.BitrixClient>().RemoveAllLoggers();
+// A company's WhatsApp group, through Wazzup: only once Wazzup:ApiKey (a
+// secret) is set; which group is per company. See WazzupOptions.
+builder.Services.Configure<AltomateHR.Api.Modules.TeamChat.WazzupOptions>(
+    builder.Configuration.GetSection(AltomateHR.Api.Modules.TeamChat.WazzupOptions.SectionName));
+// No request logging, like Bitrix: keep message text out of the logs.
+builder.Services.AddHttpClient<AltomateHR.Api.Modules.TeamChat.IWazzupClient,
+    AltomateHR.Api.Modules.TeamChat.WazzupClient>().RemoveAllLoggers();
 builder.Services.AddHostedService<AltomateHR.Api.Modules.TeamChat.Cron.TeamChatSenderBackgroundService>();
 // Account lockout and IP blocking on sign-in (in memory, one server).
 builder.Services.AddSingleton<AltomateHR.Api.Modules.Auth.ILoginGuard, AltomateHR.Api.Modules.Auth.LoginGuard>();

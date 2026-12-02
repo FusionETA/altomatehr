@@ -14,14 +14,16 @@ import { CompanyStatusDialog } from "./CompanyStatusDialog";
 import { CreateCompanyCard } from "./CreateCompanyCard";
 import { LoginBlocksCard } from "./LoginBlocksCard";
 import { ManagePlanDialog } from "./ManagePlanDialog";
+import { WhatsAppGroupsCard } from "./WhatsAppGroupsCard";
 import { XeroAppsCard } from "./XeroAppsCard";
 
-type SupportTab = "companies" | "create" | "xero" | "blocks" | "activity";
+type SupportTab = "companies" | "create" | "xero" | "whatsapp" | "blocks" | "activity";
 
 const TABS: { id: SupportTab; label: string }[] = [
   { id: "companies", label: "Companies" },
   { id: "create", label: "Create company" },
   { id: "xero", label: "Xero apps" },
+  { id: "whatsapp", label: "WhatsApp groups" },
   { id: "blocks", label: "Blocked sign-ins" },
   { id: "activity", label: "User activity" },
 ];
@@ -219,6 +221,8 @@ export function SupportPage({ onBack }: { onBack: () => void }) {
         {tab === "create" ? <CreateCompanyCard onCreated={() => void query.refresh()} /> : null}
 
         {tab === "xero" ? <XeroAppsCard /> : null}
+
+        {tab === "whatsapp" ? <WhatsAppGroupsCard companies={all} onChanged={() => void query.refresh()} /> : null}
 
         {tab === "blocks" ? <LoginBlocksCard /> : null}
 

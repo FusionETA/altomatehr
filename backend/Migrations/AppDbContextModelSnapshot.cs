@@ -2449,6 +2449,14 @@ namespace AltomateHR.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<string>("WhatsAppChannelId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("WhatsAppGroupChatId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
                     b.Property<string>("WorkingDays")
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
