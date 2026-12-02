@@ -52,6 +52,9 @@ public static class AuditActions
     public const string SupportCompanyReactivate = "support.company.reactivate";
     // Lifting a sign-in lock (an account) or block (an IP) before it ran out.
     public const string SupportLoginUnblock = "support.login.unblock";
+    // Setting or clearing the WhatsApp group a company's news also goes to.
+    public const string SupportWhatsAppGroupSet = "support.whatsapp-group.set";
+    public const string SupportWhatsAppGroupClear = "support.whatsapp-group.clear";
     public const string PayrollLoanUpdate = "payroll.loan.update";
     public const string PayrollLoanDelete = "payroll.loan.delete";
     // Changes to a loan already repaying: the balance re-spread, months

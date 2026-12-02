@@ -18,6 +18,9 @@ export type SupportOrganization = {
   deactivatedAt: string | null;
   deactivatedReason: string | null;
   deactivatedBy: string | null;
+  // The WhatsApp group its notifications also go to (through Wazzup); both null = none.
+  whatsAppChannelId: string | null;
+  whatsAppGroupChatId: string | null;
 };
 
 export const SUPPORT_ORGS_PATH = "/support/organizations";
@@ -174,3 +177,21 @@ export const getLoginBlocks = () => apiGet<LoginBlock[]>(LOGIN_BLOCKS_PATH);
 // 404 when it had already run out — the caller just re-reads the list.
 export const unblockLogin = (block: Pick<LoginBlock, "kind" | "key">) =>
   apiPost<void>(`${LOGIN_BLOCKS_PATH}/unblock`, { kind: block.kind, key: block.key });
+
+// ---- WhatsApp group: a company's notifications also sent to one group ----
+
+// False when the server has no Wazzup key, so nothing would be sent.
+export const getWhatsAppStatus = () => apiGet<{ configured: boolean }>("/support/whatsapp");
+
+export const setWhatsAppGroup = (id: string, channelId: string, groupChatId: string) =>
+  apiPut<SupportOrganization>(`${SUPPORT_ORGS_PATH}/${encodeURIComponent(id)}/whatsapp-group`, {
+    channelId,
+    groupChatId,
+  });
+
+export const clearWhatsAppGroup = (id: string) =>
+  apiDelete<SupportOrganization>(`${SUPPORT_ORGS_PATH}/${encodeURIComponent(id)}/whatsapp-group`);
+
+// Sends a real message to the group, now.
+export const testWhatsAppGroup = (id: string) =>
+  apiPost<void>(`${SUPPORT_ORGS_PATH}/${encodeURIComponent(id)}/whatsapp-group/test`);

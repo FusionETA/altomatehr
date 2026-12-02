@@ -82,4 +82,60 @@ public class SupportController : ControllerBase
         var row = await _support.ReactivateAsync(organizationId);
         return row is null ? NotFound() : Ok(row);
     }
+
+    // GET /support/whatsapp — whether this server can send to WhatsApp groups.
+    [HumanOnly]
+    [HttpGet("whatsapp")]
+    public IActionResult WhatsAppStatus() => Ok(_support.WhatsAppStatus());
+
+    // PUT /support/organizations/{id}/whatsapp-group — the WhatsApp group the
+    // company's notifications also go to.
+    [HumanOnly]
+    [HttpPut("organizations/{organizationId}/whatsapp-group")]
+    public async Task<IActionResult> SetWhatsAppGroup(string organizationId, SetWhatsAppGroupDto dto)
+    {
+        try
+        {
+            var row = await _support.SetWhatsAppGroupAsync(organizationId, dto);
+            return row is null ? NotFound() : Ok(row);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    // DELETE /support/organizations/{id}/whatsapp-group — stop sending there.
+    [HumanOnly]
+    [HttpDelete("organizations/{organizationId}/whatsapp-group")]
+    public async Task<IActionResult> ClearWhatsAppGroup(string organizationId)
+    {
+        var row = await _support.ClearWhatsAppGroupAsync(organizationId);
+        return row is null ? NotFound() : Ok(row);
+    }
+
+    // POST /support/organizations/{id}/whatsapp-group/test — send one test
+    // message to the group now. 409 when there's nothing to send to or with;
+    // 502 when Wazzup refuses it (its reason in the message).
+    [HumanOnly]
+    [HttpPost("organizations/{organizationId}/whatsapp-group/test")]
+    public async Task<IActionResult> TestWhatsAppGroup(string organizationId)
+    {
+        try
+        {
+            return await _support.TestWhatsAppGroupAsync(organizationId) ? NoContent() : NotFound();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+        catch (HttpRequestException ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { message = ex.Message });
+        }
+        catch (TaskCanceledException)
+        {
+            return StatusCode(StatusCodes.Status504GatewayTimeout, new { message = "Wazzup didn't answer in time." });
+        }
+    }
 }

@@ -20,4 +20,21 @@ public interface ISupportService
 
     // Opens it again, exactly as it was.
     Task<SupportOrganizationDto?> ReactivateAsync(string organizationId);
+
+    // ---- WhatsApp group ----
+
+    WhatsAppStatusDto WhatsAppStatus();
+
+    // Sets the group a company's news also goes to; null when the company
+    // doesn't exist. Throws ArgumentException for ids that can't be Wazzup's.
+    Task<SupportOrganizationDto?> SetWhatsAppGroupAsync(string organizationId, SetWhatsAppGroupDto dto);
+
+    // Stops it; null when the company doesn't exist.
+    Task<SupportOrganizationDto?> ClearWhatsAppGroupAsync(string organizationId);
+
+    // Sends one test message to the company's group, now (not queued), so a
+    // wrong id shows here. False when the company doesn't exist. Throws
+    // InvalidOperationException when there's nothing to send to or with, and
+    // HttpRequestException when Wazzup refuses it.
+    Task<bool> TestWhatsAppGroupAsync(string organizationId);
 }

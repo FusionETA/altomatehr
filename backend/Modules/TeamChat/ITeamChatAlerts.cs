@@ -7,6 +7,8 @@ namespace AltomateHR.Api.Modules.TeamChat;
 public interface ITeamChatAlerts
 {
     // ---- Action chat: what customers did ----
+    // Payroll approved, leave and claims decided and attendance rejected also
+    // go to the company's own WhatsApp group when it has one (see WazzupOptions).
 
     // via: how it was made, e.g. "self-serve", "Support" or "provisioning API".
     Task CompanyCreatedAsync(string organizationId, string? ownerUserId, string via);

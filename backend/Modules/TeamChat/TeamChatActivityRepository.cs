@@ -118,6 +118,18 @@ public class TeamChatActivityRepository : ITeamChatActivityRepository
             Of(attendanceWaitingOlder, c.Id))).ToList();
     }
 
+    public async Task<IReadOnlyList<(string OrganizationId, WhatsAppGroup Group)>> GetWhatsAppGroupsAsync()
+    {
+        var rows = await _db.Organizations.AsNoTracking()
+            .Where(o => o.DeactivatedAt == null && o.WhatsAppChannelId != null && o.WhatsAppGroupChatId != null)
+            .Select(o => new { o.Id, o.WhatsAppChannelId, o.WhatsAppGroupChatId })
+            .ToListAsync();
+        return [.. rows
+            .Select(r => (r.Id, Group: WhatsAppGroup.From(r.WhatsAppChannelId, r.WhatsAppGroupChatId)))
+            .Where(r => r.Group is not null)
+            .Select(r => (r.Id, r.Group!))];
+    }
+
     public async Task<bool> TryClaimDayAsync(DateOnly day, DateTime windowEndUtc, DateTime utcNow)
     {
         var existing = await _db.TeamChatDailyPosts.FirstOrDefaultAsync(p => p.Day == day);
