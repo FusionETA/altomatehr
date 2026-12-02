@@ -25,7 +25,7 @@
   Bookmark: the pages that exist are correct as of this commit on main. The
   next update re-checks every controller/DTO changed after it — from any
   branch — then moves it forward.
-  api-docs-covered-up-to: 68a3030
+  api-docs-covered-up-to: de3a17c
 -->
 <div class="layout">
   <nav class="sidebar" aria-label="Documentation">
@@ -182,6 +182,7 @@
           <tr><td><code>401</code></td><td>The key's company has been deactivated. Match on <code>code</code>, not the wording</td><td><code>{ "error": "…", "code": "company_deactivated" }</code></td></tr>
           <tr><td><code>403</code></td><td>Missing scope (including an <code>employees:*</code> scope a Documents action needs), module not in the plan, a people-only endpoint, or (for the two <code>/admin</code> endpoints) a signed-in person instead of a key</td><td><code>{ "error": { "status": 403, "message": "…" } }</code></td></tr>
           <tr><td><code>404</code></td><td>Not found in this company</td><td>empty or <code>{ "error": "…" }</code></td></tr>
+          <tr><td><code>423</code></td><td>The company has turned on Payroll Vault (optional payroll encryption), and a key can never unlock it. Every <code>/payroll/*</code> endpoint and the Employees LHDN forms endpoints answer this, and so can a write that touches protected payroll figures. Match on <code>code</code> (<code>payroll_vault_locked</code>); there is nothing to retry, so tell the company's admin</td><td><code>{ "error": "…", "code": "payroll_vault_locked" }</code></td></tr>
         </tbody>
       </table>
     </div>
