@@ -492,7 +492,7 @@ public class FahCompanyChanges : IFahCompanyChanges
             var admin = admins.FirstOrDefault(a => Same(a.Email, email));
             if (admin is null)
                 return ((FahAdminCopy?)null, (string?)$"{email} isn't an admin in {source.Name}, so there's no access to copy. "
-                    + "Name a company where they're an admin, or ask the owner to add them there first (System Settings → Admins).");
+                    + "Name a company where they're an admin, or ask the owner to add them there first (Company/User → Manage User).");
 
             // An Owner's access is everything; an Admin's is what the Owner set.
             var owner = string.Equals(admin.Role, OrgRoles.Owner, StringComparison.OrdinalIgnoreCase);
@@ -584,7 +584,7 @@ public class FahCompanyChanges : IFahCompanyChanges
             CanChangeSettings = copy.CanChangeSettings,
         });
         return access is null
-            ? "added, but their access couldn't be set, so they have no modules yet. Set it in System Settings → Admins there."
+            ? "added, but their access couldn't be set, so they have no modules yet. Set it on their record in Company/User → Manage User there."
             : $"done. {detail}";
     }
 
@@ -596,7 +596,7 @@ public class FahCompanyChanges : IFahCompanyChanges
         + "policies) and whether they may change settings; \"full access\" is an answer. Also ask their full name "
         + "and date of birth: if they're new to AltomateHR, the first password is their email followed by the "
         + "birthday as MMDD (an existing account keeps its password). Never ask for or set a "
-        + "password. No welcome email is sent: the owner tells them, or resends it from System Settings → Admins. "
+        + "password. No welcome email is sent: the owner tells them, or resends it from Company/User → Manage User. "
         + (otherCompanies
             ? "Added in the signed-in company unless `in` names others; only in companies the owner owns. "
             : "")
@@ -678,7 +678,7 @@ public class FahCompanyChanges : IFahCompanyChanges
             + "birthday as MMDD; if they already have an account, it keeps its password.";
         return (new FahCompanyPlan(IFahCompanyChanges.CreateAdminTool, $"Add {name} as an admin",
             here.OrganizationId, here.Name, steps, Admin: admin,
-            Settings: $"{email}\n{who}\nAccess: {AccessText(admin)}\nNo welcome email is sent: tell them, or resend it from System Settings → Admins."), null);
+            Settings: $"{email}\n{who}\nAccess: {AccessText(admin)}\nNo welcome email is sent: tell them, or resend it from Company/User → Manage User."), null);
     }
 
     // The access the owner chose, or what's missing.
