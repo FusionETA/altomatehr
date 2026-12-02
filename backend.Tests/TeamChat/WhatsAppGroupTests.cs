@@ -102,6 +102,34 @@ public class WhatsAppGroupTests
         Assert.Equal(first.Text, second.Text);
     }
 
+    // Fusioneta staff acting in support mode are "System (Support)" to the
+    // company, as in its own log; the team's Bitrix chat still names them.
+    [Fact]
+    public async Task InSupportMode_TheGroupSeesSystemSupport_NotTheStaffEmail()
+    {
+        await using var db = Db();
+        db.Organizations.Add(new Organization
+        {
+            Id = "org-globe", Name = "Globe Engineering",
+            WhatsAppChannelId = Group.ChannelId, WhatsAppGroupChatId = Group.ChatId,
+        });
+        await db.SaveChangesAsync();
+        var queue = new TeamChatQueue();
+        var support = new StubCurrentUser { Email = "zr@fusioneta.test", IsSupport = true };
+        var alerts = new TeamChatAlerts(
+            queue, new UserRepository(db), new OrganizationRepository(db), support,
+            Options.Create(new TeamChatOptions { WebhookUrl = "https://x.bitrix24.com/rest/1/abc/", ActionDialogId = "chat1" }),
+            NullLogger<TeamChatAlerts>.Instance, Wazzup(new RecordingHandler(HttpStatusCode.OK, "{}")));
+
+        await alerts.PayrollRunApprovedAsync("org-globe", "November 2026", 12, 1000m, false);
+
+        Assert.True(queue.Reader.TryRead(out var bitrix));
+        Assert.True(queue.Reader.TryRead(out var group));
+        Assert.EndsWith("By: zr@fusioneta.test", bitrix!.Text);
+        Assert.EndsWith("By: System (Support)", group!.Text);
+        Assert.DoesNotContain("fusioneta", group.Text);
+    }
+
     [Fact]
     public async Task ACompanyWithoutAGroup_OrNoWazzupKey_SendsNothingThere()
     {

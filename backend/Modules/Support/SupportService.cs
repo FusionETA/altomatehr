@@ -275,6 +275,9 @@ public class SupportService : ISupportService
     {
         var org = await _organizations.GetByIdAsync(organizationId);
         if (org is null) return false;
+        // A deactivated company's group hears nothing, tests included.
+        if (org.IsDeactivated)
+            throw new InvalidOperationException("This company is deactivated, so its WhatsApp group gets nothing.");
         if (_wazzup is not { IsConfigured: true })
             throw new InvalidOperationException("Wazzup isn't set up on this server (Wazzup:ApiKey), so nothing can be sent.");
         var group = TeamChat.WhatsAppGroup.From(org.WhatsAppChannelId, org.WhatsAppGroupChatId)

@@ -183,7 +183,12 @@ export function WhatsAppGroupsCard({
             <tbody>
               {withGroup.map((org) => (
                 <tr key={org.id} className="border-b border-border/30 last:border-0">
-                  <td className="px-4 py-3 font-semibold text-foreground">{org.name}</td>
+                  <td className="px-4 py-3">
+                    <span className="block font-semibold text-foreground">{org.name}</span>
+                    {org.deactivatedAt ? (
+                      <span className="mt-1 block text-xs text-muted-foreground">Deactivated: nothing is sent</span>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{org.whatsAppChannelId}</td>
                   <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{org.whatsAppGroupChatId}</td>
                   <td className="px-4 py-3">
@@ -199,7 +204,7 @@ export function WhatsAppGroupsCard({
                       <button
                         type="button"
                         onClick={() => void test(org)}
-                        disabled={busy !== null || configured === false}
+                        disabled={busy !== null || configured === false || org.deactivatedAt !== null}
                         className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-border/70 px-3 py-1.5 text-xs font-semibold text-foreground transition hover:bg-muted disabled:opacity-60"
                       >
                         {busy === `test:${org.id}` ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : null}

@@ -52,38 +52,38 @@ public class TeamChatAlerts : ITeamChatAlerts
 
     public Task PayrollRunApprovedAsync(
         string organizationId, string runLabel, int people, decimal totalNet, bool firstEver) =>
-        SayAsync(TeamChatChannel.Action, "payroll-approved", organizationId, async () =>
-            PayrollApprovedText(await CompanyNameAsync(organizationId), runLabel, people, totalNet, firstEver, _currentUser.Email));
+        SayAsync(TeamChatChannel.Action, "payroll-approved", organizationId, async by =>
+            PayrollApprovedText(await CompanyNameAsync(organizationId), runLabel, people, totalNet, firstEver, by));
 
     public Task LeaveDecidedAsync(
         string organizationId, string employeeUserId, string leaveType, double days,
         DateTime start, DateTime end, bool approved, bool byAdmin) =>
-        SayAsync(TeamChatChannel.Action, "leave-decided", organizationId, async () =>
+        SayAsync(TeamChatChannel.Action, "leave-decided", organizationId, async by =>
         {
             var employee = await _users.GetByIdAsync(employeeUserId);
             return LeaveDecidedText(
                 await CompanyNameAsync(organizationId), employee?.Name, employee?.Email ?? employeeUserId,
-                leaveType, days, start, end, approved, byAdmin, _currentUser.Email);
+                leaveType, days, start, end, approved, byAdmin, by);
         });
 
     public Task ClaimDecidedAsync(
         string organizationId, string employeeUserId, string title, string currency, decimal amount, bool approved) =>
-        SayAsync(TeamChatChannel.Action, "claim-decided", organizationId, async () =>
+        SayAsync(TeamChatChannel.Action, "claim-decided", organizationId, async by =>
         {
             var employee = await _users.GetByIdAsync(employeeUserId);
             return ClaimDecidedText(
                 await CompanyNameAsync(organizationId), employee?.Name, employee?.Email ?? employeeUserId,
-                title, currency, amount, approved, _currentUser.Email);
+                title, currency, amount, approved, by);
         });
 
     public Task AttendanceRejectedAsync(
         string organizationId, string employeeUserId, string what, DateTime eventAtUtc, string? reason) =>
-        SayAsync(TeamChatChannel.Action, "attendance-rejected", organizationId, async () =>
+        SayAsync(TeamChatChannel.Action, "attendance-rejected", organizationId, async by =>
         {
             var employee = await _users.GetByIdAsync(employeeUserId);
             return AttendanceRejectedText(
                 await CompanyNameAsync(organizationId), employee?.Name, employee?.Email ?? employeeUserId,
-                what, eventAtUtc, reason, _currentUser.Email);
+                what, eventAtUtc, reason, by);
         });
 
     // ---- Alert chat ----
@@ -373,12 +373,14 @@ public class TeamChatAlerts : ITeamChatAlerts
     // Builds the message only when the channel posts somewhere, and never
     // lets a failure reach the caller.
     private Task SayAsync(TeamChatChannel channel, string what, Func<Task<string>> build) =>
-        SayAsync(channel, what, null, build);
+        SayAsync(channel, what, null, _ => build());
 
     // groupOrganizationId: that company's WhatsApp group (if it has one) gets
-    // the same message as the Bitrix chat.
+    // the message too. build(by) is given who did it: their email for the
+    // Bitrix chat; for the group, "System (Support)" when Fusioneta support
+    // did it, as the company's own log says — which of our staff is ours.
     private async Task SayAsync(
-        TeamChatChannel channel, string what, string? groupOrganizationId, Func<Task<string>> build)
+        TeamChatChannel channel, string what, string? groupOrganizationId, Func<string?, Task<string>> build)
     {
         try
         {
@@ -388,10 +390,10 @@ public class TeamChatAlerts : ITeamChatAlerts
                 : null;
             if (!toBitrix && group is null) return;
 
-            var text = await build();
-            if (toBitrix && !_queue.TryEnqueue(new TeamChatMessage(channel, text)))
+            if (toBitrix && !_queue.TryEnqueue(new TeamChatMessage(channel, await build(_currentUser.Email))))
                 _logger.LogWarning("Team chat queue is full; a {What} alert was dropped.", what);
-            if (group is not null && !_queue.TryEnqueue(new TeamChatMessage(channel, text, group)))
+            var groupBy = _currentUser.IsSupport ? Audit.AuditService.SupportActorName : _currentUser.Email;
+            if (group is not null && !_queue.TryEnqueue(new TeamChatMessage(channel, await build(groupBy), group)))
                 _logger.LogWarning("Team chat queue is full; a {What} WhatsApp group alert was dropped.", what);
         }
         catch (Exception e)
