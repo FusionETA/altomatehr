@@ -596,7 +596,7 @@ public class FahCompanyChanges : IFahCompanyChanges
         + "policies) and whether they may change settings; \"full access\" is an answer. Also ask their full name "
         + "and date of birth: if they're new to AltomateHR, the first password is their email followed by the "
         + "birthday as MMDD (an existing account keeps its password). Never ask for or set a "
-        + "password. No welcome email is sent: the owner tells them, or resends it from Company/User → Manage User. "
+        + "password. No welcome email is sent: the owner tells them. "
         + (otherCompanies
             ? "Added in the signed-in company unless `in` names others; only in companies the owner owns. "
             : "")
@@ -678,7 +678,7 @@ public class FahCompanyChanges : IFahCompanyChanges
             + "birthday as MMDD; if they already have an account, it keeps its password.";
         return (new FahCompanyPlan(IFahCompanyChanges.CreateAdminTool, $"Add {name} as an admin",
             here.OrganizationId, here.Name, steps, Admin: admin,
-            Settings: $"{email}\n{who}\nAccess: {AccessText(admin)}\nNo welcome email is sent: tell them, or resend it from Company/User → Manage User."), null);
+            Settings: $"{email}\n{who}\nAccess: {AccessText(admin)}\nNo welcome email is sent: tell them yourself."), null);
     }
 
     // The access the owner chose, or what's missing.
