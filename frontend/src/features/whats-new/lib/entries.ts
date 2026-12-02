@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 1943dc4
+// whats-new-covered-up-to: 68a3030
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -30,8 +30,13 @@ export type WhatsNewEntry = {
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-02",
+    new: [
+      admins("On an admin-only person's Admin access card, the new Edit details button changes their name and login email. It used to be on the Admins list."),
+    ],
     improved: [
       "Payslips no longer have a Year to date section at the end. Payslips you download or email from now on show this month only; pay figures are unchanged.",
+      admins("Admins are now managed only from Company/User → Manage User. System Settings → Admins has been removed."),
+      admins("To add an admin, choose Add user → Admin only. Open their record to Edit access or Remove admin access."),
     ],
   },
   {

@@ -15,6 +15,15 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 const FRONT = "http://localhost:5173";
 const PASSWORD = "password123"; // backend/Data/DbSeeder.cs
 const OUT = new URL("./.out/shots/", import.meta.url).pathname;
+async function openAdminOnly(page) {
+  await go(page, "company/manage-employee");
+  await inDemoCo(page);
+  await go(page, "company/manage-employee");
+  await page.getByText("exec.demo@altomate.com").first().click();
+  await page.getByText("Edit access").first().waitFor({ timeout: 15000 });
+  await settle(page);
+}
+
 const SITE_A = { latitude: 3.06465, longitude: 101.66668 }; // ~37 m from Site A's point
 
 const DESKTOP = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.25 };
@@ -425,41 +434,26 @@ const admin = {
   "documents-ai-editor": (page) => aiEditorShot(page, "documents-ai-editor", false),
   // Same editor scrolled down: Ask AI with Undo last change, above the merge fields.
   "documents-ai-ask": (page) => aiEditorShot(page, "documents-ai-ask", true),
-  // System Settings → Admins: each admin row with Manage access and Remove.
-  "admins-list": async (page) => {
-    await inDemoCo(page);
-    await go(page, "settings/settings-admins");
-    await page.getByRole("button", { name: "Manage access" }).first().waitFor({ timeout: 15000 });
-    await settle(page);
-    await shoot(page, "admin", "admins-list");
-  },
-  // The Manage access dialog on its Modules tab (Off / View / Manage), then Employees.
+  // Manage User → an admin-only person (exec.demo) → Admin access card: Edit access
+  // opens the Manage access dialog on its Modules tab, then Employees; Edit details
+  // opens the Edit admin dialog (name and login email).
   "admins-access-modules": async (page) => {
-    // Sign-in can land on another company on this machine: move to the demo company first.
-    const switcher = page.getByRole("button", { name: "Switch company" });
-    if (!(await switcher.innerText()).includes("AltomateHR Demo Co")) {
-      await switcher.click();
-      await page.getByRole("button", { name: /AltomateHR Demo Co/ }).first().click();
-      await settle(page, 2500);
-    }
-    await go(page, "settings/settings-admins");
-    await page.getByRole("button", { name: "Manage access" }).first().click();
+    await openAdminOnly(page);
+    await page.getByRole("button", { name: "Edit access" }).first().click();
     await page.getByText("Manage access", { exact: true }).last().waitFor();
     await settle(page);
     await shoot(page, "admin", "admins-access-modules");
   },
   "admins-access-employees": async (page) => {
-    await go(page, "settings/settings-admins");
-    await page.getByRole("button", { name: "Manage access" }).first().click();
+    await openAdminOnly(page);
+    await page.getByRole("button", { name: "Edit access" }).first().click();
     await page.getByRole("tab", { name: "Employees" }).click();
     await settle(page);
     await shoot(page, "admin", "admins-access-employees");
   },
-  // The Edit admin dialog (name and login email) from the Edit button on an admin row.
   "admins-edit": async (page) => {
-    await inDemoCo(page);
-    await go(page, "settings/settings-admins");
-    await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+    await openAdminOnly(page);
+    await page.getByRole("button", { name: "Edit details" }).first().click();
     await page.getByRole("heading", { name: "Edit admin" }).waitFor({ timeout: 15000 });
     await settle(page);
     await shoot(page, "admin", "admins-edit");
