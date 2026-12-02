@@ -355,6 +355,7 @@
             <tbody>
               <tr><td><code>id</code></td><td>string</td><td>The user id. Read-only.</td></tr>
               <tr><td><code>employeeProfileId</code></td><td>string | null</td><td>The profile row's own id — what payroll keys on (salary history, payslips). <code>null</code> until the profile is first saved. Read-only.</td></tr>
+              <tr><td><code>payrollLocked</code></td><td>boolean</td><td>Read-only, response only. <code>true</code> when the company has turned on Payroll Vault, which a key cannot unlock: salary, hourly rate, bank account number, fixed allowances and previous-employer figures then come back empty (not unset). A PUT leaves those on file as they are. See <a href="index.html#errors"><code>423</code></a>.</td></tr>
               <tr><td><code>email</code></td><td>string</td><td>Read-only (edit via <code>PUT /employees/{id}</code>).</td></tr>
               <tr><td><code>name</code></td><td>string</td><td>Read-only (edit via <code>PUT /employees/{id}</code>).</td></tr>
             </tbody>

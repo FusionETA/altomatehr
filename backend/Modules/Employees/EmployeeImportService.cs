@@ -127,6 +127,10 @@ public class EmployeeImportService : IEmployeeImportService
             ? (await _organizations.GetByIdAsync(orgId))?.Name ?? "Employees"
             : "Employees";
 
+    // Sheet columns read from Payroll Vault–protected profile fields.
+    private static readonly HashSet<string> VaultSealedColumns =
+        new(["monthlySalary", "hourlyRate", "bankAccountNumber"], StringComparer.Ordinal);
+
     // One row per employee, in the given columns.
     private async Task<TabularSheet> BuildSheetAsync(IReadOnlyList<TabularColumn> columns, bool includeArchived)
     {
@@ -138,6 +142,15 @@ public class EmployeeImportService : IEmployeeImportService
             .ToDictionary(s => s.Id, s => s.Name, StringComparer.Ordinal);
         var profiles = (await _directory.GetProfilesForCurrentOrgAsync())
             .ToDictionary(p => p.UserId, StringComparer.Ordinal);
+
+        // Salary and bank columns from a Payroll Vault company read while it
+        // is locked would export as blanks: refuse those columns, not the
+        // sheet's other ones.
+        if (columns.Any(c => VaultSealedColumns.Contains(c.Key))
+            && profiles.Values.Any(_profiles.IsPayrollLocked))
+        {
+            throw new AltomateHR.Api.Modules.PayrollVault.VaultLockedException();
+        }
 
         foreach (var employee in (await _employees.GetAllAsync())
                      .OrderBy(e => e.Name, StringComparer.OrdinalIgnoreCase))

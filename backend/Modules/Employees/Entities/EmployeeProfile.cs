@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using AltomateHR.Api.Common;
 using AltomateHR.Api.Modules.Policies.Entities;   // SalaryType (reused)
 using Microsoft.EntityFrameworkCore;
+using AltomateHR.Api.Modules.PayrollVault;
 
 namespace AltomateHR.Api.Modules.Employees.Entities;
 
@@ -13,7 +14,7 @@ namespace AltomateHR.Api.Modules.Employees.Entities;
 // NOTE: statutory/salary fields are pure STORAGE for now — there's no payroll
 // calculation engine yet. They exist so the employee record is complete and so the
 // eventual payroll module has its inputs; nothing computes off them today.
-public class EmployeeProfile : ITenantScoped
+public class EmployeeProfile : ITenantScoped, IVaultSealedEntity, IVaultEmployeeCopy
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
 
@@ -84,11 +85,11 @@ public class EmployeeProfile : ITenantScoped
 
     // ---- Prior-employment YTD (for tax) ----
     public int? PrevEmploymentYear { get; set; }
-    [Precision(12, 2)] public decimal? PrevRemuneration { get; set; }
-    [Precision(12, 2)] public decimal? PrevEpf { get; set; }
-    [Precision(12, 2)] public decimal? PrevAllowableDeductions { get; set; }
-    [Precision(12, 2)] public decimal? PrevPcb { get; set; }
-    [Precision(12, 2)] public decimal? PrevZakat { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? PrevRemuneration { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? PrevEpf { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? PrevAllowableDeductions { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? PrevPcb { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? PrevZakat { get; set; }
     public bool PrevIncludesPriorThisOrgPeriod { get; set; }
 
     // The previous employer's figures ITEM BY ITEM — [{category, amount}] —
@@ -96,7 +97,7 @@ public class EmployeeProfile : ITenantScoped
     // duty, RM 6,000) and TP1 reliefs (lifestyle, RM 2,500 …). The totals
     // above cannot say how much of each limit is already used, so without
     // this the whole limit was granted again here. Structure owned by payroll.
-    public string? PrevByCategoryJson { get; set; }
+    [VaultSealed] public string? PrevByCategoryJson { get; set; }
 
     // ---- EPF ----
     public bool ContributeToEpf { get; set; } = true;
@@ -140,13 +141,13 @@ public class EmployeeProfile : ITenantScoped
     public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.BANK_TRANSFER;
     [MaxLength(120)] public string? BankName { get; set; }
     [MaxLength(120)] public string? BankAccountHolderName { get; set; }
-    [MaxLength(60)] public string? BankAccountNumber { get; set; }
+    [VaultSealed] [MaxLength(60)] public string? BankAccountNumber { get; set; }
 
     // ---- Salary ----
     public SalaryType SalaryType { get; set; } = SalaryType.MONTHLY;
-    [Precision(12, 2)] public decimal? MonthlySalary { get; set; }
-    [Precision(12, 2)] public decimal? HourlyRate { get; set; }
-    public string? FixedAllowancesJson { get; set; }             // JSON list (owned by payroll)
+    [VaultSealed] [Precision(12, 2)] public decimal? MonthlySalary { get; set; }
+    [VaultSealed] [Precision(12, 2)] public decimal? HourlyRate { get; set; }
+    [VaultSealed] public string? FixedAllowancesJson { get; set; }             // JSON list (owned by payroll)
 
     // ---- Payroll config ----
     [MaxLength(80)] public string? PayrollPolicy { get; set; }
@@ -178,4 +179,14 @@ public class EmployeeProfile : ITenantScoped
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+
+    // Payroll Vault: the [VaultSealed] values, sealed with the company key,
+    // while this company has the vault on — their own columns then hold empty
+    // values. Null for every other company. See AppDbContext.Vault.cs.
+    public string? VaultSealed { get; set; }
+
+    // The same values sealed to the employee's OWN key ("{their public
+    // key}.{blob}"), so they can open their payslips without the company key.
+    // Null until they have a key pair. See AppDbContext.Vault.cs.
+    public string? VaultEmployeeCopy { get; set; }
 }

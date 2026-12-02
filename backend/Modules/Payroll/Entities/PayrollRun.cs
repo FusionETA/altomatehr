@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 // XeroSyncStatus is shared with Claims — one vocabulary for "has this
 // reached Xero" across the app.
 using AltomateHR.Api.Modules.Claims.Entities;
+using AltomateHR.Api.Modules.PayrollVault;
 
 namespace AltomateHR.Api.Modules.Payroll.Entities;
 
@@ -20,7 +21,7 @@ namespace AltomateHR.Api.Modules.Payroll.Entities;
 // generation. They exist so the runs list can render without loading thousands
 // of payslips, not as a second source of truth: a payslip is always the answer
 // when the two disagree.
-public class PayrollRun : ITenantScoped
+public class PayrollRun : ITenantScoped, IVaultSealedEntity
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
 
@@ -63,33 +64,33 @@ public class PayrollRun : ITenantScoped
 
     public int EmployeeCount { get; set; }
 
-    [Precision(14, 2)] public decimal TotalGross { get; set; }
-    [Precision(14, 2)] public decimal TotalNet { get; set; }
-    [Precision(14, 2)] public decimal TotalEmployeeEpf { get; set; }
-    [Precision(14, 2)] public decimal TotalEmployerEpf { get; set; }
-    [Precision(14, 2)] public decimal TotalEmployeeSocso { get; set; }
-    [Precision(14, 2)] public decimal TotalEmployerSocso { get; set; }
-    [Precision(14, 2)] public decimal TotalEmployeeEis { get; set; }
-    [Precision(14, 2)] public decimal TotalEmployerEis { get; set; }
-    [Precision(14, 2)] public decimal TotalEmployeeSkbbk { get; set; }
-    [Precision(14, 2)] public decimal TotalPcb { get; set; }
-    [Precision(14, 2)] public decimal TotalCp38 { get; set; }
-    [Precision(14, 2)] public decimal TotalZakat { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalGross { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalNet { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalEmployeeEpf { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalEmployerEpf { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalEmployeeSocso { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalEmployerSocso { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalEmployeeEis { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalEmployerEis { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalEmployeeSkbbk { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalPcb { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalCp38 { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalZakat { get; set; }
 
     // HRDF is levied on Malaysian citizens only (PSMB Act 2001 s.2), so the
     // headcount and wage base for it are tracked apart from the run's totals —
     // the levy return asks for exactly these two figures.
-    [Precision(14, 2)] public decimal TotalHrdf { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalHrdf { get; set; }
     public int EmployeesSubjectToHrdf { get; set; }
-    [Precision(14, 2)] public decimal TotalWagesSubjectToHrdf { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalWagesSubjectToHrdf { get; set; }
 
     // The part of TotalPcb the company paid for staff ("PCB borne by
     // employer"). Inside TotalCostToEmployer, never inside TotalGross.
-    [Precision(14, 2)] public decimal TotalPcbBorneByEmployer { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalPcbBorneByEmployer { get; set; }
 
     // Gross + employer EPF + employer SOCSO + employer EIS + HRDF + PCB the
     // company paid for staff.
-    [Precision(14, 2)] public decimal TotalCostToEmployer { get; set; }
+    [VaultSealed] [Precision(14, 2)] public decimal TotalCostToEmployer { get; set; }
 
     // ---- Approval trail ----
     //
@@ -172,4 +173,9 @@ public class PayrollRun : ITenantScoped
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+
+    // Payroll Vault: the [VaultSealed] values, sealed with the company key,
+    // while this company has the vault on — their own columns then hold empty
+    // values. Null for every other company. See AppDbContext.Vault.cs.
+    public string? VaultSealed { get; set; }
 }

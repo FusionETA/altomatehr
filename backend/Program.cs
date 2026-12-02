@@ -424,6 +424,25 @@ builder.Services.AddScoped<IPayrollXeroSyncService, PayrollXeroSyncService>();
 builder.Services.AddScoped<IPayrollJournalSplitService, PayrollJournalSplitService>();
 builder.Services.AddScoped<IPayrollSettingsRepository, PayrollSettingsRepository>();
 builder.Services.AddScoped<IPayrollSettingsService, PayrollSettingsService>();
+// Payroll Vault: per-company encryption of payroll figures (PLAN.md).
+// The key store is a singleton — an unlocked key outlives the request that
+// unlocked it, and lives only in this process's memory.
+builder.Services.Configure<AltomateHR.Api.Modules.PayrollVault.PayrollVaultOptions>(
+    builder.Configuration.GetSection(AltomateHR.Api.Modules.PayrollVault.PayrollVaultOptions.Section));
+builder.Services.AddSingleton<AltomateHR.Api.Modules.PayrollVault.IVaultKeyStore>(
+    _ => new AltomateHR.Api.Modules.PayrollVault.VaultKeyStore(TimeProvider.System));
+builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IVaultRepository, AltomateHR.Api.Modules.PayrollVault.VaultRepository>();
+builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IVaultKeyAccess, AltomateHR.Api.Modules.PayrollVault.VaultKeyAccess>();
+builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IVaultMigrationRepository, AltomateHR.Api.Modules.PayrollVault.VaultMigrationRepository>();
+builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.VaultSessionOpener>();
+builder.Services.AddScoped<AltomateHR.Api.Modules.Auth.IPasswordSignInHook>(
+    sp => sp.GetRequiredService<AltomateHR.Api.Modules.PayrollVault.VaultSessionOpener>());
+builder.Services.AddSingleton<AltomateHR.Api.Modules.PayrollVault.VaultJobRunner>();
+builder.Services.AddSingleton<AltomateHR.Api.Modules.PayrollVault.IVaultJobRunner>(
+    sp => sp.GetRequiredService<AltomateHR.Api.Modules.PayrollVault.VaultJobRunner>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AltomateHR.Api.Modules.PayrollVault.VaultJobRunner>());
+builder.Services.AddHostedService<AltomateHR.Api.Modules.PayrollVault.VaultKeySweeper>();
+builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IPayrollVaultService, AltomateHR.Api.Modules.PayrollVault.PayrollVaultService>();
 // Public payroll calculator (altomate.io) — prices a hypothetical employee with
 // the payroll engine; no database.
 builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollCalculator.IPayrollCalculatorService,
@@ -649,6 +668,36 @@ app.UseExceptionHandler(errorApp =>
         var logger = context.RequestServices
             .GetRequiredService<ILoggerFactory>()
             .CreateLogger("GlobalExceptionHandler");
+
+        // Someone (or the Payroll Vault's background job) saved the same record
+        // between this request loading it and saving it. Nothing was written;
+        // trying again works on the fresh record.
+        if (exception is Microsoft.EntityFrameworkCore.DbUpdateConcurrencyException)
+        {
+            logger.LogWarning("Concurrent update while processing {Path}", context.Request.Path);
+            context.Response.StatusCode = StatusCodes.Status409Conflict;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                error = "This record was just updated by something else. Nothing was saved — please try again.",
+                code = "concurrent_update",
+            });
+            return;
+        }
+
+        // A Payroll Vault company's protected figures touched without its key
+        // (AppDbContext.Vault.cs): the save was refused, nothing was written.
+        // Same answer as the vault gate, so the frontend shows the unlock card.
+        if (exception is AltomateHR.Api.Modules.PayrollVault.VaultLockedException locked)
+        {
+            logger.LogWarning("Payroll Vault locked while processing {Path}", context.Request.Path);
+            context.Response.StatusCode = StatusCodes.Status423Locked;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                error = locked.Message,
+                code = locked.ErrorCode,
+            });
+            return;
+        }
 
         // A Xero connection Xero itself has killed is an expected operational
         // state, not a crash: answer 409 with a stable code the frontend keys

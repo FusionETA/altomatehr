@@ -57,6 +57,8 @@ export type PayrollSettings = {
   // Read-only: the company is connected to ABPay (an active API key named
   // "ABPay…"), so the AB Pay timesheet export is offered. Never saved.
   abPayEnabled: boolean;
+  // Read-only: the Payroll Vault is on — payslip passwords then stay on.
+  payrollVaultEnabled: boolean;
   // False until the org saves for the first time. The GET returns the
   // statutory defaults rather than 404, so the form always has something to
   // render — this is what tells it whether those are real settings.
@@ -69,6 +71,7 @@ export type SavePayrollSettings = Omit<
   | "isConfigured"
   | "updatedAt"
   | "abPayEnabled"
+  | "payrollVaultEnabled"
   | "lockPayslips"
   | "payslipPasswordHint"
 >;

@@ -29,6 +29,18 @@ public static class AuditActions
     public const string PayrollCompanyInfoUpdate = "payroll.company-info.update";
     public const string PayrollRunXeroSync = "payroll.run.xero-sync";
 
+    // The Payroll Vault: who turned it on, who unlocked it, and who was given,
+    // lost or had reset their copy of the company key — the trail of who
+    // could read the company's payroll.
+    public const string PayrollVaultEnable = "payroll.vault.enable";
+    public const string PayrollVaultUnlock = "payroll.vault.unlock";
+    public const string PayrollVaultAccessGive = "payroll.vault.access-give";
+    public const string PayrollVaultAccessRemove = "payroll.vault.access-remove";
+    public const string PayrollVaultAccessReset = "payroll.vault.access-reset";
+    public const string PayrollVaultRecover = "payroll.vault.recover";
+    public const string PayrollVaultTurnOff = "payroll.vault.turn-off";
+    public const string PayrollVaultTurnedOff = "payroll.vault.turned-off";
+
     // Staff loans. What an employee repays each month comes off their pay, so
     // who recorded the loan and on what terms is an audit question.
     public const string PayrollLoanCreate = "payroll.loan.create";
@@ -243,6 +255,14 @@ public static class AuditActions
         [PayrollPayslipPasswordReveal] = "Payslip password shown to an admin",
         [PayrollPayslipPasswordReset] = "Payslip password reset by an admin",
         [PayrollPayslipPasswordHistoryReveal] = "Previous payslip password shown to an admin",
+        [PayrollVaultEnable] = "Payroll Vault turned on",
+        [PayrollVaultUnlock] = "Payroll Vault unlocked",
+        [PayrollVaultAccessGive] = "Payroll Vault access given",
+        [PayrollVaultAccessRemove] = "Payroll Vault access removed",
+        [PayrollVaultAccessReset] = "Payroll Vault access reset after a password change",
+        [PayrollVaultRecover] = "Payroll Vault opened with the recovery kit",
+        [PayrollVaultTurnOff] = "Payroll Vault being turned off",
+        [PayrollVaultTurnedOff] = "Payroll Vault turned off",
         [PayslipPasswordChange] = "Payslip password changed",
         [AuthLogin] = "Signed in",
         [AuthLoginFailed] = "Failed sign-in",

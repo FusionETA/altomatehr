@@ -427,6 +427,11 @@ export type EmployeeProfile = {
   bankAccountHolderName: string | null;
   bankAccountNumber: string | null;
 
+  // Read-only: the company's Payroll Vault is locked for this admin, so the
+  // salary, allowance, bank account and previous-employer fields are empty
+  // because they can't be read — not because none are set.
+  payrollLocked?: boolean;
+
   // Salary
   salaryType: SalaryType;
   monthlySalary: number | null;

@@ -80,6 +80,21 @@ public class PayrollSettings : ITenantScoped
     // make drafts stale.
     public bool LockPayslips { get; set; }
 
+    // ---- Payroll Vault ----
+
+    // The company's payroll figures are kept encrypted with a key only its
+    // admins and owners hold (Modules/PayrollVault). Off by default; turned
+    // on by an owner (PayrollVaultService.TurnOnAsync), which also turns
+    // LockPayslips on and keeps it on — an encrypted database is pointless if
+    // the payslips leave it as open PDFs.
+    public bool PayrollVaultEnabled { get; set; }
+
+    // An owner has turned the vault off and the decrypt job is putting the
+    // figures back in their columns. Payroll stays locked for everyone until
+    // it finishes; then PayrollVaultEnabled goes off and the keys are deleted.
+    // Nothing is sealed while this is set (AppDbContext.Vault.cs).
+    public bool PayrollVaultTurningOff { get; set; }
+
     // Payslip layout. On: Earnings shows ONE total per pay type (Overtime,
     // Commission, Meal Allowance …) and the lines behind each total are
     // listed in a "Breakdown" section under it, the way SQL Payroll's payslip

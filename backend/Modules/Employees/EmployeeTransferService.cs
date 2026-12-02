@@ -279,8 +279,16 @@ public class EmployeeTransferService : IEmployeeTransferService
         CopyPersonal(from, targetProfile);
         // Start from a clean payroll slate (also clears an old tenure's salary
         // on a reopened profile), then lay the person's own numbers back on.
+        // Re-added to a Payroll Vault company where their old profile loads
+        // locked: resetting it would leave the old tenure's salary and bank
+        // inside its sealed figures. Refuse until it can be opened.
+        RefuseIfPayrollLocked(targetProfile);
         ResetPayroll(from, targetProfile);
-        if (dto.CopyStatutoryAndBank) CopyStatutoryAndBank(from, targetProfile);
+        if (dto.CopyStatutoryAndBank)
+        {
+            RefuseIfPayrollLocked(from);
+            CopyStatutoryAndBank(from, targetProfile);
+        }
         targetProfile.JoinDate = joinDate;
         targetProfile.LeaveDate = null;
         targetProfile.IsArchived = false;
@@ -532,12 +540,15 @@ public class EmployeeTransferService : IEmployeeTransferService
         CopyPersonal(source, targetProfile);
         if (transfer.CopyPayrollInfo)
         {
+            RefuseIfPayrollLocked(source);
+            RefuseIfPayrollLocked(targetProfile);
             CopyPayroll(source, targetProfile);
             CarryYearToDate(source, sourceYtd, targetOwnYtd, effective.Year, targetProfile);
             transfer.CarriedPrevFingerprint = PrevFingerprint(targetProfile);
         }
         else
         {
+            RefuseIfPayrollLocked(targetProfile);
             ResetPayroll(source, targetProfile);
         }
         targetProfile.JoinDate = effective;
@@ -594,6 +605,14 @@ public class EmployeeTransferService : IEmployeeTransferService
         to.SpousePcbNumber = from.SpousePcbNumber;
         to.SpouseIdNumber = from.SpouseIdNumber;
         to.ChildReliefJson = from.ChildReliefJson;
+    }
+
+    // A Payroll Vault company's profile loaded without its key carries empty
+    // salary and bank fields; copying them would set the new company up with
+    // blanks. Refuse — the transfer is retried once someone unlocks.
+    private void RefuseIfPayrollLocked(EmployeeProfile from)
+    {
+        if (_profiles.IsPayrollLocked(from)) throw new AltomateHR.Api.Modules.PayrollVault.VaultLockedException();
     }
 
     // Statutory, bank and salary setup. Not copied either way: department,

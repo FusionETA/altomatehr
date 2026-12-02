@@ -32,6 +32,8 @@ public class EmployeeProfileService : IEmployeeProfileService
         _salaryChanges = salaryChanges;
     }
 
+    public bool IsPayrollLocked(EmployeeProfile profile) => _profiles.IsPayrollLocked(profile);
+
     private readonly Payroll.ISalaryChangeService _salaryChanges;
     // Optional so hand-built instances in tests need not supply it; the app
     // always does. See PayrollDraftStaleness for why saves here mark drafts.
@@ -69,7 +71,16 @@ public class EmployeeProfileService : IEmployeeProfileService
         // No profile saved yet → return a context-only shell so the form still loads.
         return profile is null
             ? new EmployeeProfileDto { Id = userId, Email = user?.Email ?? "", Name = user?.Name ?? "" }
-            : ToDto(profile, user);
+            : WithPayrollLock(ToDto(profile, user), profile);
+    }
+
+    // A Payroll Vault company's profile read while payroll is locked: its
+    // salary and bank fields are empties, not what is on file — say so, so
+    // the screen shows "locked" rather than "not set".
+    private EmployeeProfileDto WithPayrollLock(EmployeeProfileDto dto, EmployeeProfile profile)
+    {
+        dto.PayrollLocked = _profiles.IsPayrollLocked(profile);
+        return dto;
     }
 
     public async Task<EmployeeProfileDto?> SaveAsync(string userId, EmployeeProfileDto dto)
@@ -84,6 +95,17 @@ public class EmployeeProfileService : IEmployeeProfileService
         // figures without a year, and an unrelated save — an import updating
         // a phone number — must not fail on a field it never touched.
         if (Tp3Changed(profile, dto) && Tp3Problem(dto) is { } tp3) throw new ArgumentException(tp3);
+
+        // A profile read while the Payroll Vault is locked shows no TP3
+        // figures, so its TP3 year and "covers an earlier spell here" can't be
+        // judged either: changing them would silently re-date (or drop) the
+        // hidden figures. Unlock payroll to change them.
+        if (profile is not null && _profiles.IsPayrollLocked(profile)
+            && (dto.PrevEmploymentYear != profile.PrevEmploymentYear
+                || dto.PrevIncludesPriorThisOrgPeriod != profile.PrevIncludesPriorThisOrgPeriod))
+        {
+            throw new AltomateHR.Api.Modules.PayrollVault.VaultLockedException();
+        }
 
         // Same reasoning: only a CHANGED EPF number is checked, so a record
         // holding a bad one can still be saved for something else (payroll
@@ -166,7 +188,7 @@ public class EmployeeProfileService : IEmployeeProfileService
         if (_drafts is not null) await _drafts.MarkAllDraftsAsync();
 
         var user = await _directory.GetUserAsync(userId);
-        return ToDto(profile, user);
+        return WithPayrollLock(ToDto(profile, user), profile);
     }
 
     // TP3 figures only count for the year they're entered against — payroll

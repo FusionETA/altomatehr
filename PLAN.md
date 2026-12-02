@@ -332,6 +332,98 @@ Later options: "View activity" link on the Bitrix sign-in alert · per-company /
 "Last active" column on Support → Companies · more `data-track` buttons · PDPA notice in the
 customer terms (a business decision, not code).
 
+## Payroll Vault — per-company encryption of payroll figures (in progress)
+
+Opt-in per company, **off by default**. While no company turns it on, nothing
+changes for anyone: the tables exist, nothing reads them.
+
+**What it is.** A company's payroll figures are stored encrypted with a random
+per-company key (AES-256-GCM). That key is never stored in the clear: each
+admin/owner holds a copy locked to their own X25519 key pair, whose private key
+is locked by a key derived from their login password (Argon2id). So the server
+can read the figures only while an admin who unlocked the vault is using the
+app — not a DB dump, not a background job, not us.
+
+### Step 0 decisions (agreed 2 Dec 2026)
+
+| # | Decision |
+|---|---|
+| 1 | **Encrypted:** salary, payslip and line-item amounts, bank account, YTD import figures. Names, IC and dates stay readable (search, rosters, other modules keep working). |
+| 2 | **Access:** every Admin and Owner. A newly added admin gets access when an **owner** gives it. |
+| 3 | **Forgot password:** an email reset gets you into the app but NOT the vault. Only an **owner** restores an admin's access. An owner who forgot: another owner, else the **recovery kit** (downloaded when the vault is turned on). Neither → the data is unrecoverable, by anyone. |
+| 4 | **Employees:** each employee gets their own locked copy of their payslips (sealed to their own key at approval), so they open their own payslip without an admin. Lost employee password → re-made next time an admin unlocks. |
+| 5 | **Email:** emailing payslips works (it runs inside the admin's click, vault unlocked). Turning the vault on forces **Lock payslips** on and keeps it on. |
+| 6 | **ABPay:** deferred. A company with an active ABPay key can't turn the vault on yet. |
+
+### Build steps
+
+1. **Crypto + key tables** — `Modules/PayrollVault/VaultCrypto` (AES-GCM, X25519 seal, Argon2id, recovery code), `VaultCompanyKey` + `VaultUserKey` (tenant-scoped), migration, tests. Invisible. ✅ built (branch `zr-payroll-vault`)
+2. **Turn on / unlock** — ✅ built (branch `zr-payroll-vault`). `PayrollSettings.PayrollVaultEnabled`;
+   `PayrollVaultService` + `PayrollVaultController` (`/payroll/vault`: status, turn-on, unlock, lock,
+   give/remove access, recover); unlocked keys in `VaultKeyStore` (memory only, per sign-in session,
+   30 min idle / 12 h max, wiped on restart = every deploy); `[RequiresUnlockedVault]` → **423** on the
+   payroll controllers and the employee LHDN-form endpoints. Frontend: `features/payroll-vault`
+   (gate around Payroll, unlock card, Settings → Payslip password → Payroll Vault). Behind
+   `PayrollVault:Available` — **false in production** (appsettings.json), true in Development — so no
+   company can turn it on before Step 3. Notes for later: support mode can never unlock; SSO-only
+   accounts need an AltomateHR password first; signing out doesn't wipe the key at once (it ends with
+   the idle timer, and only that session could use it).
+3. **Encrypt the data** — ✅ built (branch `zr-payroll-vault`), checked end to end on a local copy.
+   - **3a How a row is sealed.** Each protected entity gets one extra column, `VaultSealed`: its
+     protected fields as JSON, sealed with the company key (context = entity + id + company). For a
+     vault company the normal columns hold 0 / empty; EF hooks in `AppDbContext` unseal a row as it
+     loads and seal it as it saves, so services and calculators see real values unchanged. A
+     company without the vault: `VaultSealed` stays null and nothing changes. A row loaded while
+     locked keeps 0s and can't be saved over (refused, never zeroed). Protected: Payslip money +
+     salary snapshots + `PcbCalculationJson` / `OtCustomJson`; PayslipLineItem amounts; PayrollRun
+     totals; EmployeeProfile salary, hourly rate, bank account no., fixed allowances, previous-employer
+     figures; SalaryChange amounts; PayrollRunAdjustment amounts. Not (yet): loans, claims.
+   - **3b Sums in SQL → sums in the app.** Every query that adds up, filters or projects a protected
+     field inside the database would read the 0s; each is rewritten to load rows and work in memory.
+   - **3c Encrypt / decrypt jobs + turn off.** A background job seals a company's existing rows in
+     batches (resumable; mixed sealed/plain rows read fine meanwhile), started by turn-on with the
+     owner's unlocked key held in memory for the job only. **Turn off** (owner, unlocked, password +
+     confirm): the same job in reverse; when no sealed row is left the setting goes off and the keys
+     and recovery kit are deleted. Old backups stay sealed with the deleted key, so restore only from
+     backups taken after turn-off. Turning it on again later starts fresh (new key, new kit, access
+     re-given).
+   - **3d Readers outside Payroll:** the employee profile shows "Locked" for salary, allowances and
+     bank account (`EmployeeProfileDto.PayrollLocked`) and isn't flagged "needs setup" for it;
+     saving a locked profile leaves the sealed values untouched. Employee transfer, generated
+     letters and the salary/bank columns of the employee export refuse (423) rather than use the
+     empties. (Dashboard reads no payroll figures; FAH/MCP is Step 4.)
+   - **Checked:** a run generated with the vault on gives exactly the payslips the same company
+     gets without it; turn on → everything sealed (DB holds 0s, app shows the same figures) →
+     turn off → everything back, keys deleted. In the browser on a separate local database
+     (`altomatehr_vault`), never production.
+   - **Known gap until Step 4:** an employee opening their own payslip in a vault company sees 0s
+     (they hold no company key) — the per-employee copies fix this. Fine while the vault is off in
+     production.
+4. **Close the gaps** — ✅ built (branch `zr-payroll-vault`).
+   - **Unlocked at sign-in:** `IPasswordSignInHook` (called by `AuthService` on password login,
+     change-password and logout) → `VaultSessionOpener`: makes / opens / renews the person's key
+     pair, holds their own key for the session, and for an admin with access the company key too —
+     no second password box. Sign-out wipes the session's keys at once.
+   - **Employee copies:** `IVaultEmployeeCopy` on Payslip, PayslipLineItem, EmployeeProfile — the
+     same sealed values, sealed to the employee's own public key, written by the save hook; the load
+     hook opens them with the employee's own key. Missing / stale copies (key made later, password
+     reset) are made by the Copies job when an admin next unlocks. `/payslips/vault` +
+     `OwnPayslipsGate` ask for the password when their key isn't open (restart, idle, SSO).
+   - **FAH:** payroll tools get 423 through MCP; its persona says "encrypted, not missing".
+   - **ABPay:** a company with an active ABPay key can't turn it on (since Step 2).
+5. **Before real use** — ⏳
+   - ✅ Password change re-locks the same key pair (access and copies kept); reset still loses it.
+   - ✅ Audit: on, unlock, give / remove / reset access, recover, turn off started / done.
+   - ✅ Support note: `backend/Modules/PayrollVault/CLAUDE.md`.
+   - ✅ Bug-check + security review: 9 found (turn-on race, remove-access without the key, demoted
+     admins keeping the key, job lost updates, employee EA/YTD zeros, transfer into a locked
+     profile, TP3 shown blank, keys lingering in memory, support mode using a key) — all fixed and
+     re-reviewed; the re-review's 3 follow-ups (batch rollback on conflict, 500 on conflict, TP3
+     year) fixed too.
+   - ✅ Full dry run on the demo company (local DB): admin unlocked at sign-in, employee payslips
+     via their copies, restart → password prompt → back, turn on / off.
+   - ⬜ Launch = set `PayrollVault:Available` true in production — a product decision, separate.
+
 Locked choices:
 - Folder = **/Users/chenzirong/Documents/altomatehr** (frontend/ + backend/ inside it)
 - Frontend = **Vite + React** (:5173) · Backend = **ASP.NET Core / C#** (:5001)

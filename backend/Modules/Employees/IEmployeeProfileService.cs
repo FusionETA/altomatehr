@@ -4,6 +4,10 @@ namespace AltomateHR.Api.Modules.Employees;
 
 public interface IEmployeeProfileService
 {
+    // See IEmployeeProfileRepository.IsPayrollLocked. Default keeps test
+    // doubles compiling.
+    bool IsPayrollLocked(Entities.EmployeeProfile profile) => false;
+
     // The full profile for a member of the current org. Null → the user isn't a
     // member here (→ 404). If they're a member but have no profile saved yet,
     // returns a context-only shell (email/name + defaults) so the edit form has data.

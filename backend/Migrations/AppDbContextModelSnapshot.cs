@@ -1617,6 +1617,13 @@ namespace AltomateHR.Api.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)");
 
+                    b.Property<string>("VaultEmployeeCopy")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
+                        .HasColumnType("longtext");
+
                     b.Property<DateTime?>("WorkPermitExpiry")
                         .HasColumnType("datetime(6)");
 
@@ -3158,6 +3165,10 @@ namespace AltomateHR.Api.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
+                        .HasColumnType("longtext");
+
                     b.Property<string>("XeroJournalNumber")
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
@@ -3261,6 +3272,10 @@ namespace AltomateHR.Api.Migrations
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
+                        .HasColumnType("longtext");
 
                     b.Property<decimal?>("WorkedHours")
                         .HasPrecision(8, 2)
@@ -3429,6 +3444,12 @@ namespace AltomateHR.Api.Migrations
 
                     b.Property<int?>("PayrollStartYear")
                         .HasColumnType("int");
+
+                    b.Property<bool>("PayrollVaultEnabled")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("PayrollVaultTurningOff")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<bool>("PayslipEarningsByType")
                         .HasColumnType("tinyint(1)");
@@ -3705,6 +3726,13 @@ namespace AltomateHR.Api.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)");
 
+                    b.Property<string>("VaultEmployeeCopy")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
+                        .HasColumnType("longtext");
+
                     b.Property<decimal>("VoluntaryPcb")
                         .HasPrecision(12, 2)
                         .HasColumnType("decimal(12,2)");
@@ -3798,6 +3826,13 @@ namespace AltomateHR.Api.Migrations
 
                     b.Property<bool>("SubjectToSocso")
                         .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("VaultEmployeeCopy")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
+                        .HasColumnType("longtext");
 
                     b.HasKey("Id");
 
@@ -3899,6 +3934,10 @@ namespace AltomateHR.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
+                        .HasColumnType("longtext");
+
                     b.HasKey("Id");
 
                     b.HasIndex("EmployeeProfileId", "EffectiveDate");
@@ -3972,6 +4011,112 @@ namespace AltomateHR.Api.Migrations
                     b.HasIndex("OrganizationId", "PeriodYear");
 
                     b.ToTable("UnpaidLeaveSettlements");
+                });
+
+            modelBuilder.Entity("AltomateHR.Api.Modules.PayrollVault.Entities.VaultCompanyKey", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CreatedById")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("KeyCheck")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("OrganizationId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("RecoveryWrappedKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId")
+                        .IsUnique();
+
+                    b.ToTable("VaultCompanyKeys");
+                });
+
+            modelBuilder.Entity("AltomateHR.Api.Modules.PayrollVault.Entities.VaultUserKey", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime?>("AccessGrantedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("AccessGrantedById")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("CopiesPublicKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("EncryptedPrivateKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int>("KdfIterations")
+                        .HasColumnType("int");
+
+                    b.Property<int>("KdfMemoryKiB")
+                        .HasColumnType("int");
+
+                    b.Property<int>("KdfParallelism")
+                        .HasColumnType("int");
+
+                    b.Property<string>("KdfSalt")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("OrganizationId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("PublicKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("WrappedCompanyKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("VaultUserKeys");
                 });
 
             modelBuilder.Entity("AltomateHR.Api.Modules.Policies.Entities.EmployeePolicy", b =>

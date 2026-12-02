@@ -40,6 +40,7 @@ import {
 import { PayrollSelect } from "./PayrollSelect";
 import { PortalCredentialsSection } from "./settings/PortalCredentialsSection";
 import { PayslipPasswordSection } from "./settings/PayslipPasswordSection";
+import { PayrollVaultSection } from "@/features/payroll-vault/components/PayrollVaultSection";
 import { XeroSyncSection } from "./settings/XeroSyncSection";
 
 // How payroll runs, and who the employer is for filing purposes.
@@ -160,6 +161,14 @@ export function PayrollSettingsForm() {
   // The payslip password saves on its own. Its result goes into the working
   // copy AND the baseline, so it doesn't show up as an unsaved change on the
   // rest of the form (and isn't lost by a later save or discard).
+  // Turning on the Payroll Vault turns payslip passwords on with it (and
+  // keeps them on), saved server-side — so mirror both here.
+  function onVaultEnabled() {
+    if (!settings) return;
+    onPayslipPasswordSaved({ ...settings, lockPayslips: true });
+    setSettings((current) => (current ? { ...current, payrollVaultEnabled: true } : current));
+  }
+
   function onPayslipPasswordSaved(saved: PayrollSettings) {
     const patch = {
       lockPayslips: saved.lockPayslips,
@@ -965,7 +974,11 @@ export function PayrollSettingsForm() {
 
       {/* Saves on its own, like the portal logins: it changes no figure. */}
       {section === "payslips" ? (
-        <PayslipPasswordSection settings={settings} onSaved={onPayslipPasswordSaved} />
+        <>
+          <PayslipPasswordSection settings={settings} onSaved={onPayslipPasswordSaved} />
+          {/* Renders nothing until the server offers the vault. */}
+          <PayrollVaultSection onEnabled={onVaultEnabled} />
+        </>
       ) : null}
 
       {section === "xero" && xeroConnected ? (

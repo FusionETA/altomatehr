@@ -36,6 +36,10 @@ public sealed record PayrollYtdTotals
 
 public interface IPayslipRepository
 {
+    // Loaded with its Payroll Vault figures still sealed — for this caller
+    // they read as 0s. Default keeps test doubles compiling.
+    bool IsVaultLocked(object row) => false;
+
     Task<List<Payslip>> GetForRunAsync(string payrollRunId);
 
     // Whose payslips are on the run — ALL of them, whatever the caller's

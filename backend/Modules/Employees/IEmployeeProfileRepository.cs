@@ -6,6 +6,14 @@ namespace AltomateHR.Api.Modules.Employees;
 // filter restricts every read/write to the caller's active org.
 public interface IEmployeeProfileRepository
 {
+    // True when this profile was loaded while its company's Payroll Vault is
+    // locked for the caller: its salary, hourly rate, bank account number,
+    // fixed allowances and previous-employer figures read as empty, not as
+    // what they are. Anything copying or printing those must refuse
+    // (VaultLockedException) rather than use the empties. Default keeps test
+    // doubles compiling.
+    bool IsPayrollLocked(EmployeeProfile profile) => false;
+
     // The profile for a user IN THE CURRENT ORG (null if none saved yet).
     Task<EmployeeProfile?> GetByUserAsync(string userId);
 

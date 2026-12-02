@@ -582,6 +582,11 @@ public class GeneratedLetterService : IGeneratedLetterService
 
         var profile = await _profiles.GetByUserAsync(userId);
 
+        // A Payroll Vault company's salary, read while payroll is locked, is
+        // blank: refuse rather than print a letter without it.
+        if (profile is not null && _profiles.IsPayrollLocked(profile))
+            throw new AltomateHR.Api.Modules.PayrollVault.VaultLockedException();
+
         // Someone who left and was moved on keeps their last leave date only
         // in the history — the newest closed period. Not someone REHIRED who
         // works here now (an open period): their previous stint's last day

@@ -173,7 +173,21 @@ export function DashboardView({
   const openSessionQuery = useCachedQuery("/attendance/open-session", getOpenSession);
   const projectsQuery = useCachedQuery("/projects/mine", getMyProjects);
   // Newest first from the server, so the head of the list is the latest.
-  const payslipsQuery = useCachedQuery("/payslips", getMyPayslips);
+  // In a Payroll Vault company the list answers 423 until the employee opens
+  // their payslips with their password. Only that says "open Payslips" — any
+  // other failure (no Payroll on the plan, a dropped connection) reads as it
+  // always did.
+  const [payslipsLocked, setPayslipsLocked] = useState(false);
+  const payslipsQuery = useCachedQuery("/payslips", async () => {
+    try {
+      const rows = await getMyPayslips();
+      setPayslipsLocked(false);
+      return rows;
+    } catch (err) {
+      setPayslipsLocked(err instanceof ApiError && err.status === 423);
+      throw err;
+    }
+  });
   const leaveTypesQuery = useCachedQuery("/leave-types", getLeaveTypes);
   // Applying from the dashboard needs the same balances the Leave screen shows,
   // or the quick action is the one place that asks people to guess.
@@ -641,6 +655,13 @@ export function DashboardView({
                 {latestPayslip.periodLabel}
                 {latestPayslip.submittedAt ? ` · paid ${shortDate(latestPayslip.submittedAt)}` : ""}
               </p>
+            </>
+          ) : payslipsLocked ? (
+            // Sealed by the Payroll Vault: they open with the employee's
+            // password on the Payslips page. Never "none".
+            <>
+              <p className="text-sm font-bold text-foreground">Open Payslips to see them</p>
+              <p className="text-xs text-muted-foreground">They couldn&rsquo;t be shown here.</p>
             </>
           ) : (
             <>

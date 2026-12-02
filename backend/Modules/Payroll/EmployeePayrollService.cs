@@ -3,6 +3,7 @@ using AltomateHR.Api.Modules.Employees;
 using AltomateHR.Api.Modules.Employees.Entities;
 using AltomateHR.Api.Modules.Payroll.Dtos;
 using AltomateHR.Api.Modules.Payroll.Entities;
+using VaultLocked = AltomateHR.Api.Modules.PayrollVault.VaultLockedException;
 
 namespace AltomateHR.Api.Modules.Payroll;
 
@@ -40,6 +41,7 @@ public class EmployeePayrollService : IEmployeePayrollService
         if (profile is null) return [];
 
         var rows = await _payslips.GetForEmployeeAsync(profile.Id);
+        RefuseIfSealedForMe(rows.Select(r => (object)r.Payslip));
 
         // Locked now, or locked before (they have a password, so copies they
         // already have need it): say how to open them. One password, so the
@@ -79,7 +81,9 @@ public class EmployeePayrollService : IEmployeePayrollService
         if (payslip is null) return null;
 
         var byType = _settings is not null && (await _settings.GetEffectiveAsync()).PayslipEarningsByType;
-        return PayslipMapper.ToDto(payslip, await _payslips.GetLineItemsAsync(payslip.Id), byType);
+        var lineItems = await _payslips.GetLineItemsAsync(payslip.Id);
+        RefuseIfSealedForMe(lineItems);
+        return PayslipMapper.ToDto(payslip, lineItems, byType);
     }
 
     public async Task<StatutoryFileResult> RenderMyPayslipPdfAsync(string payslipId)
@@ -89,7 +93,10 @@ public class EmployeePayrollService : IEmployeePayrollService
         // Same not-found answer as the JSON read, for the same reason.
         if (payslip is null) return new StatutoryFileResult(false, null, null, null, null);
 
-        return await _statutory.RenderPayslipPdfAsync(payslip.PayrollRunId, payslip.EmployeeProfileId);
+        // The PDF shows this month only: MineAsync checked the payslip, so
+        // its line items are all that's left to open.
+        RefuseIfSealedForMe(await _payslips.GetLineItemsAsync(payslip.Id));
+        return await AsEmployee(() => _statutory.RenderPayslipPdfAsync(payslip.PayrollRunId, payslip.EmployeeProfileId));
     }
 
     public async Task<StatutoryFileResult> RenderMyTp1FormAsync(string payslipId)
@@ -97,7 +104,8 @@ public class EmployeePayrollService : IEmployeePayrollService
         var payslip = await MineAsync(payslipId);
         if (payslip is null || _tp1 is null) return new StatutoryFileResult(false, null, null, null, null);
 
-        return await _tp1.RenderFormAsync(payslip.PayrollRunId, payslip.EmployeeProfileId);
+        await RefuseIfMyYearSealedAsync(payslip.EmployeeProfileId, payslip.PeriodYear);
+        return await AsEmployee(() => _tp1.RenderFormAsync(payslip.PayrollRunId, payslip.EmployeeProfileId));
     }
 
     // ─── Form EA ────────────────────────────────────────────────────────
@@ -109,7 +117,8 @@ public class EmployeePayrollService : IEmployeePayrollService
         var profile = await MyProfileAsync();
         if (profile is null) return [];
 
-        return await _annual.GetEmployeeEaYearsAsync(profile.Id);
+        await RefuseIfMyYearSealedAsync(profile.Id, year: null);
+        return await AsEmployee(() => _annual.GetEmployeeEaYearsAsync(profile.Id));
     }
 
     public async Task<StatutoryFileResult> RenderMyEaFormAsync(int year)
@@ -117,7 +126,8 @@ public class EmployeePayrollService : IEmployeePayrollService
         var profileId = await MyProfileIdAsync();
         if (profileId is null) return new StatutoryFileResult(false, null, null, null, null);
 
-        return await _annual.RenderEmployeeEaAsync(profileId, year);
+        await RefuseIfMyYearSealedAsync(profileId, year);
+        return await AsEmployee(() => _annual.RenderEmployeeEaAsync(profileId, year));
     }
 
     // ─── Scoping ────────────────────────────────────────────────────────
@@ -141,7 +151,56 @@ public class EmployeePayrollService : IEmployeePayrollService
             return null;
         }
 
-        return run.Status == PayrollRunStatus.SUBMITTED ? payslip : null;
+        if (run.Status != PayrollRunStatus.SUBMITTED) return null;
+
+        // Theirs, and filed — but sealed by the Payroll Vault without a copy
+        // they can open right now: say how to open it, never show its 0s.
+        RefuseIfSealedForMe([payslip]);
+        return payslip;
+    }
+
+    // ─── Payroll Vault ──────────────────────────────────────────────────
+
+    // An employee of a vault company sees their own figures through their
+    // employee copies, opened with their own key. A row that didn't open
+    // (their key isn't open this session, or the copy isn't made yet) would
+    // read as 0s — refused instead, with what to do.
+    private void RefuseIfSealedForMe(IEnumerable<object> rows)
+    {
+        if (rows.Any(_payslips.IsVaultLocked)) throw VaultLocked.ForEmployee();
+    }
+
+    // Documents built from a year of payslips (EA, TP1) read the employee's
+    // rows through the run, where one that didn't open is just 0s — nothing
+    // throws. So every one of their own payslips and line items for the year
+    // (every year when null) is checked first. A company without the vault
+    // has no sealed row (turning it off ends only once none is left), so the
+    // check — a query per payslip — is skipped for it.
+    private async Task RefuseIfMyYearSealedAsync(string profileId, int? year)
+    {
+        if (_settings is not null && !(await _settings.GetEffectiveAsync()).PayrollVaultEnabled) return;
+
+        foreach (var row in await _payslips.GetForEmployeeAsync(profileId))
+        {
+            if (year is { } y && row.Run.PeriodYear != y) continue;
+            RefuseIfSealedForMe([row.Payslip]);
+            RefuseIfSealedForMe(await _payslips.GetLineItemsAsync(row.Payslip.Id));
+        }
+    }
+
+    // The same for documents built from several months (EA, TP1) and the
+    // payslip PDF: a refusal deep inside them is about the caller's own
+    // payslips, so it is said in the employee's words.
+    private static async Task<T> AsEmployee<T>(Func<Task<T>> build)
+    {
+        try
+        {
+            return await build();
+        }
+        catch (VaultLocked ex) when (ex.ErrorCode == VaultLocked.Code)
+        {
+            throw VaultLocked.ForEmployee();
+        }
     }
 
     // The caller's OWN profile in the current org, from the token. Never an id

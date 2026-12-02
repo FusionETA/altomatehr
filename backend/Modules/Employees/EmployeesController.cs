@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using AltomateHR.Api.Modules.ApiKeys;
 using AltomateHR.Api.Modules.LhdnForms;
 using AltomateHR.Api.Modules.Organizations;
+using AltomateHR.Api.Modules.PayrollVault;
 
 namespace AltomateHR.Api.Modules.Employees;
 
@@ -156,6 +157,7 @@ public class EmployeesController : ControllerBase
     // The year drives the year-scoped cards (EA).
     [RequireScope("employees:read")]
     [HttpGet("{id}/lhdn-forms")]
+    [RequiresUnlockedVault]   // the forms are built from payroll figures
     public async Task<IActionResult> GetLhdnForms(string id, [FromQuery] int? year)
     {
         var descriptors = await _lhdnForms.GetDescriptorsAsync(id, year);
@@ -165,6 +167,7 @@ public class EmployeesController : ControllerBase
     // GET /employees/{id}/lhdn-forms/{kind}/download?year=2026
     [RequireScope("employees:read")]
     [HttpGet("{id}/lhdn-forms/{kind}/download")]
+    [RequiresUnlockedVault]   // the forms are built from payroll figures
     public async Task<IActionResult> DownloadLhdnForm(string id, string kind, [FromQuery] int? year)
     {
         if (!Enum.TryParse<LhdnFormKind>(kind, ignoreCase: true, out var parsedKind))
