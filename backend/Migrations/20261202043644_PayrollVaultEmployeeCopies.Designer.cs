@@ -1624,6 +1624,7 @@ namespace AltomateHR.Api.Migrations
                         .HasColumnType("longtext");
 
                     b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
                         .HasColumnType("longtext");
 
                     b.Property<DateTime?>("WorkPermitExpiry")
@@ -3168,6 +3169,7 @@ namespace AltomateHR.Api.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
                         .HasColumnType("longtext");
 
                     b.Property<string>("XeroJournalNumber")
@@ -3275,6 +3277,7 @@ namespace AltomateHR.Api.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
                         .HasColumnType("longtext");
 
                     b.Property<decimal?>("WorkedHours")
@@ -3730,6 +3733,7 @@ namespace AltomateHR.Api.Migrations
                         .HasColumnType("longtext");
 
                     b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
                         .HasColumnType("longtext");
 
                     b.Property<decimal>("VoluntaryPcb")
@@ -3830,6 +3834,7 @@ namespace AltomateHR.Api.Migrations
                         .HasColumnType("longtext");
 
                     b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
                         .HasColumnType("longtext");
 
                     b.HasKey("Id");
@@ -3933,6 +3938,7 @@ namespace AltomateHR.Api.Migrations
                         .HasColumnType("varchar(20)");
 
                     b.Property<string>("VaultSealed")
+                        .IsConcurrencyToken()
                         .HasColumnType("longtext");
 
                     b.HasKey("Id");

@@ -93,8 +93,9 @@ public class EmployeePayrollService : IEmployeePayrollService
         // Same not-found answer as the JSON read, for the same reason.
         if (payslip is null) return new StatutoryFileResult(false, null, null, null, null);
 
-        // The PDF carries the year to date: every month of it must open.
-        await RefuseIfMyYearSealedAsync(payslip.EmployeeProfileId, payslip.PeriodYear);
+        // The PDF shows this month only: MineAsync checked the payslip, so
+        // its line items are all that's left to open.
+        RefuseIfSealedForMe(await _payslips.GetLineItemsAsync(payslip.Id));
         return await AsEmployee(() => _statutory.RenderPayslipPdfAsync(payslip.PayrollRunId, payslip.EmployeeProfileId));
     }
 
@@ -169,12 +170,16 @@ public class EmployeePayrollService : IEmployeePayrollService
         if (rows.Any(_payslips.IsVaultLocked)) throw VaultLocked.ForEmployee();
     }
 
-    // Documents built from a year of payslips (EA, TP1, the PDF's year to
-    // date) read the employee's rows through the run, where one that didn't
-    // open is just 0s — nothing throws. So every one of their own payslips and
-    // line items for the year (every year when null) is checked first.
+    // Documents built from a year of payslips (EA, TP1) read the employee's
+    // rows through the run, where one that didn't open is just 0s — nothing
+    // throws. So every one of their own payslips and line items for the year
+    // (every year when null) is checked first. A company without the vault
+    // has no sealed row (turning it off ends only once none is left), so the
+    // check — a query per payslip — is skipped for it.
     private async Task RefuseIfMyYearSealedAsync(string profileId, int? year)
     {
+        if (_settings is not null && !(await _settings.GetEffectiveAsync()).PayrollVaultEnabled) return;
+
         foreach (var row in await _payslips.GetForEmployeeAsync(profileId))
         {
             if (year is { } y && row.Run.PeriodYear != y) continue;
@@ -183,8 +188,8 @@ public class EmployeePayrollService : IEmployeePayrollService
         }
     }
 
-    // The same for documents built from several months (EA, TP1, the PDF's
-    // year-to-date): a refusal deep inside them is about the caller's own
+    // The same for documents built from several months (EA, TP1) and the
+    // payslip PDF: a refusal deep inside them is about the caller's own
     // payslips, so it is said in the employee's words.
     private static async Task<T> AsEmployee<T>(Func<Task<T>> build)
     {
