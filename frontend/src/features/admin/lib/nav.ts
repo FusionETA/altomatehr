@@ -80,8 +80,6 @@ export const adminNav: AdminNavItem[] = [
       { id: "settings-work-schedule", label: "Work Schedule" },
       { id: "settings-policies", label: "Policies", module: "policies" },
       { id: "settings-notifications", label: "Notifications" },
-      // Owner-only: an Admin cannot edit their own or a peer's access.
-      { id: "settings-admins", label: "Admins", ownerOnly: true },
       { id: "settings-api", label: "API integrations", superadminOnly: true },
       { id: "settings-api-monitoring", label: "API monitoring", superadminOnly: true },
     ],
@@ -135,7 +133,7 @@ export const NAV_FALLBACK: UrlNav = { parent: "overview", child: "overview" };
 //
 //   · an unknown parent becomes Overview;
 //   · a child that does not belong to its parent becomes that parent's default,
-//     or a crafted `?v=overview/settings-admins` would light up one sidebar
+//     or a crafted `?v=overview/settings-api` would light up one sidebar
 //     entry while rendering another's panel;
 //   · an ownerOnly child is refused to anyone who is not the Owner. The sidebar
 //     already filters those out, so before the URL drove navigation there was

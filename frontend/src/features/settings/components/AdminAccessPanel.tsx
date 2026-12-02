@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LoaderCircle, ShieldCheck, ShieldOff, UserPlus } from "lucide-react";
+import { LoaderCircle, Pencil, ShieldCheck, ShieldOff, UserPlus } from "lucide-react";
 import { getAdmins, getModuleAccess, removeAdmin, type AdminAccess } from "../api";
 import {
   STAFF_ROLES,
@@ -11,7 +11,7 @@ import { isAdminRole, staffRole, userKind } from "@/features/employees/lib/user-
 import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import { useConfirm } from "@/shared/components/ConfirmDialog";
 import { SkeletonPanel } from "@/shared/components/Skeleton";
-import { AccessDialog, describeAccess } from "./AdminsSettings";
+import { AccessDialog, AdminDetailsDialog, describeAccess } from "./AdminAccessForms";
 
 const CARD =
   "rounded-[28px] border border-border/70 bg-card/90 p-5 shadow-ambient backdrop-blur-sm sm:p-6";
@@ -20,13 +20,13 @@ const BUTTON =
 const BUTTON_GHOST =
   "inline-flex h-10 items-center gap-1.5 rounded-xl border border-border/70 bg-card px-3.5 text-sm font-semibold text-foreground transition hover:bg-muted disabled:opacity-50";
 
-// A user's Admin access, on their record (the Owner's view only). The same
-// limits as Settings › Admins, reached from the person instead of from a list
-// of admins:
+// A user's Admin access, on their record (the Owner's view only). This is
+// where the Owner manages admins — there is no separate list of them:
 //   · staff with no admin access → Give admin access (they stay on the staff);
 //   · an admin → their access, Edit access, Remove admin access;
-//   · an admin who is admin only → also Create employee record, which puts
-//     them on the staff (Employee & admin).
+//   · an admin who is admin only → also Edit details (their name and login
+//     email, which staff change on their employee record instead) and Create
+//     employee record, which puts them on the staff (Employee & admin).
 // An Owner's access is everything and can't be narrowed.
 export function AdminAccessPanel({
   employee,
@@ -44,6 +44,7 @@ export function AdminAccessPanel({
   const modulesQuery = useCachedQuery("/organizations/modules", getModuleAccess);
   const access = (adminsQuery.data ?? []).find((a) => a.userId === employee.id) ?? null;
   const [editing, setEditing] = useState<AdminAccess | null>(null);
+  const [editingDetails, setEditingDetails] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hireRole, setHireRole] = useState<string>(STAFF_ROLES[0]);
@@ -150,6 +151,12 @@ export function AdminAccessPanel({
                 Give admin access
               </button>
             ) : null}
+            {kind === "admin" && !isOwnerSeat ? (
+              <button type="button" className={BUTTON_GHOST} disabled={busy} onClick={() => setEditingDetails(true)}>
+                <Pencil className="h-4 w-4" />
+                Edit details
+              </button>
+            ) : null}
             {isAdminRole(employee.role) && !isOwnerSeat && access ? (
               <>
                 <button type="button" className={BUTTON_GHOST} disabled={busy} onClick={() => setEditing(access)}>
@@ -215,6 +222,18 @@ export function AdminAccessPanel({
             </button>
           </div>
         </section>
+      ) : null}
+
+      {editingDetails ? (
+        <AdminDetailsDialog
+          admin={{ userId: employee.id, name: employee.name, email: employee.email }}
+          onClose={() => setEditingDetails(false)}
+          onSaved={(details) => {
+            setEditingDetails(false);
+            onChanged({ ...employee, ...details });
+            void adminsQuery.refresh();
+          }}
+        />
       ) : null}
 
       {editing ? (
