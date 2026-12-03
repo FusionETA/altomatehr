@@ -29,29 +29,6 @@ public class SupportOrganizationDto
     // open its payroll, even in support mode. TurningOff: being decrypted.
     public bool PayrollVault { get; set; }
     public bool PayrollVaultTurningOff { get; set; }
-
-    // The WhatsApp group its news also goes to (through Wazzup); both null = none.
-    public string? WhatsAppChannelId { get; set; }
-    public string? WhatsAppGroupChatId { get; set; }
-}
-
-// The WhatsApp group a company's news also goes to. Ids only, as Wazzup shows
-// them; there's no number or recipient to type, so nothing else can be messaged.
-public class SetWhatsAppGroupDto
-{
-    // The Wazzup channel (the WhatsApp number) to send from — a UUID.
-    [Required, MaxLength(64)]
-    public string ChannelId { get; set; } = string.Empty;
-
-    // Wazzup's id for the group chat.
-    [Required, MaxLength(100)]
-    public string GroupChatId { get; set; } = string.Empty;
-}
-
-// Whether this server can send to WhatsApp groups at all (a Wazzup key is set).
-public class WhatsAppStatusDto
-{
-    public bool Configured { get; set; }
 }
 
 // Deactivating a company needs a reason, kept for the support page.

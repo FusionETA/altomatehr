@@ -16,7 +16,7 @@ public class TeamChatAlerts : ITeamChatAlerts
     private readonly ICurrentUser _currentUser;
     private readonly TeamChatOptions _options;
     private readonly ILogger<TeamChatAlerts> _logger;
-    private readonly IWazzupClient? _wazzup;
+    private readonly IWhatsAppGroupDirectory? _whatsApp;
 
     public TeamChatAlerts(
         ITeamChatQueue queue,
@@ -25,9 +25,9 @@ public class TeamChatAlerts : ITeamChatAlerts
         ICurrentUser currentUser,
         IOptions<TeamChatOptions> options,
         ILogger<TeamChatAlerts> logger,
-        IWazzupClient? wazzup = null)
+        IWhatsAppGroupDirectory? whatsApp = null)
     {
-        _wazzup = wazzup;
+        _whatsApp = whatsApp;
         _queue = queue;
         _users = users;
         _organizations = organizations;
@@ -52,13 +52,13 @@ public class TeamChatAlerts : ITeamChatAlerts
 
     public Task PayrollRunApprovedAsync(
         string organizationId, string runLabel, int people, decimal totalNet, bool firstEver) =>
-        SayAsync(TeamChatChannel.Action, "payroll-approved", organizationId, async by =>
+        SayAsync(TeamChatChannel.Action, "payroll-approved", organizationId, WhatsAppNotifications.PayrollApproved, async by =>
             PayrollApprovedText(await CompanyNameAsync(organizationId), runLabel, people, totalNet, firstEver, by));
 
     public Task LeaveDecidedAsync(
         string organizationId, string employeeUserId, string leaveType, double days,
         DateTime start, DateTime end, bool approved, bool byAdmin) =>
-        SayAsync(TeamChatChannel.Action, "leave-decided", organizationId, async by =>
+        SayAsync(TeamChatChannel.Action, "leave-decided", organizationId, WhatsAppNotifications.LeaveDecided, async by =>
         {
             var employee = await _users.GetByIdAsync(employeeUserId);
             return LeaveDecidedText(
@@ -68,7 +68,7 @@ public class TeamChatAlerts : ITeamChatAlerts
 
     public Task ClaimDecidedAsync(
         string organizationId, string employeeUserId, string title, string currency, decimal amount, bool approved) =>
-        SayAsync(TeamChatChannel.Action, "claim-decided", organizationId, async by =>
+        SayAsync(TeamChatChannel.Action, "claim-decided", organizationId, WhatsAppNotifications.ClaimDecided, async by =>
         {
             var employee = await _users.GetByIdAsync(employeeUserId);
             return ClaimDecidedText(
@@ -78,7 +78,7 @@ public class TeamChatAlerts : ITeamChatAlerts
 
     public Task AttendanceRejectedAsync(
         string organizationId, string employeeUserId, string what, DateTime eventAtUtc, string? reason) =>
-        SayAsync(TeamChatChannel.Action, "attendance-rejected", organizationId, async by =>
+        SayAsync(TeamChatChannel.Action, "attendance-rejected", organizationId, WhatsAppNotifications.AttendanceRejected, async by =>
         {
             var employee = await _users.GetByIdAsync(employeeUserId);
             return AttendanceRejectedText(
@@ -89,12 +89,51 @@ public class TeamChatAlerts : ITeamChatAlerts
     // ---- Alert chat ----
 
     public Task SignedInAsync(string userId, string role, string organizationId, string via) =>
-        SayAsync(TeamChatChannel.Alert, "sign-in", async () =>
+        SayAsync(TeamChatChannel.Alert, "sign-in", organizationId, WhatsAppNotifications.SignIn,
+            async _ =>
+            {
+                var user = await _users.GetByIdAsync(userId);
+                return SignedInText(
+                    user?.Name, user?.Email ?? userId, role, await CompanyNameAsync(organizationId), via, _currentUser.IpAddress);
+            },
+            // The company's own group isn't told the IP address.
+            buildGroup: async () =>
+            {
+                var user = await _users.GetByIdAsync(userId);
+                return SignedInText(user?.Name, user?.Email ?? userId, role, await CompanyNameAsync(organizationId), via, ip: null);
+            });
+
+    // ---- WhatsApp only ----
+
+    public Task LeaveAppliedAsync(
+        string organizationId, string employeeUserId, string leaveType, double days,
+        DateTime start, DateTime end, bool autoApproved) =>
+        SayAsync(TeamChatChannel.Action, "leave-applied", organizationId, WhatsAppNotifications.LeaveApplied, async _ =>
         {
-            var user = await _users.GetByIdAsync(userId);
-            return SignedInText(
-                user?.Name, user?.Email ?? userId, role, await CompanyNameAsync(organizationId), via, _currentUser.IpAddress);
-        });
+            var employee = await _users.GetByIdAsync(employeeUserId);
+            return LeaveAppliedText(
+                await CompanyNameAsync(organizationId), employee?.Name, employee?.Email ?? employeeUserId,
+                leaveType, days, start, end, autoApproved);
+        }, toBitrix: false);
+
+    public Task ClaimSubmittedAsync(
+        string organizationId, string employeeUserId, string title, string currency, decimal amount, bool autoApproved) =>
+        SayAsync(TeamChatChannel.Action, "claim-submitted", organizationId, WhatsAppNotifications.ClaimSubmitted, async _ =>
+        {
+            var employee = await _users.GetByIdAsync(employeeUserId);
+            return ClaimSubmittedText(
+                await CompanyNameAsync(organizationId), employee?.Name, employee?.Email ?? employeeUserId,
+                title, currency, amount, autoApproved);
+        }, toBitrix: false);
+
+    public Task ClockedAsync(string organizationId, string employeeUserId, bool clockIn, DateTime atUtc, int? lateByMin) =>
+        SayAsync(TeamChatChannel.Action, clockIn ? "clock-in" : "clock-out", organizationId, WhatsAppNotifications.ClockInOut, async _ =>
+        {
+            var employee = await _users.GetByIdAsync(employeeUserId);
+            return ClockedText(
+                await CompanyNameAsync(organizationId), employee?.Name, employee?.Email ?? employeeUserId,
+                clockIn, atUtc, lateByMin);
+        }, toBitrix: false);
 
     public Task AccountLockedAsync(string email, string? userId, string? organizationId, TimeSpan duration, string? ip) =>
         SayAsync(TeamChatChannel.Alert, "account-locked", async () =>
@@ -118,23 +157,23 @@ public class TeamChatAlerts : ITeamChatAlerts
             PortalPasswordViewedText(await CompanyNameAsync(organizationId), portal, _currentUser.Email, _currentUser.IpAddress));
 
     public Task XeroReconnectRequiredAsync(string organizationId, string? xeroOrganisation, string reason) =>
-        SayAsync(TeamChatChannel.Alert, "xero-reconnect", async () =>
+        SayAsync(TeamChatChannel.Alert, "xero-reconnect", organizationId, WhatsAppNotifications.XeroReconnect, async _ =>
             XeroReconnectText(await CompanyNameAsync(organizationId), xeroOrganisation, reason));
 
     public Task PayslipEmailsFailedAsync(
         string organizationId, string runLabel, int total, IReadOnlyList<string> reasons) =>
         reasons.Count == 0
             ? Task.CompletedTask
-            : SayAsync(TeamChatChannel.Alert, "payslip-emails", async () =>
-                PayslipEmailsFailedText(await CompanyNameAsync(organizationId), runLabel, total, reasons, _currentUser.Email));
+            : SayAsync(TeamChatChannel.Alert, "payslip-emails", organizationId, WhatsAppNotifications.PayslipEmailsFailed, async by =>
+                PayslipEmailsFailedText(await CompanyNameAsync(organizationId), runLabel, total, reasons, by));
 
     public Task PayrollRunDeletedAsync(string organizationId, string runLabel) =>
-        SayAsync(TeamChatChannel.Alert, "payroll-deleted", async () =>
-            PayrollDeletedText(await CompanyNameAsync(organizationId), runLabel, _currentUser.Email));
+        SayAsync(TeamChatChannel.Alert, "payroll-deleted", organizationId, WhatsAppNotifications.PayrollDeletedOrReverted, async by =>
+            PayrollDeletedText(await CompanyNameAsync(organizationId), runLabel, by));
 
     public Task PayrollRunRevertedAsync(string organizationId, string runLabel, IReadOnlyList<string> alsoReverted) =>
-        SayAsync(TeamChatChannel.Alert, "payroll-reverted", async () =>
-            PayrollRevertedText(await CompanyNameAsync(organizationId), runLabel, alsoReverted, _currentUser.Email));
+        SayAsync(TeamChatChannel.Alert, "payroll-reverted", organizationId, WhatsAppNotifications.PayrollDeletedOrReverted, async by =>
+            PayrollRevertedText(await CompanyNameAsync(organizationId), runLabel, alsoReverted, by));
 
     // ---- The messages ----
 
@@ -226,6 +265,48 @@ public class TeamChatAlerts : ITeamChatAlerts
         AddBy(lines, by);
         return string.Join("\n", lines);
     }
+
+    public static string LeaveAppliedText(
+        string company, string? name, string email, string leaveType, double days,
+        DateTime start, DateTime end, bool autoApproved)
+    {
+        var lines = new List<string>
+        {
+            $"📝 Leave applied: {Who(name, email)}",
+            $"Company: {Clean(company)}",
+            $"{Clean(leaveType)} · {days.ToString("0.#", CultureInfo.InvariantCulture)} day{(days == 1 ? "" : "s")} · {Dates(start, end)}",
+        };
+        if (autoApproved) lines.Add("Approved automatically (no approver above them)");
+        return string.Join("\n", lines);
+    }
+
+    public static string ClaimSubmittedText(
+        string company, string? name, string email, string title, string currency, decimal amount, bool autoApproved)
+    {
+        var lines = new List<string>
+        {
+            $"📥 Claim submitted: {Who(name, email)}",
+            $"Company: {Clean(company)}",
+            $"{Clean(title)} · {Money(currency, amount)}",
+        };
+        if (autoApproved) lines.Add("Approved automatically (no approver above them)");
+        return string.Join("\n", lines);
+    }
+
+    public static string ClockedText(
+        string company, string? name, string email, bool clockIn, DateTime atUtc, int? lateByMin)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(atUtc, DateTimeKind.Utc), Myt);
+        var time = local.ToString("h:mm tt", CultureInfo.InvariantCulture);
+        if (clockIn && lateByMin is > 0) time += $" · {LateBy(lateByMin.Value)} late";
+        return string.Join("\n",
+            $"{(clockIn ? "🟢 Clocked in" : "🔴 Clocked out")}: {Who(name, email)}",
+            $"Company: {Clean(company)}",
+            time);
+    }
+
+    private static string LateBy(int minutes) =>
+        minutes < 60 ? $"{minutes} min" : $"{minutes / 60}h {minutes % 60:00}m";
 
     public static string AccountLockedText(
         string? name, string email, bool knownAccount, string? company, TimeSpan duration, string? ip)
@@ -373,40 +454,37 @@ public class TeamChatAlerts : ITeamChatAlerts
     // Builds the message only when the channel posts somewhere, and never
     // lets a failure reach the caller.
     private Task SayAsync(TeamChatChannel channel, string what, Func<Task<string>> build) =>
-        SayAsync(channel, what, null, _ => build());
+        SayAsync(channel, what, null, null, _ => build());
 
-    // groupOrganizationId: that company's WhatsApp group (if it has one) gets
-    // the message too. build(by) is given who did it: their email for the
-    // Bitrix chat; for the group, "System (Support)" when Fusioneta support
-    // did it, as the company's own log says — which of our staff is ours.
+    // groupOrganizationId: that company's WhatsApp group gets the message too,
+    // if it has one that chose this notification. build(by) is given who did
+    // it: their email for the Bitrix chat; for the group, "System (Support)"
+    // when Fusioneta support did it, as the company's own log says — which of
+    // our staff is ours.
+    // buildGroup: the group's own wording when it differs beyond "by" (e.g.
+    // no IP address). toBitrix false: WhatsApp only.
     private async Task SayAsync(
-        TeamChatChannel channel, string what, string? groupOrganizationId, Func<string?, Task<string>> build)
+        TeamChatChannel channel, string what, string? groupOrganizationId, string? notification,
+        Func<string?, Task<string>> build, Func<Task<string>>? buildGroup = null, bool toBitrix = true)
     {
         try
         {
-            var toBitrix = _options.IsConfigured(channel);
-            var group = groupOrganizationId is not null && _wazzup is { IsConfigured: true }
-                ? await GroupOfAsync(groupOrganizationId)
+            toBitrix = toBitrix && _options.IsConfigured(channel);
+            var group = groupOrganizationId is not null && notification is not null && _whatsApp is not null
+                ? await _whatsApp.ForCompanyAsync(groupOrganizationId, notification)
                 : null;
             if (!toBitrix && group is null) return;
 
             if (toBitrix && !_queue.TryEnqueue(new TeamChatMessage(channel, await build(_currentUser.Email))))
                 _logger.LogWarning("Team chat queue is full; a {What} alert was dropped.", what);
             var groupBy = _currentUser.IsSupport ? Audit.AuditService.SupportActorName : _currentUser.Email;
-            if (group is not null && !_queue.TryEnqueue(new TeamChatMessage(channel, await build(groupBy), group)))
+            var groupText = group is null ? null : buildGroup is not null ? await buildGroup() : await build(groupBy);
+            if (group is not null && !_queue.TryEnqueue(new TeamChatMessage(channel, groupText!, group)))
                 _logger.LogWarning("Team chat queue is full; a {What} WhatsApp group alert was dropped.", what);
         }
         catch (Exception e)
         {
             _logger.LogWarning(e, "Couldn't queue the {What} team chat alert.", what);
         }
-    }
-
-    private async Task<WhatsAppGroup?> GroupOfAsync(string organizationId)
-    {
-        var org = await _organizations.GetByIdAsync(organizationId);
-        return org is null || org.IsDeactivated
-            ? null
-            : WhatsAppGroup.From(org.WhatsAppChannelId, org.WhatsAppGroupChatId);
     }
 }

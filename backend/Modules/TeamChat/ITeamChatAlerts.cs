@@ -33,9 +33,27 @@ public interface ITeamChatAlerts
     Task AttendanceRejectedAsync(
         string organizationId, string employeeUserId, string what, DateTime eventAtUtc, string? reason);
 
+    // ---- WhatsApp only: a company's day-to-day activity ----
+    // Sent to the company's WhatsApp group when it ticked them; never to the
+    // team's Bitrix chats. autoApproved: nobody above them, so submitting it
+    // approved it.
+    Task LeaveAppliedAsync(
+        string organizationId, string employeeUserId, string leaveType, double days,
+        DateTime start, DateTime end, bool autoApproved) => Task.CompletedTask;
+
+    Task ClaimSubmittedAsync(
+        string organizationId, string employeeUserId, string title, string currency, decimal amount,
+        bool autoApproved) => Task.CompletedTask;
+
+    // lateByMin: for a clock-in, how late against their shift (0 or null = on time).
+    Task ClockedAsync(
+        string organizationId, string employeeUserId, bool clockIn, DateTime atUtc, int? lateByMin) =>
+        Task.CompletedTask;
+
     // ---- Alert chat: what the team may need to look at ----
 
-    // via: how they signed in, e.g. "password" or "Altomate SSO".
+    // via: how they signed in, e.g. "password" or "Altomate SSO". Also to the
+    // company's WhatsApp group when it ticked sign-ins (without the IP).
     Task SignedInAsync(string userId, string role, string organizationId, string via);
 
     // LoginGuard locked an account (email as typed; user and company when it

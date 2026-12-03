@@ -238,7 +238,7 @@ export function SupportPage({ onBack }: { onBack: () => void }) {
 
         {tab === "xero" ? <XeroAppsCard /> : null}
 
-        {tab === "whatsapp" ? <WhatsAppGroupsCard companies={all} onChanged={() => void query.refresh()} /> : null}
+        {tab === "whatsapp" ? <WhatsAppGroupsCard companies={all} /> : null}
 
         {tab === "blocks" ? <LoginBlocksCard /> : null}
 

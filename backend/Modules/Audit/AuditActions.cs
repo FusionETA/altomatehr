@@ -55,6 +55,9 @@ public static class AuditActions
     // Setting or clearing the WhatsApp group a company's news also goes to.
     public const string SupportWhatsAppGroupSet = "support.whatsapp-group.set";
     public const string SupportWhatsAppGroupClear = "support.whatsapp-group.clear";
+    // A WhatsApp notification group itself (internal support log only).
+    public const string SupportWhatsAppGroupSave = "support.whatsapp-group.save";
+    public const string SupportWhatsAppGroupDelete = "support.whatsapp-group.delete";
     public const string PayrollLoanUpdate = "payroll.loan.update";
     public const string PayrollLoanDelete = "payroll.loan.delete";
     // Changes to a loan already repaying: the balance re-spread, months

@@ -39,9 +39,4 @@ public interface ITeamChatActivityRepository
     // restart, or by another one. A claim made before the window ended (the
     // old 08:00 schedule's, on the day of a deploy) doesn't count.
     Task<bool> TryClaimDayAsync(DateOnly day, DateTime windowEndUtc, DateTime utcNow);
-
-    // Active companies with a WhatsApp group set up, for their own part of
-    // the summary.
-    Task<IReadOnlyList<(string OrganizationId, WhatsAppGroup Group)>> GetWhatsAppGroupsAsync() =>
-        Task.FromResult<IReadOnlyList<(string, WhatsAppGroup)>>([]);
 }

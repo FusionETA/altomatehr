@@ -1,3 +1,5 @@
+using System.Threading.Channels;
+
 namespace AltomateHR.Api.Modules.TeamChat.Cron;
 
 // Posts what TeamChatAlerts queued, one message at a time, off the request
@@ -9,6 +11,9 @@ public class TeamChatSenderBackgroundService : BackgroundService
     // Bitrix webhooks allow about two calls a second; a burst of sign-ins at
     // 9am is spread out rather than refused.
     private static readonly TimeSpan Gap = TimeSpan.FromMilliseconds(600);
+
+    // Wazzup, separately paced: its own queue, so the two never wait on each other.
+    private static readonly TimeSpan WhatsAppGap = TimeSpan.FromMilliseconds(250);
 
     private readonly ITeamChatQueue _queue;
     private readonly IServiceScopeFactory _scopeFactory;
@@ -24,11 +29,16 @@ public class TeamChatSenderBackgroundService : BackgroundService
         _logger = logger;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(
+            DrainAsync(_queue.Reader, Gap, stoppingToken),
+            DrainAsync(_queue.WhatsAppReader, WhatsAppGap, stoppingToken));
+
+    private async Task DrainAsync(ChannelReader<TeamChatMessage> reader, TimeSpan gap, CancellationToken stoppingToken)
     {
         try
         {
-            await foreach (var message in _queue.Reader.ReadAllAsync(stoppingToken))
+            await foreach (var message in reader.ReadAllAsync(stoppingToken))
             {
                 try
                 {
@@ -48,7 +58,7 @@ public class TeamChatSenderBackgroundService : BackgroundService
                         ? "Couldn't post an alert to the team chat."
                         : "Couldn't send an alert to a company's WhatsApp group.");
                 }
-                await Task.Delay(Gap, stoppingToken);
+                await Task.Delay(gap, stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

@@ -22,11 +22,9 @@ public class WazzupClient : IWazzupClient
         _options = options.Value;
     }
 
-    public bool IsConfigured => _options.IsConfigured;
-
     public async Task SendToGroupAsync(WhatsAppGroup group, string text, CancellationToken cancellationToken = default)
     {
-        if (!_options.IsConfigured) return;
+        if (!_options.Enabled || string.IsNullOrWhiteSpace(group.ApiKey)) return;
 
         var url = _options.BaseUrl.Trim().TrimEnd('/') + "/message";
         var json = JsonSerializer.Serialize(new Dictionary<string, string>
@@ -40,7 +38,7 @@ public class WazzupClient : IWazzupClient
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json"),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey.Trim());
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", group.ApiKey.Trim());
         using var response = await _http.SendAsync(request, cancellationToken);
 
         if (!response.IsSuccessStatusCode)

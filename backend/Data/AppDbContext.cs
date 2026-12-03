@@ -49,6 +49,10 @@ public partial class AppDbContext : DbContext
 
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<Modules.TeamChat.Entities.TeamChatDailyPost> TeamChatDailyPosts => Set<Modules.TeamChat.Entities.TeamChatDailyPost>();
+    // Platform configuration spanning companies (like Organization): NOT
+    // tenant-scoped, no query filter. Only superadmin endpoints and the
+    // senders read it, always naming the company.
+    public DbSet<Modules.TeamChat.Entities.WhatsAppNotificationGroup> WhatsAppNotificationGroups => Set<Modules.TeamChat.Entities.WhatsAppNotificationGroup>();
     public DbSet<Claim> Claims => Set<Claim>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     // Not tenant-scoped on purpose — see SupportAuditLog.
@@ -162,6 +166,7 @@ public partial class AppDbContext : DbContext
 
         // The daily team-chat summary: one row per day posted, the day its key.
         modelBuilder.Entity<Modules.TeamChat.Entities.TeamChatDailyPost>().HasKey(p => p.Day);
+        modelBuilder.Entity<Organization>().HasIndex(o => o.WhatsAppGroupId);
 
         modelBuilder.Entity<Organization>()
             .Property(o => o.MileageUnit)

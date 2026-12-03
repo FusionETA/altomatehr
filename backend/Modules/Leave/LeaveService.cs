@@ -1148,6 +1148,12 @@ public class LeaveService : ILeaveService
         await _apps.AddAsync(application);
         await MarkPayrollIfUnpaidApprovedAsync(application);
         await NotifyAsync(application, RealtimeAction.SUBMITTED, notifyApplicant: false);
+        // The company's WhatsApp group, if it ticked "leave applied".
+        if (_teamChat is not null)
+            await _teamChat.LeaveAppliedAsync(
+                application.OrganizationId, employeeId, type.Name, application.TotalDays,
+                application.StartDate, application.EndDate,
+                autoApproved: application.Status == LeaveStatus.APPROVED);
         return new LeaveApplyResult(true, ToDto(application), null);
     }
 
