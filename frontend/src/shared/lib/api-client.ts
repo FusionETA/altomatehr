@@ -65,6 +65,33 @@ function refreshAccessToken(): Promise<boolean> {
   return refreshing;
 }
 
+// The Payroll Vault's unlocked keys survive a server restart, but only come
+// back with the next /auth/refresh (which carries their cookie) — and after a
+// deploy the access token is often still good, so nothing would refresh.
+// When the vault says "locked", one silent refresh is tried before anyone is
+// asked for a password. At most once a minute: if the keys really ran out
+// (idle, signed out elsewhere), the refresh can't help and mustn't repeat.
+const VAULT_LOCK_CODES = ["payroll_vault_locked", "payroll_vault_employee_locked"];
+let lastVaultRefresh = 0;
+
+export async function refreshVaultKeys(): Promise<boolean> {
+  if (Date.now() - lastVaultRefresh < 60_000) return false;
+  lastVaultRefresh = Date.now();
+  const ok = await refreshAccessToken();
+  if (ok) cache.clear();   // anything read while locked was read as locked
+  return ok;
+}
+
+async function isVaultLock(res: Response): Promise<boolean> {
+  if (res.status !== 423) return false;
+  try {
+    const body = (await res.clone().json()) as { code?: unknown };
+    return typeof body.code === "string" && VAULT_LOCK_CODES.includes(body.code);
+  } catch {
+    return false;
+  }
+}
+
 // The /auth calls that run WITHOUT a session are exempt: retrying a failed
 // login or a failed refresh through the refresh path is how you get an
 // infinite loop. The signed-in ones (change password, switch company, support
@@ -177,7 +204,11 @@ async function sessionClosedMessage(res: Response): Promise<string | null> {
 // the retry rebuilds its headers with the NEW token rather than replaying
 // the expired one.
 async function withRefresh(path: string, send: () => Promise<Response>): Promise<Response> {
-  const res = notifyIfLocked(await send());
+  let first = await send();
+  // Locked by the vault: perhaps only because the server restarted — one
+  // silent refresh may bring the keys back, then ask again.
+  if (!isAuthPath(path) && (await isVaultLock(first)) && (await refreshVaultKeys())) first = await send();
+  const res = notifyIfLocked(first);
   if (res.status !== 401 || isAuthPath(path)) return res;
 
   const closed = await sessionClosedMessage(res);

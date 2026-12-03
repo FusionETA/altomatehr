@@ -123,6 +123,10 @@ public partial class AppDbContext : DbContext
     public DbSet<PayslipPasswordHistory> PayslipPasswordHistories => Set<PayslipPasswordHistory>();
     public DbSet<VaultCompanyKey> VaultCompanyKeys => Set<VaultCompanyKey>();
     public DbSet<VaultUserKey> VaultUserKeys => Set<VaultUserKey>();
+    // Sealed copies of unlocked session keys, so they survive a restart. NOT
+    // tenant-scoped (like RefreshToken): written by a background writer and
+    // read at /auth/refresh, before any company is current.
+    public DbSet<Modules.PayrollVault.Entities.VaultSessionKey> VaultSessionKeys => Set<Modules.PayrollVault.Entities.VaultSessionKey>();
     public DbSet<PayrollRunAdjustment> PayrollRunAdjustments => Set<PayrollRunAdjustment>();
     public DbSet<PayrollRunClaim> PayrollRunClaims => Set<PayrollRunClaim>();
     public DbSet<PayrollRunMember> PayrollRunMembers => Set<PayrollRunMember>();
@@ -166,6 +170,10 @@ public partial class AppDbContext : DbContext
 
         // The daily team-chat summary: one row per day posted, the day its key.
         modelBuilder.Entity<Modules.TeamChat.Entities.TeamChatDailyPost>().HasKey(p => p.Day);
+        modelBuilder.Entity<Modules.PayrollVault.Entities.VaultSessionKey>()
+            .HasIndex(k => new { k.SessionId, k.OrganizationId, k.UserId, k.Personal }).IsUnique();
+        modelBuilder.Entity<Modules.PayrollVault.Entities.VaultSessionKey>()
+            .HasIndex(k => new { k.OrganizationId, k.UserId });
         modelBuilder.Entity<Organization>().HasIndex(o => o.WhatsAppGroupId);
 
         modelBuilder.Entity<Organization>()

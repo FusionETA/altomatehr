@@ -4057,6 +4057,51 @@ namespace AltomateHR.Api.Migrations
                     b.ToTable("VaultCompanyKeys");
                 });
 
+            modelBuilder.Entity("AltomateHR.Api.Modules.PayrollVault.Entities.VaultSessionKey", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<DateTime>("LastUsedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("OrganizationId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<bool>("Personal")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("SealedKey")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)");
+
+                    b.Property<string>("SessionId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<DateTime>("UnlockedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "UserId");
+
+                    b.HasIndex("SessionId", "OrganizationId", "UserId", "Personal")
+                        .IsUnique();
+
+                    b.ToTable("VaultSessionKeys");
+                });
+
             modelBuilder.Entity("AltomateHR.Api.Modules.PayrollVault.Entities.VaultUserKey", b =>
                 {
                     b.Property<string>("Id")

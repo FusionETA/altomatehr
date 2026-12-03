@@ -15,7 +15,8 @@ public interface IAuthService
     // that IP) is locked out — see LoginGuard. A companion app checking a
     // password from its own server passes no IP: the account rule still holds.
     Task<Entities.User?> VerifyPasswordAsync(string email, string password, string? clientIp = null);
-    Task<AuthResult?> RefreshAsync(string refreshToken);
+    // carrier: the vault-session cookie, if the browser sent one.
+    Task<AuthResult?> RefreshAsync(string refreshToken, string? carrier = null);
 
     // Re-mint the token for another org the user belongs to. Null = not a member.
     // `sso`: keep the session marked as an Altomate SSO hand-off.

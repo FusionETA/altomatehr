@@ -22,6 +22,17 @@ public interface IPasswordSignInHook
     // Default keeps test doubles compiling.
     Task SessionActiveAsync(string sessionId) => Task.CompletedTask;
 
+    // ---- Surviving a server restart ----
+    // What the browser keeps for this session so its unlocked keys can come
+    // back after a restart: a secret for an httpOnly cookie (never stored
+    // server-side), or null when nothing is open. Default keeps test doubles
+    // compiling.
+    string? SessionCarrierFor(string sessionId) => null;
+
+    // The browser sent that secret back on /auth/refresh: bring the session's
+    // keys back if a restart lost them. Default keeps test doubles compiling.
+    Task SessionResumedAsync(string sessionId, string carrier) => Task.CompletedTask;
+
     // An admin of `organizationId` set this person's password (Manage User →
     // Set password). Their old key pair can't be opened any more. Default
     // keeps test doubles compiling.
