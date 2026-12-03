@@ -846,6 +846,7 @@ public class StatutoryFileService : IStatutoryFileService
             PeriodLabel = PayrollPeriodLabel.For(model.Run.PeriodYear, model.Run.PeriodMonth),
             IssueDate = model.IssueDate,
             LineItems = lineItems.GetValueOrDefault(row.Payslip.Id) ?? [],
+            Nickname = row.Nickname,
             IdNumber = row.IdNumber,
             EpfNumber = row.EpfNumber,
             SocsoNumber = row.SocsoNumber,
@@ -960,6 +961,7 @@ public class StatutoryFileService : IStatutoryFileService
             Payslip = payslip,
             // The live name even when blank, as the previous system took it.
             EmployeeName = name,
+            Nickname = membership?.Nickname,
             EmployeeCode = membership?.EmployeeNumber
                            ?? payslip.SnapshotEmployeeNumber
                            ?? string.Empty,

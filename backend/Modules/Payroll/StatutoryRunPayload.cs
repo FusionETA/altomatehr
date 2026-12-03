@@ -34,6 +34,11 @@ public sealed record StatutoryEmployeeRow
 
     public required string EmployeeName { get; init; }
 
+    // What colleagues call them (OrganizationMembership.Nickname), read live.
+    // The payslip prints it beside the legal name, as Ayu Borneo asked; the
+    // statutory files never use it — they carry the legal name only.
+    public string? Nickname { get; init; }
+
     // The employer's own payroll number. LHDN requires it on every CP39 row.
     public string EmployeeCode { get; init; } = string.Empty;
 

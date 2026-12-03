@@ -79,7 +79,11 @@ public static class PayslipPdf
             {
                 row.RelativeItem().Column(left =>
                 {
-                    PayrollPdfShared.Field(left, "Employee", p.SnapshotName);
+                    // The legal name the month was paid under, with the
+                    // nickname staff know each other by beside it ("YOONG
+                    // CHOY HAR (Yoong)").
+                    PayrollPdfShared.Field(left, "Employee",
+                        AltomateHR.Api.Common.PersonName.WithNickname(p.SnapshotName, model.Nickname));
                     PayrollPdfShared.Field(left, "Employee ID", p.SnapshotEmployeeNumber);
                     PayrollPdfShared.Field(left, "IC / Passport", model.IdNumber);
                     PayrollPdfShared.Field(left, "Join date",
@@ -409,6 +413,9 @@ public sealed record PayslipPdfModel
     public required DateTime IssueDate { get; init; }
 
     public IReadOnlyList<PayslipLineItem> LineItems { get; init; } = [];
+
+    // OrganizationMembership.Nickname, read live; printed beside the name.
+    public string? Nickname { get; init; }
 
     // Live identity, as with the statutory files — a corrected EPF number
     // should reach the next reprint.

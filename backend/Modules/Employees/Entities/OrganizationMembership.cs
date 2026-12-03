@@ -50,9 +50,10 @@ public class OrganizationMembership : ITenantScoped
     public string? JobTitle { get; set; }
 
     // What colleagues call them IN THIS org ("Mat"), set by admins. Shown
-    // beside the legal name across the app (PersonName.WithNickname) — never
-    // in its place, and never on payslips, statutory files, EA/LHDN forms,
-    // letters or bank files, which carry the legal name.
+    // beside the legal name across the app (PersonName.WithNickname) and on
+    // the payslip (Ayu Borneo asked, Dec 2026) — never in its place, and never
+    // on statutory files, EA/LHDN forms, letters or bank files, which carry
+    // the legal name only.
     [MaxLength(60)]
     public string? Nickname { get; set; }
 
