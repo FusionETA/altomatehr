@@ -32,9 +32,16 @@ public interface ISupervisionService
     Task<IReadOnlySet<string>> GetAdministrativeUserIdsAsync();
 
     // This person's role in the current org, or null when they aren't a member
-    // here. Teams needs it to refuse putting a plain Employee in a layer that
-    // would make them somebody's approver.
+    // here. Teams reads it to tell whether a placement above the bottom layer
+    // has to make them a Supervisor first.
     Task<string?> GetRoleAsync(string userId);
+
+    // Make a plain Employee a Supervisor in the current org. Teams calls this
+    // when an admin puts them above the bottom layer: that layer IS an
+    // approver seat, and the approvals screens open on the role. True when
+    // the role changed; false for anyone who isn't a plain Employee here
+    // (a Supervisor already, an admin seat, or not a member).
+    Task<bool> PromoteToSupervisorAsync(string userId);
 }
 
 public class SupervisionService : ISupervisionService
@@ -88,4 +95,18 @@ public class SupervisionService : ISupervisionService
 
     public async Task<string?> GetRoleAsync(string userId) =>
         (await _directory.GetMembershipForUserAsync(userId))?.Role;
+
+    public async Task<bool> PromoteToSupervisorAsync(string userId)
+    {
+        var membership = await _directory.GetMembershipForUserAsync(userId);
+        if (membership is null
+            || !string.Equals(membership.Role, OrgRoles.Employee, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // Through SetRole, as every Role write is, so Role and EmploymentRole
+        // never disagree.
+        membership.SetRole(OrgRoles.Supervisor);
+        await _memberships.UpdateAsync(membership);
+        return true;
+    }
 }

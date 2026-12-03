@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: f20768c
+  user-guide-covered-up-to: 447a8c6
 -->
 <html lang="en">
 <head>
@@ -1349,10 +1349,12 @@
         label — e.g. <em>Staff</em>, <em>Supervisor</em>, <em>Manager</em>.</p></li>
       <li><h4>Tick who approves each module</h4><p>For Claims, OT, Leave and Attendance, tick which layers must
         approve. A request climbs from the person's own level up through each ticked layer.</p></li>
-      <li><h4>Add members</h4><p>Add each employee at their level. People with the Employee role go in the bottom
-        layer.</p></li>
+      <li><h4>Add members</h4><p>Pick the person, pick their layer, then press <span class="btn-name">Add</span>. If you pick a layer
+        above the bottom for someone whose <strong>Type</strong> is <em>Employee</em>, a grey note says they will be
+        made a Supervisor — and they are, as soon as you add them, so they can open the approvals for the people
+        below them. Owners and admins keep their role.</p></li>
     </ol>
-    <p>You can also place someone from their own record — <strong>Company</strong> tab → <em>Add a project</em>.</p>
+    <p>You can also place someone from their own record — <strong>Company</strong> tab → <em>Add a project</em>. The same applies there: choosing a layer above the bottom makes an Employee a Supervisor, and the <strong>Type</strong> field (<em>Employee</em> or <em>Supervisor</em>) on that tab updates to match.</p>
     <p><strong>Someone on more than one project:</strong> once a person is on teams in two or more projects, their
       <strong>Company</strong> tab shows a <strong>Main project</strong> section. Choose a project under
       <em>Charge their pay to</em>, then <span class="btn-name">Save changes</span>. The payroll journal charges all of
@@ -1378,6 +1380,15 @@
         </div>
       </div>
       <p class="shot-cap shot-cap-main">Company Structure — teams, layers and who approves</p>
+    </figure>
+
+    <figure class="shot" data-place="Company Structure">
+      <div class="shot-grid" data-orient="screen">
+        <div class="shot-item">
+          <img src="shots/admin/company-structure-promote.png" alt="Company Structure team members: an Employee chosen for the Supervisor layer, with the grey note that they will be made a Supervisor" loading="lazy">
+        </div>
+      </div>
+      <p class="shot-cap shot-cap-main">Adding an Employee above the bottom layer — the note says they'll be made a Supervisor</p>
     </figure>
 
     </div>
