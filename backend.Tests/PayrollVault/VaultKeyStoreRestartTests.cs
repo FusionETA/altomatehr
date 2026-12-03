@@ -90,6 +90,89 @@ public class VaultKeyStoreRestartTests
         Assert.Equal(0, new VaultKeyStore(clock).Restore("sess-1", secret, rows));
     }
 
+    // A session left idle at the restart stays locked: the restart can't
+    // reopen what the 30-minute idle lock would have closed.
+    [Fact]
+    public void ASessionIdleAtTheRestart_IsNotRestored()
+    {
+        var clock = new Clock();
+        var before = new VaultKeyStore(clock);
+        before.Put(Company, VaultCrypto.NewKey());
+        var secret = before.SecretFor("sess-1")!;
+        var rows = Saved(before);
+
+        clock.Advance(TimeSpan.FromMinutes(10));   // laptop closed…
+        var after = new VaultKeyStore(clock);      // …a deploy…
+        clock.Advance(TimeSpan.FromHours(5));      // …opened again hours later
+
+        Assert.Equal(0, after.Restore("sess-1", secret, rows));
+        Assert.Null(after.Get(Company));
+        Assert.Contains(new VaultKeysDropped("org-1", "usr-1", "sess-1", false), Dropped(after));
+    }
+
+    // Active up to the restart (each refresh moves the copy's last-used time
+    // on), it comes back — with that idle clock, not a fresh one.
+    [Fact]
+    public void AnActiveSession_IsRestored_WithItsIdleClockRunningOn()
+    {
+        var clock = new Clock();
+        var before = new VaultKeyStore(clock);
+        before.Put(Company, VaultCrypto.NewKey());
+        var secret = before.SecretFor("sess-1")!;
+        var rows = Saved(before);
+
+        clock.Advance(TimeSpan.FromMinutes(25));
+        before.TouchSession("sess-1");
+        var touched = before.Changes.TryRead(out var change) ? change as VaultSessionTouched : null;
+        Assert.NotNull(touched);
+        foreach (var row in rows) row.LastUsedAt = touched!.AtUtc;   // what the writer does
+
+        clock.Advance(TimeSpan.FromMinutes(20));   // 45 min after unlock, 20 after last use
+        var after = new VaultKeyStore(clock);
+        Assert.Equal(1, after.Restore("sess-1", secret, rows));
+
+        clock.Advance(TimeSpan.FromMinutes(11));   // now 31 min idle
+        Assert.Null(after.Get(Company));
+    }
+
+    // A session that gets a new secret (its old one lost) deletes its older
+    // copies first, so it never holds copies under two secrets.
+    [Fact]
+    public void ANewSecret_DeletesTheSessionsOlderCopies()
+    {
+        var clock = new Clock();
+        var before = new VaultKeyStore(clock);
+        before.Put(Company, VaultCrypto.NewKey());
+        _ = Saved(before);
+        before.ForgetEverythingInMemory();
+
+        before.Put(Personal, VaultCrypto.NewKey());
+
+        var changes = new List<VaultKeyChange>();
+        while (before.Changes.TryRead(out var c)) changes.Add(c);
+        Assert.Equal(new VaultKeysDropped(SessionId: "sess-1"), changes[0]);
+        Assert.IsType<VaultKeySealed>(changes[1]);
+    }
+
+    // A copy that won't open with the session's secret doesn't spoil the rest.
+    [Fact]
+    public void ACopyThatWontOpen_IsSkipped_NotTheWholeRestore()
+    {
+        var clock = new Clock();
+        var store = new VaultKeyStore(clock);
+        store.Put(Company, VaultCrypto.NewKey());
+        store.Put(Personal, VaultCrypto.NewKey());
+        var secret = store.SecretFor("sess-1")!;
+        var rows = Saved(store);
+        rows.Single(r => r.Personal).SealedKey = Convert.ToBase64String(
+            VaultCrypto.Seal(VaultCrypto.NewKey(), VaultCrypto.NewKey(), "other"));
+
+        var after = new VaultKeyStore(clock);
+        Assert.Equal(1, after.Restore("sess-1", secret, rows));
+        Assert.NotNull(after.Get(Company));
+        Assert.Contains(new VaultKeysDropped("org-1", "usr-1", "sess-1", true), Dropped(after));
+    }
+
     [Fact]
     public void ARefusedKey_IsLeftOut_AndItsCopyDeleted()
     {

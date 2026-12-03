@@ -15,4 +15,9 @@ public interface IVaultSessionKeyRepository
     Task DeleteAsync(string? organizationId, string? userId, string? sessionId, bool? personal);
 
     Task DeleteUnlockedBeforeAsync(DateTime cutoffUtc);
+
+    // The session is in use: its keys' last-used time moves on.
+    Task TouchAsync(string sessionId, DateTime atUtc);
+
+    Task DeleteIdleSinceAsync(DateTime cutoffUtc);
 }

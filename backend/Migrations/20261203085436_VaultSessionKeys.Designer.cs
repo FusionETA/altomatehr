@@ -12,7 +12,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace AltomateHR.Api.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261203084216_VaultSessionKeys")]
+    [Migration("20261203085436_VaultSessionKeys")]
     partial class VaultSessionKeys
     {
         /// <inheritdoc />
@@ -4065,6 +4065,9 @@ namespace AltomateHR.Api.Migrations
                     b.Property<string>("Id")
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)");
+
+                    b.Property<DateTime>("LastUsedAt")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<string>("OrganizationId")
                         .IsRequired()

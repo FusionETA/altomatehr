@@ -1,4 +1,4 @@
-import { apiDelete, apiGetFresh, apiPost } from "@/shared/lib/api-client";
+import { apiDelete, apiGetFresh, apiPost, refreshVaultKeys } from "@/shared/lib/api-client";
 import { clear as clearApiCache } from "@/shared/lib/api-cache";
 
 // The Payroll Vault: a company's payroll figures kept encrypted with a key
@@ -39,7 +39,14 @@ export type VaultStatus = {
 
 // Never cached: "unlocked" is about this moment, and a stale yes would show a
 // page full of locked errors.
-export const getVaultStatus = () => apiGetFresh<VaultStatus>("/payroll/vault");
+//
+// Locked → first one silent refresh (refreshVaultKeys): after a deploy that
+// brings this session's keys back with no password.
+export async function getVaultStatus(): Promise<VaultStatus> {
+  const status = await apiGetFresh<VaultStatus>("/payroll/vault");
+  const locked = status.enabled && !status.unlocked && !status.turningOff && !status.support;
+  return locked && (await refreshVaultKeys()) ? apiGetFresh<VaultStatus>("/payroll/vault") : status;
+}
 
 export const turnOnVault = (password: string) =>
   apiPost<{ recoveryCode: string; status: VaultStatus }>("/payroll/vault/turn-on", { password });
@@ -70,7 +77,11 @@ export const recoverVault = (recoveryCode: string, password: string) =>
 
 // Locked: the company has the vault and the caller's own key isn't open this
 // session (after a restart, a long idle, or an SSO sign-in).
-export const getOwnPayslipsVault = () => apiGetFresh<{ locked: boolean }>("/payslips/vault");
+// Locked → one silent refresh first, as for the admin's status above.
+export async function getOwnPayslipsVault(): Promise<{ locked: boolean }> {
+  const status = await apiGetFresh<{ locked: boolean }>("/payslips/vault");
+  return status.locked && (await refreshVaultKeys()) ? apiGetFresh<{ locked: boolean }>("/payslips/vault") : status;
+}
 
 export async function unlockOwnPayslips(password: string) {
   const result = await apiPost<{ locked: boolean }>("/payslips/vault/unlock", { password });

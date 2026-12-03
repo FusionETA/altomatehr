@@ -22,6 +22,7 @@ public class VaultSessionKeyRepository(AppDbContext db) : IVaultSessionKeyReposi
         {
             existing.SealedKey = key.SealedKey;
             existing.UnlockedAt = key.UnlockedAt;
+            existing.LastUsedAt = key.LastUsedAt;
         }
         await db.SaveChangesAsync();
     }
@@ -42,6 +43,22 @@ public class VaultSessionKeyRepository(AppDbContext db) : IVaultSessionKeyReposi
     public async Task DeleteUnlockedBeforeAsync(DateTime cutoffUtc)
     {
         var rows = await db.VaultSessionKeys.Where(k => k.UnlockedAt < cutoffUtc).ToListAsync();
+        if (rows.Count == 0) return;
+        db.VaultSessionKeys.RemoveRange(rows);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task TouchAsync(string sessionId, DateTime atUtc)
+    {
+        var rows = await db.VaultSessionKeys.Where(k => k.SessionId == sessionId).ToListAsync();
+        if (rows.Count == 0) return;
+        foreach (var row in rows) row.LastUsedAt = atUtc;
+        await db.SaveChangesAsync();
+    }
+
+    public async Task DeleteIdleSinceAsync(DateTime cutoffUtc)
+    {
+        var rows = await db.VaultSessionKeys.Where(k => k.LastUsedAt < cutoffUtc).ToListAsync();
         if (rows.Count == 0) return;
         db.VaultSessionKeys.RemoveRange(rows);
         await db.SaveChangesAsync();

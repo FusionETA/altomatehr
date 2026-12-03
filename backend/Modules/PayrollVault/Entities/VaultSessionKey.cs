@@ -34,4 +34,9 @@ public class VaultSessionKey
 
     // When it was unlocked: its 12-hour limit still counts from here.
     public DateTime UnlockedAt { get; set; }
+
+    // Last known use (each /auth/refresh, at least every ~15 minutes while the
+    // person is active). A key idle past VaultKeyStore.IdleTimeout is never
+    // restored — a restart must not reopen what the idle lock had closed.
+    public DateTime LastUsedAt { get; set; }
 }

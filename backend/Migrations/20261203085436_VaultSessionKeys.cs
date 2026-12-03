@@ -26,7 +26,8 @@ namespace AltomateHR.Api.Migrations
                     Personal = table.Column<bool>(type: "tinyint(1)", nullable: false),
                     SealedKey = table.Column<string>(type: "varchar(512)", maxLength: 512, nullable: false)
                         .Annotation("MySql:CharSet", "utf8mb4"),
-                    UnlockedAt = table.Column<DateTime>(type: "datetime(6)", nullable: false)
+                    UnlockedAt = table.Column<DateTime>(type: "datetime(6)", nullable: false),
+                    LastUsedAt = table.Column<DateTime>(type: "datetime(6)", nullable: false)
                 },
                 constraints: table =>
                 {

@@ -6,8 +6,9 @@ namespace AltomateHR.Api.Modules.PayrollVault;
 // still queued before stopping, so a deploy doesn't lose the last unlock or —
 // worse — the last removal.
 //
-// On start it also deletes sealed keys past VaultKeyStore.MaxLifetime: they
-// could never be restored, and nothing else would remove them.
+// On start it also deletes sealed keys past VaultKeyStore.MaxLifetime or idle
+// past IdleTimeout: they could never be restored, and nothing else would
+// remove them.
 public sealed class VaultKeyBackupWriter(
     IVaultKeyStore store,
     IServiceScopeFactory scopes,
@@ -18,7 +19,11 @@ public sealed class VaultKeyBackupWriter(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await RunAsync(async repo =>
-            await repo.DeleteUnlockedBeforeAsync((Clock.GetUtcNow() - VaultKeyStore.MaxLifetime).UtcDateTime));
+        {
+            var now = Clock.GetUtcNow();
+            await repo.DeleteUnlockedBeforeAsync((now - VaultKeyStore.MaxLifetime).UtcDateTime);
+            await repo.DeleteIdleSinceAsync((now - VaultKeyStore.IdleTimeout).UtcDateTime);
+        });
 
         try
         {
@@ -37,6 +42,7 @@ public sealed class VaultKeyBackupWriter(
     private Task ApplyAsync(VaultKeyChange change) => RunAsync(repo => change switch
     {
         VaultKeySealed saved => repo.SaveAsync(saved.Key),
+        VaultSessionTouched touched => repo.TouchAsync(touched.SessionId, touched.AtUtc),
         VaultKeysDropped dropped => repo.DeleteAsync(dropped.OrganizationId, dropped.UserId, dropped.SessionId, dropped.Personal),
         _ => Task.CompletedTask,
     });
