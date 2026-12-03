@@ -1208,7 +1208,7 @@ export function EmployeeDetail({
                   </Field>
                   <Field
                     label="Nickname"
-                    hint="What colleagues call them. Shown beside the full name across the app; payslips, statutory files and letters keep the full name."
+                    hint="What colleagues call them. Shown beside the full name across the app and on payslips; statutory files and letters keep the full name only."
                   >
                     <Text
                       value={placement.nickname}
