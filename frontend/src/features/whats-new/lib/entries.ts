@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 92876be
+// whats-new-covered-up-to: 67fc077
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -35,11 +35,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       admins("Sign in once and Payroll stays unlocked in all your companies while you're working. Switching company no longer asks for your password."),
       admins("Setting an employee's password in Manage User now also sets up their payslip access. If you have Payroll unlocked, it's ready straight away."),
       "After an admin sets your password, your payslips open as soon as you sign in with it.",
+      "With the Payroll Vault on, an update or page refresh no longer makes you type your password again to open payroll or your payslips. After 30 minutes idle, you'll still be asked.",
       "If your payslips are still being prepared, you'll now see a message saying so, and to try again in a minute.",
       "If your company has set a nickname for you, your payslip now shows it beside your full name. Payslips you download or email from now on show it.",
       admins("A nickname set in Manage User → Personal now prints on payslips beside the full name, e.g. \"Ahmad bin Ali (Mat)\". Statutory files, EA forms, letters and bank files keep the full name only."),
-      admins("In Company structure, or an employee's Teams section, you can now place an Employee above the bottom layer without changing their role first. They become a Supervisor automatically."),
-      admins("Moving that Employee back down keeps their Supervisor role. The change is recorded in the audit log."),
+      admins("In Company structure or an employee's Teams section, you can now place an Employee above the bottom layer without changing their role first. They become a Supervisor, and keep it if moved back down."),
       admins("On an employee's profile, the Role field is now called Type."),
     ],
     fixed: [
