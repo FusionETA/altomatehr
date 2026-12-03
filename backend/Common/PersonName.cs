@@ -16,9 +16,9 @@ public static class PersonName
     }
 
     // "Ahmad bin Ali (Mat)": the legal name with the nickname beside it, for
-    // screens. Just the name when there's no nickname or it adds nothing.
-    // Never for a payslip, statutory file, form or letter — those take the
-    // legal name alone.
+    // screens and the payslip. Just the name when there's no nickname or it
+    // adds nothing. Never for a statutory file, form, letter or bank file —
+    // those take the legal name alone.
     public static string WithNickname(string name, string? nickname)
     {
         var nick = nickname?.Trim();
