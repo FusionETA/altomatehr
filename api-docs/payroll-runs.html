@@ -291,7 +291,7 @@
               <tr><td><code>policies[].name</code></td><td>string</td><td></td></tr>
               <tr><td><code>policies[].isDefault</code></td><td>boolean</td><td></td></tr>
               <tr><td><code>policies[].members[].employeeProfileId</code></td><td>string</td><td>What <a href="#create">create</a> and every adjustment/claim route take as the employee id.</td></tr>
-              <tr><td><code>policies[].members[].name</code></td><td>string</td><td>The legal name with the <a href="employees.html">nickname</a> appended, <code>"Name (Nickname)"</code>, when one is set, to help find the person. Payslips use the legal name only.</td></tr>
+              <tr><td><code>policies[].members[].name</code></td><td>string</td><td>The legal name with the <a href="employees.html">nickname</a> appended, <code>"Name (Nickname)"</code>, when one is set, to help find the person. The payslip PDF prints the nickname too; statutory files carry the legal name only.</td></tr>
               <tr><td><code>policies[].members[].employeeId</code></td><td>string</td><td>The org's own employee number.</td></tr>
               <tr><td><code>policies[].members[].jobTitle</code></td><td>string</td><td></td></tr>
               <tr><td><code>policies[].members[].takenByRunId</code></td><td>string or null</td><td>Id of the other run this month the employee is already in &mdash; as a payslip once that run has been generated, otherwise on its roster. <code>null</code> when free, and always <code>null</code> without <code>year</code> and <code>month</code>. A person who is taken is dropped from a new run even if you send them.</td></tr>
@@ -1509,7 +1509,13 @@ curl -X PATCH https://&lt;api-host&gt;/payroll/runs/run_123 \
         <p>
           <code>Content-Type: application/pdf</code>, filename
           <code>{employeeNumber}_{name}_{mm-yyyy}.pdf</code>, with a <code>_DRAFT</code> suffix before
-          <code>.pdf</code> when the run is not yet submitted.
+          <code>.pdf</code> when the run is not yet submitted. The filename uses the legal name only.
+        </p>
+        <p>
+          The <strong>Employee</strong> field on the page prints the legal name the month was paid under, with the
+          employee's current <a href="employees.html">nickname</a> beside it when one is set, e.g.
+          <code>JANE TAN (JT)</code>. The nickname is read live, so a reprint shows a nickname changed after the run was generated.
+          The same applies to each PDF in the <a href="#doc-payslips">payslips ZIP</a>. Statutory files, the bank file and other documents carry the legal name only.
         </p>
         <div class="callout warn">
           When <a href="payroll.html#payslip-password"><code>lockPayslips</code></a> is on in Payroll settings, this PDF (the draft preview too) is AES-256 password-protected with that employee's own payslip password (one per employee, which no API key can read). The bytes still come back <code>200</code>, but cannot be opened without it.

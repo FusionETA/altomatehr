@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 22178ae
+// whats-new-covered-up-to: f20768c
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -36,6 +36,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       admins("Setting an employee's password in Manage User now also sets up their payslip access. If you have Payroll unlocked, it's ready straight away."),
       "After an admin sets your password, your payslips open as soon as you sign in with it.",
       "If your payslips are still being prepared, you'll now see a message saying so, and to try again in a minute.",
+      "If your company has set a nickname for you, your payslip now shows it beside your full name. Payslips you download or email from now on show it.",
+      admins("A nickname set in Manage User → Personal now prints on payslips beside the full name, e.g. \"Ahmad bin Ali (Mat)\". Statutory files, EA forms, letters and bank files keep the full name only."),
     ],
     fixed: [
       admins("The \"Encrypting…\" progress in Payroll → Settings → Payslip password now updates itself and goes when done. It no longer needs a page reload."),
