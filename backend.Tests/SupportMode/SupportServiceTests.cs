@@ -31,7 +31,9 @@ public class SupportServiceTests : IDisposable
             new OrganizationMembershipRepository(_db),
             new UserRepository(_db),
             new FakeAuditService(),
-            currentUser);
+            currentUser,
+            vaultCompanies: new AltomateHR.Api.Modules.PayrollVault.VaultCompanies(
+                new AltomateHR.Api.Modules.PayrollVault.VaultMigrationRepository(_db)));
 
         _db.Organizations.AddRange(
             new Organization { Id = "org-home", Name = "Fusioneta", CreatedAt = DateTime.UtcNow },
@@ -68,5 +70,23 @@ public class SupportServiceTests : IDisposable
     {
         var row = Assert.Single(await _service.ListOrganizationsAsync(term));
         Assert.Equal("org-a", row.Id);
+    }
+
+    // Support sees which companies keep payroll encrypted — before entering
+    // one whose payroll they can't open.
+    [Fact]
+    public async Task MarksCompaniesWithThePayrollVaultOn()
+    {
+        _db.PayrollSettings.Add(new AltomateHR.Api.Modules.Payroll.Entities.PayrollSettings
+        {
+            OrganizationId = "org-a", PayrollVaultEnabled = true,
+        });
+        await _db.SaveChangesAsync();
+
+        var rows = await _service.ListOrganizationsAsync(null);
+
+        Assert.True(rows.Single(r => r.Id == "org-a").PayrollVault);
+        Assert.False(rows.Single(r => r.Id == "org-a").PayrollVaultTurningOff);
+        Assert.False(rows.Single(r => r.Id == "org-home").PayrollVault);
     }
 }

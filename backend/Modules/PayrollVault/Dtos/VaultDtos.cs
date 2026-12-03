@@ -19,6 +19,11 @@ public class VaultStatusDto
 
     // Can the caller turn it on, and if not, why (shown on the button).
     public bool IsOwner { get; set; }
+
+    // The caller is AltomateHR support (support mode). Support can never
+    // unlock a company's payroll, so the screen says so instead of asking for
+    // a password it would refuse.
+    public bool Support { get; set; }
     public string? TurnOnBlockedReason { get; set; }
 
     public VaultAccess MyAccess { get; set; }

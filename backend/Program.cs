@@ -435,6 +435,7 @@ builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IVaultRepository,
 builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IVaultKeyAccess, AltomateHR.Api.Modules.PayrollVault.VaultKeyAccess>();
 builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IVaultMigrationRepository, AltomateHR.Api.Modules.PayrollVault.VaultMigrationRepository>();
 builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.VaultSessionOpener>();
+builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IVaultCompanies, AltomateHR.Api.Modules.PayrollVault.VaultCompanies>();
 builder.Services.AddScoped<AltomateHR.Api.Modules.Auth.IPasswordSignInHook>(
     sp => sp.GetRequiredService<AltomateHR.Api.Modules.PayrollVault.VaultSessionOpener>());
 builder.Services.AddSingleton<AltomateHR.Api.Modules.PayrollVault.VaultJobRunner>();

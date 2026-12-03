@@ -354,6 +354,12 @@ public class PayrollVaultServiceTests : IDisposable
 
         Assert.Equal(VaultRefusal.Forbidden, (await Vault().UnlockAsync("Owner-pass-1")).Refusal);
         Assert.True(await Vault().IsLockedForCallerAsync());
+
+        // …and the screen is told, so it shows "support can't open it", not
+        // a password box that would refuse.
+        Assert.True((await Vault().GetStatusAsync()).Support);
+        As("owner-1");
+        Assert.False((await Vault().GetStatusAsync()).Support);
     }
 
     // ─── Only owners see who holds a copy ───────────────────────────────

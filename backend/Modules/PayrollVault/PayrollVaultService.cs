@@ -50,6 +50,7 @@ public sealed class PayrollVaultService(
             Available = options.Value.Available,
             Enabled = enabled,
             IsOwner = IsOwner,
+            Support = currentUser.IsSupport,
             TurnOnBlockedReason = enabled ? null : (await TurnOnBlockedAsync())?.Reason,
             MyAccess = AccessOf(mine),
             Unlocked = enabled && !turningOff && HasUnlockedKey(),
