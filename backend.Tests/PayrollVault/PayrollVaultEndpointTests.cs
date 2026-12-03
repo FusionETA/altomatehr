@@ -161,6 +161,75 @@ public class PayrollVaultEndpointTests
                 .Select(f => p.GetProperty(f).ToString())))
             .ToList();
 
+    // Someone in several companies: a password sign-in opens the vault of
+    // every company they're in, so switching into a vault company later —
+    // which asks for no password — doesn't ask for it again either.
+    [Fact]
+    public async Task SigningIn_OpensTheVaultOfEveryCompany_NotJustTheOneLandedIn()
+    {
+        using var app = new App(available: true);
+        using var owner = app.CreateClient();
+        await SignInAsync(owner, Owner);
+        var home = await CurrentOrgAsync(owner);
+
+        var created = await owner.PostAsJsonAsync("/organizations", new { name = "Second Co" });
+        created.EnsureSuccessStatusCode();
+        var second = (await Json(created)).GetProperty("id").GetString()!;
+        await SwitchAsync(owner, second);
+        (await owner.PostAsJsonAsync("/payroll/vault/turn-on", new { password = Password })).EnsureSuccessStatusCode();
+
+        using var again = app.CreateClient();
+        await SignInAsync(again, Owner);
+        Assert.Equal(home, await CurrentOrgAsync(again));   // landed in the other company
+        await SwitchAsync(again, second);
+
+        Assert.Equal(HttpStatusCode.OK, (await again.GetAsync("/payroll/runs")).StatusCode);
+        Assert.True((await Json(await again.GetAsync("/payroll/vault"))).GetProperty("unlocked").GetBoolean());
+    }
+
+    // An admin setting an employee's password renews the employee's key with
+    // it and — being unlocked — makes their copies at once: the employee's
+    // payslips open on their first sign-in, with nothing else to wait for.
+    [Fact]
+    public async Task AnAdminSettingAPassword_LetsTheEmployeeOpenTheirPayslipsRightAway()
+    {
+        using var app = new App(available: true);
+        using var employee = app.CreateClient();
+        await SignInAsync(employee, Employee);
+        var before = Figures(await employee.GetStringAsync("/payslips"));
+
+        using var owner = app.CreateClient();
+        await SignInAsync(owner, Owner);
+        var org = await CurrentOrgAsync(owner);
+        (await owner.PostAsJsonAsync("/payroll/vault/turn-on", new { password = Password })).EnsureSuccessStatusCode();
+        await app.WaitUntilAsync(() => app.CountAsync(org, sealedRows: false), left => left == 0);
+
+        var employeeId = (await Json(await owner.GetAsync("/employees"))).EnumerateArray()
+            .First(e => e.GetProperty("email").GetString() == Employee).GetProperty("id").GetString();
+        var set = await owner.PostAsJsonAsync($"/employees/{employeeId}/password", new { newPassword = "brand-new-pass-9" });
+        Assert.True(set.IsSuccessStatusCode, await set.Content.ReadAsStringAsync());
+        await app.WaitUntilAsync(() => app.UsersNeedingCopiesAsync(org), left => left == 0);
+
+        using var signedIn = app.CreateClient();
+        var login = await signedIn.PostAsJsonAsync("/auth/login", new { email = Employee, password = "brand-new-pass-9" });
+        login.EnsureSuccessStatusCode();
+        signedIn.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", (await Json(login)).GetProperty("token").GetString());
+
+        Assert.Equal(before, Figures(await signedIn.GetStringAsync("/payslips")));
+    }
+
+    private static async Task<string> CurrentOrgAsync(HttpClient client) =>
+        (await Json(await client.GetAsync("/organizations/current"))).GetProperty("id").GetString()!;
+
+    private static async Task SwitchAsync(HttpClient client, string organizationId)
+    {
+        var res = await client.PostAsync($"/auth/switch-org/{organizationId}", null);
+        res.EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", (await Json(res)).GetProperty("token").GetString());
+    }
+
     // Changing your password keeps your payroll access — the same keys,
     // locked with the new password.
     [Fact]

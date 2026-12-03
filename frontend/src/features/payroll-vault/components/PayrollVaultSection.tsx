@@ -226,6 +226,22 @@ function VaultOn({ status, onChange }: { status: VaultStatus; onChange: (next: V
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // While the encrypt job runs, check every few seconds: the count goes down
+  // as it works, and the line goes away when it's done — rather than showing
+  // what it was when the page loaded.
+  const jobRunning = status.jobRunning;
+  useEffect(() => {
+    if (!jobRunning) return;
+    const timer = window.setInterval(() => {
+      getVaultStatus()
+        .then(onChange)
+        .catch(() => {
+          /* keep the last status; the next tick tries again */
+        });
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [jobRunning, onChange]);
+
   async function act(id: string, run: () => Promise<VaultStatus>) {
     setBusyId(id);
     setError(null);
@@ -255,8 +271,10 @@ function VaultOn({ status, onChange }: { status: VaultStatus; onChange: (next: V
         <p className={`${NOTE_PANEL} flex items-center gap-2`}>
           <LoaderCircle aria-hidden className="size-4 animate-spin" />
           Encrypting this company's existing payroll
-          {status.rowsLeft > 0 ? ` — ${status.rowsLeft.toLocaleString()} records left` : ""}. Payroll works as
-          normal meanwhile.
+          {status.rowsLeft > 0
+            ? ` — ${status.rowsLeft.toLocaleString()} ${status.rowsLeft === 1 ? "record" : "records"} left`
+            : ""}
+          . Payroll works as normal meanwhile.
         </p>
       ) : null}
 

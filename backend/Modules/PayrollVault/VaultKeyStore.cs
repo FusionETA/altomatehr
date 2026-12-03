@@ -31,6 +31,15 @@ public interface IVaultKeyStore
     // Every session in one company — its vault was turned off.
     void RemoveOrganization(string organizationId);
 
+    // One sign-in session's keys, in every company — they signed out.
+    void RemoveSession(string userId, string? sessionId);
+
+    // A copy of any unlocked, unexpired company key for this company (any
+    // admin's session), or null. Only for starting the copies job the moment
+    // someone gets a new key pair, so their payslips needn't wait for the next
+    // unlock. Never handed to a request.
+    byte[]? AnyCompanyKey(string organizationId);
+
     // Wipes every entry past its idle or lifetime limit. Run on a timer
     // (VaultKeySweeper), so an expired key doesn't wait in memory for the
     // next unlock to notice it.
@@ -106,6 +115,29 @@ public sealed class VaultKeyStore(TimeProvider clock) : IVaultKeyStore
     }
 
     public void SweepExpired() => Sweep();
+
+    public void RemoveSession(string userId, string? sessionId)
+    {
+        var company = VaultSlot.Company("-", userId, sessionId).SessionId;
+        var personal = VaultSlot.Personal("-", userId, sessionId).SessionId;
+        foreach (var slot in _entries.Keys)
+        {
+            if (slot.UserId == userId && (slot.SessionId == company || slot.SessionId == personal)) Remove(slot);
+        }
+    }
+
+    public byte[]? AnyCompanyKey(string organizationId)
+    {
+        var now = clock.GetUtcNow();
+        foreach (var (slot, entry) in _entries)
+        {
+            if (slot.OrganizationId != organizationId || slot.SessionId.EndsWith("#personal", StringComparison.Ordinal))
+                continue;
+            if (Expired(entry, now)) continue;
+            return (byte[])entry.Key.Clone();
+        }
+        return null;
+    }
 
     // Ended entries are wiped as they're found, so a key isn't left sitting in
     // memory just because nobody asked for it again.
