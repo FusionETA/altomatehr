@@ -20,7 +20,7 @@ public class UpperLayerRoleGuardTests
     private const string Team = "team-1";
 
     private static (TeamService Service, List<TeamMembership> Rows, StubSupervision Supervision, StubAudit Audit) Make4(
-        string role, int layerCount = 2)
+        string? role, int layerCount = 2)
     {
         var rows = new List<TeamMembership>();
         var teams = new StubTeams(new Team
@@ -84,6 +84,24 @@ public class UpperLayerRoleGuardTests
         var change = Assert.Single(audit.Entries, e => e.Action == AuditActions.EmployeeUpdate);
         Assert.Equal("usr-1", change.TargetId);
         Assert.Contains("Employee to Supervisor", change.Summary);
+    }
+
+    // The email lookup covers every user; no role means not a member HERE.
+    // Placing them would route the team's requests to someone who can't
+    // sign in to this company — refused at any layer, never promoted.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task SomeoneWhoIsNotAMemberHereIsRefused(int layer)
+    {
+        var (service, rows, supervision, audit) = Make4(null);
+
+        var result = await service.AddOrUpdateMemberAsync(Team, At(layer));
+
+        Assert.False(result.Ok);
+        Assert.Empty(rows);
+        Assert.Null(supervision.Role);
+        Assert.Empty(audit.Entries);
     }
 
     [Fact]
@@ -258,9 +276,9 @@ public class UpperLayerRoleGuardTests
                 new Dictionary<(string, string?), IReadOnlyList<ApprovalStep>>());
     }
 
-    private sealed class StubSupervision(string role) : ISupervisionService
+    private sealed class StubSupervision(string? role) : ISupervisionService
     {
-        public string Role { get; private set; } = role;
+        public string? Role { get; private set; } = role;
 
         public Task<IReadOnlyDictionary<string, string>> GetEmailsAsync(IEnumerable<string> userIds) =>
             Task.FromResult<IReadOnlyDictionary<string, string>>(

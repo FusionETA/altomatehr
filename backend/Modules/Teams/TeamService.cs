@@ -179,6 +179,13 @@ public class TeamService : ITeamService
         var known = await _supervision.GetEmailsAsync([dto.EmployeeId]);
         if (!known.ContainsKey(dto.EmployeeId))
             return new TeamSaveResult(false, null, "That employee doesn't exist in this organization.");
+        // The email lookup above is over every user, not this company's: a
+        // role is what says they're a member HERE. Without it, someone from
+        // elsewhere (or whose membership was removed) could be placed — above
+        // the bottom, as the approver every request then routes to and waits on.
+        var role = await _supervision.GetRoleAsync(dto.EmployeeId);
+        if (role is null)
+            return new TeamSaveResult(false, null, "That employee doesn't exist in this organization.");
         if (await OutsideScopeAsync(teamId, dto.EmployeeId) is { } refused)
             return new TeamSaveResult(false, null, refused);
 
@@ -195,7 +202,10 @@ public class TeamService : ITeamService
         // and Owner seats are left as they are: routing never treats them as
         // approvers. Moving someone back down or out of the team does NOT
         // demote them — a role is changed deliberately, on the employee.
-        var promoted = dto.Layer > 0 && await _supervision.PromoteToSupervisorAsync(dto.EmployeeId);
+        // Done after the placement is saved, so a failed save never leaves a
+        // role changed with nothing in the audit log to say why.
+        var willPromote = dto.Layer > 0
+            && string.Equals(role, OrgRoles.Employee, StringComparison.OrdinalIgnoreCase);
 
         var now = DateTime.UtcNow;
         var existing = await _memberships.GetByTeamAndEmployeeAsync(teamId, dto.EmployeeId);
@@ -218,6 +228,8 @@ public class TeamService : ITeamService
             existing.UpdatedAt = now;
             await _memberships.UpdateAsync(existing);
         }
+
+        var promoted = willPromote && await _supervision.PromoteToSupervisorAsync(dto.EmployeeId);
 
         // A layer move is the finest-grained change that alters an approval
         // chain — this is the event that explains why a request suddenly routes
