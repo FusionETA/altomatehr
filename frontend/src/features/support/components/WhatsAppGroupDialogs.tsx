@@ -404,7 +404,9 @@ export function WhatsAppNotificationsDialog({
           channelId: group.channelId,
           groupChatId: group.groupChatId,
           notifications,
-          organizationIds: group.companies.map((c) => c.id),
+          // Leave the companies alone: this list could be stale (a company
+          // moved since the pop-up opened), and sending it would move it back.
+          organizationIds: null,
         }),
       );
     } catch (err) {

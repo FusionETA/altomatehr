@@ -15,8 +15,12 @@ public interface IWhatsAppGroupDirectory
     Task<IReadOnlyList<(WhatsAppGroup Group, IReadOnlyList<string> OrganizationIds)>> DailySummaryTargetsAsync();
 
     // The key a group sends with, decrypted; null when it has none and the
-    // server has no fallback.
+    // server has no fallback, its stored key won't decrypt, or sending is
+    // switched off (Wazzup:Enabled).
     string? KeyFor(WhatsAppNotificationGroup group);
+
+    // It has a stored key that won't decrypt — paste it again.
+    bool KeyUnreadable(WhatsAppNotificationGroup group);
 }
 
 public class WhatsAppGroupDirectory : IWhatsAppGroupDirectory
@@ -59,10 +63,17 @@ public class WhatsAppGroupDirectory : IWhatsAppGroupDirectory
 
     public string? KeyFor(WhatsAppNotificationGroup group)
     {
-        var own = _secrets.Decrypt(group.ApiKeyEncrypted);
-        if (!string.IsNullOrWhiteSpace(own)) return own;
+        if (!_options.Enabled) return null;
+        // A stored key that won't decrypt (written under another
+        // Secrets:PortalCredentialsKey) sends nothing — never quietly the
+        // server's key, which belongs to some other Wazzup account.
+        if (group.ApiKeyEncrypted is not null)
+            return _secrets.Decrypt(group.ApiKeyEncrypted) is { Length: > 0 } own ? own : null;
         return _options.IsConfigured ? _options.ApiKey.Trim() : null;
     }
+
+    public bool KeyUnreadable(WhatsAppNotificationGroup group) =>
+        group.ApiKeyEncrypted is not null && string.IsNullOrEmpty(_secrets.Decrypt(group.ApiKeyEncrypted));
 
     private WhatsAppGroup? Sendable(WhatsAppNotificationGroup group) =>
         KeyFor(group) is { } key && !string.IsNullOrWhiteSpace(group.ChannelId) && !string.IsNullOrWhiteSpace(group.GroupChatId)

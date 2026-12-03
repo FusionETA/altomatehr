@@ -12,9 +12,17 @@ public class WazzupOptions
 
     public string ApiKey { get; set; } = string.Empty;
 
+    // The master switch: false sends nothing to any WhatsApp group, whatever
+    // keys groups have stored. On by default (production); off in
+    // appsettings.Development.json and the local demo script, so a group saved
+    // with a real key on a dev database can never message anyone from a dev
+    // machine.
+    public bool Enabled { get; set; } = true;
+
     public string BaseUrl { get; set; } = "https://api.wazzup24.com/v3/";
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
+    // A fallback key is set (and sending is on).
+    public bool IsConfigured => Enabled && !string.IsNullOrWhiteSpace(ApiKey);
 }
 
 // Where one message goes, and the key to send it with (already decrypted).

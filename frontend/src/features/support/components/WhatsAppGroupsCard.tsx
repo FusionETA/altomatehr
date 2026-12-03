@@ -4,6 +4,7 @@ import { useConfirm } from "@/shared/components/ConfirmDialog";
 import {
   deleteWhatsAppGroup,
   getWhatsAppGroups,
+  getWhatsAppStatus,
   testWhatsAppGroup,
   type SupportOrganization,
   type WhatsAppGroup,
@@ -20,6 +21,7 @@ const PILL =
 // Only ids are typed, never a phone number, so nobody but that group is messaged.
 export function WhatsAppGroupsCard({ companies }: { companies: SupportOrganization[] }) {
   const [groups, setGroups] = useState<WhatsAppGroup[] | null>(null);
+  const [sendingOn, setSendingOn] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<WhatsAppGroup | "new" | null>(null);
   const [choosing, setChoosing] = useState<WhatsAppGroup | null>(null);
@@ -38,6 +40,11 @@ export function WhatsAppGroupsCard({ companies }: { companies: SupportOrganizati
   }, []);
 
   useEffect(load, [load]);
+  useEffect(() => {
+    getWhatsAppStatus()
+      .then((s) => setSendingOn(s.enabled))
+      .catch(() => undefined);
+  }, []);
 
   function saved(group: WhatsAppGroup, verb: string) {
     setEditing(null);
@@ -110,6 +117,12 @@ export function WhatsAppGroupsCard({ companies }: { companies: SupportOrganizati
         </button>
       </div>
 
+      {!sendingOn ? (
+        <p className="mt-3 rounded-2xl bg-muted px-3 py-2 text-sm text-muted-foreground">
+          Sending to WhatsApp is switched off on this server (Wazzup:Enabled), so nothing is sent. You can still set
+          groups up.
+        </p>
+      ) : null}
       {notice ? <p className="mt-3 text-sm font-medium text-foreground">{notice}</p> : null}
       {error ? <p className="mt-3 text-sm font-medium text-destructive">{error}</p> : null}
 
@@ -137,7 +150,11 @@ export function WhatsAppGroupsCard({ companies }: { companies: SupportOrganizati
                           ? "Using the server's key"
                           : null}
                     </span>
-                    {!group.canSend ? (
+                    {group.apiKeyUnreadable ? (
+                      <span className="font-semibold text-destructive">
+                        The stored key can't be read any more — nothing is sent. Edit it and paste the key again.
+                      </span>
+                    ) : !group.canSend && sendingOn ? (
                       <span className="font-semibold text-destructive">No API key — nothing is sent. Edit it to add one.</span>
                     ) : null}
                     <span className="font-mono">{group.groupChatId}</span>

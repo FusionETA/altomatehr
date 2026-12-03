@@ -193,8 +193,10 @@ export type WhatsAppGroup = {
   apiKeyHint: string | null;
   /** No key of its own; sends with the server's fallback key. */
   usesServerKey: boolean;
-  /** Has a key to send with, one way or the other. */
+  /** Has a key to send with, one way or the other (and sending is on). */
   canSend: boolean;
+  /** The stored key won't decrypt any more — paste it again. */
+  apiKeyUnreadable: boolean;
   notifications: string[];
   companies: { id: string; name: string; deactivated: boolean }[];
 };
@@ -206,11 +208,13 @@ export type SaveWhatsAppGroup = {
   channelId: string;
   groupChatId: string;
   notifications: string[];
-  organizationIds: string[];
+  /** null leaves the group's companies as they are. */
+  organizationIds: string[] | null;
 };
 
-// Whether the server has a fallback Wazzup key (for groups without their own).
-export const getWhatsAppStatus = () => apiGet<{ configured: boolean }>("/support/whatsapp");
+// Whether the server has a fallback Wazzup key (for groups without their own),
+// and whether it sends to WhatsApp at all.
+export const getWhatsAppStatus = () => apiGet<{ configured: boolean; enabled: boolean }>("/support/whatsapp");
 
 export const getWhatsAppGroups = () => apiGet<WhatsAppGroup[]>(WHATSAPP_GROUPS_PATH);
 

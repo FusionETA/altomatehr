@@ -43,7 +43,7 @@ public class WhatsAppGroupService : IWhatsAppGroupService
         _options = options.Value;
     }
 
-    public WhatsAppStatusDto Status() => new() { Configured = _options.IsConfigured };
+    public WhatsAppStatusDto Status() => new() { Configured = _options.IsConfigured, Enabled = _options.Enabled };
 
     public async Task<List<WhatsAppGroupDto>> ListAsync()
     {
@@ -67,7 +67,7 @@ public class WhatsAppGroupService : IWhatsAppGroupService
         };
         SetKey(group, apiKey);
         await _groups.AddAsync(group);
-        await LinkCompaniesAsync(group, companyNames);
+        await LinkCompaniesAsync(group, companyNames ?? new Dictionary<string, string>());
 
         await AuditGroupAsync(AuditActions.SupportWhatsAppGroupSave, $"Created WhatsApp group \"{group.Name}\"", group, keyChanged: true);
         return (await ListAsync()).First(g => g.Id == group.Id);
@@ -88,7 +88,7 @@ public class WhatsAppGroupService : IWhatsAppGroupService
         var keyChanged = !string.IsNullOrEmpty(apiKey);
         if (keyChanged) SetKey(group, apiKey!);
         await _groups.UpdateAsync(group);
-        await LinkCompaniesAsync(group, companyNames);
+        if (companyNames is not null) await LinkCompaniesAsync(group, companyNames);
 
         await AuditGroupAsync(AuditActions.SupportWhatsAppGroupSave, $"Changed WhatsApp group \"{group.Name}\"", group, keyChanged);
         return (await ListAsync()).First(g => g.Id == group.Id);
@@ -112,8 +112,12 @@ public class WhatsAppGroupService : IWhatsAppGroupService
     {
         var group = await _groups.GetByIdAsync(id);
         if (group is null) return false;
+        if (!_options.Enabled)
+            throw new InvalidOperationException("Sending to WhatsApp is switched off on this server (Wazzup:Enabled).");
         var key = _directory.KeyFor(group)
-            ?? throw new InvalidOperationException("This group has no Wazzup API key, so nothing can be sent. Edit it and paste the key.");
+            ?? throw new InvalidOperationException(_directory.KeyUnreadable(group)
+                ? "This group's stored API key can't be read any more. Edit it and paste the key again."
+                : "This group has no Wazzup API key, so nothing can be sent. Edit it and paste the key.");
 
         var companies = (await _groups.GetLinkedCompaniesAsync())
             .Where(c => c.GroupId == id && !c.Deactivated)
@@ -135,7 +139,7 @@ public class WhatsAppGroupService : IWhatsAppGroupService
 
     // ---- Helpers ----
 
-    private async Task<(string Name, string ChannelId, string ChatId, string Notifications, Dictionary<string, string> Companies)>
+    private async Task<(string Name, string ChannelId, string ChatId, string Notifications, Dictionary<string, string>? Companies)>
         ValidateAsync(SaveWhatsAppGroupDto dto, string? apiKey)
     {
         var name = dto.Name.Trim();
@@ -154,6 +158,8 @@ public class WhatsAppGroupService : IWhatsAppGroupService
         var notifications = WhatsAppNotifications.Serialize(dto.Notifications);
         if (notifications.Length == 0) throw new ArgumentException("Choose at least one notification for this group.");
 
+        // Null: leave the companies as they are.
+        if (dto.OrganizationIds is null) return (name, channelId, chatId, notifications, null);
         var companies = await _groups.GetCompanyNamesAsync(dto.OrganizationIds);
         if (companies.Count != dto.OrganizationIds.Distinct(StringComparer.Ordinal).Count())
             throw new ArgumentException("One of those companies doesn't exist.");
@@ -235,6 +241,7 @@ public class WhatsAppGroupService : IWhatsAppGroupService
             ApiKeyHint = hasOwn ? g.ApiKeyHint : null,
             UsesServerKey = !hasOwn && _options.IsConfigured,
             CanSend = _directory.KeyFor(g) is not null,
+            ApiKeyUnreadable = _directory.KeyUnreadable(g),
             Notifications = [.. WhatsAppNotifications.All.Where(WhatsAppNotifications.Parse(g.Notifications).Contains)],
             Companies =
             [

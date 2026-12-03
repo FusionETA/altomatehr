@@ -93,10 +93,10 @@ public class WhatsAppGroupTests
 
         await Alerts(db, queue).ClaimDecidedAsync("org-globe", "usr-x", "Grab to client", "MYR", 42m, true);
 
-        Assert.True(queue.Reader.TryRead(out var message));
+        Assert.True(TryRead(queue, out var message));
         Assert.Equal(Group, message!.Group);
         Assert.StartsWith("🧾 Claim approved: usr-x\nCompany: Globe org-globe\nGrab to client · RM 42.00", message.Text);
-        Assert.False(queue.Reader.TryRead(out _));
+        Assert.False(TryRead(queue, out _));
     }
 
     // Globe's three companies share one group, set up once.
@@ -110,10 +110,10 @@ public class WhatsAppGroupTests
         foreach (var org in new[] { "org-a", "org-b", "org-c" })
             await Alerts(db, queue).LeaveDecidedAsync(org, "usr-x", "Annual", 1, DateTime.Today, DateTime.Today, true, false);
 
-        Assert.Equal(3, queue.Reader.Count);
+        Assert.Equal(3, Pending(queue));
         for (var i = 0; i < 3; i++)
         {
-            Assert.True(queue.Reader.TryRead(out var m));
+            Assert.True(TryRead(queue, out var m));
             Assert.Equal(Group, m!.Group);
         }
     }
@@ -127,10 +127,10 @@ public class WhatsAppGroupTests
         var queue = new TeamChatQueue();
 
         await Alerts(db, queue).ClaimDecidedAsync("org-globe", "usr-x", "Taxi", "MYR", 10m, true);
-        Assert.Equal(0, queue.Reader.Count);
+        Assert.Equal(0, Pending(queue));
 
         await Alerts(db, queue).LeaveDecidedAsync("org-globe", "usr-x", "Annual", 1, DateTime.Today, DateTime.Today, true, false);
-        Assert.Equal(1, queue.Reader.Count);
+        Assert.Equal(1, Pending(queue));
     }
 
     // The three that used to go only to our own Bitrix chat can be ticked for
@@ -151,7 +151,7 @@ public class WhatsAppGroupTests
         await alerts.XeroReconnectRequiredAsync("org-globe", "Globe Sdn Bhd", "Token expired");
 
         var texts = new List<string>();
-        while (queue.Reader.TryRead(out var m))
+        while (TryRead(queue, out var m))
         {
             Assert.Equal(Group, m.Group);
             texts.Add(m.Text);
@@ -187,7 +187,7 @@ public class WhatsAppGroupTests
         await alerts.ClockedAsync("org-globe", "usr-x", clockIn: false, nineFiveMyt.AddHours(9), lateByMin: null);
 
         var messages = new List<TeamChatMessage>();
-        while (queue.Reader.TryRead(out var m)) messages.Add(m);
+        while (TryRead(queue, out var m)) messages.Add(m);
         Assert.Equal(4, messages.Count);
         Assert.All(messages, m => Assert.Equal(Group, m.Group));
         Assert.Equal("📝 Leave applied: Ali (ali@globe.test)\nCompany: Globe org-globe\nAnnual · 2 days · 8–9 Dec 2026", messages[0].Text);
@@ -212,8 +212,8 @@ public class WhatsAppGroupTests
 
         await alerts.SignedInAsync("usr-x", "Employee", "org-globe", "password");
 
-        Assert.True(queue.Reader.TryRead(out var bitrix));
-        Assert.True(queue.Reader.TryRead(out var group));
+        Assert.True(TryRead(queue, out var bitrix));
+        Assert.True(TryRead(queue, out var group));
         Assert.Null(bitrix!.Group);
         Assert.Contains("203.0.113.9", bitrix.Text);
         Assert.Equal(Group, group!.Group);
@@ -234,7 +234,7 @@ public class WhatsAppGroupTests
         await alerts.LeaveAppliedAsync("org-globe", "usr-x", "Annual", 1, DateTime.Today, DateTime.Today, false);
         await alerts.ClaimSubmittedAsync("org-globe", "usr-x", "Taxi", "MYR", 10m, false);
 
-        Assert.Equal(0, queue.Reader.Count);
+        Assert.Equal(0, Pending(queue));
     }
 
     [Fact]
@@ -247,9 +247,9 @@ public class WhatsAppGroupTests
 
         await Alerts(db, queue, bitrix).PayrollRunApprovedAsync("org-globe", "November 2026", 12, 1000m, false);
 
-        Assert.Equal(2, queue.Reader.Count);
-        Assert.True(queue.Reader.TryRead(out var first));
-        Assert.True(queue.Reader.TryRead(out var second));
+        Assert.Equal(2, Pending(queue));
+        Assert.True(TryRead(queue, out var first));
+        Assert.True(TryRead(queue, out var second));
         Assert.Null(first!.Group);
         Assert.Equal(Group, second!.Group);
         Assert.Equal(first.Text, second.Text);
@@ -269,8 +269,8 @@ public class WhatsAppGroupTests
 
         await alerts.PayrollRunApprovedAsync("org-globe", "November 2026", 12, 1000m, false);
 
-        Assert.True(queue.Reader.TryRead(out var bitrix));
-        Assert.True(queue.Reader.TryRead(out var group));
+        Assert.True(TryRead(queue, out var bitrix));
+        Assert.True(TryRead(queue, out var group));
         Assert.EndsWith("By: zr@fusioneta.test", bitrix!.Text);
         Assert.EndsWith("By: System (Support)", group!.Text);
         Assert.DoesNotContain("fusioneta", group.Text);
@@ -297,7 +297,7 @@ public class WhatsAppGroupTests
         await Alerts(db, queue).ClaimDecidedAsync("org-gone", "usr-x", "Taxi", "MYR", 10m, true);
         await Alerts(db, queue).ClaimDecidedAsync("org-keyless", "usr-x", "Taxi", "MYR", 10m, true);
 
-        Assert.Equal(0, queue.Reader.Count);
+        Assert.Equal(0, Pending(queue));
     }
 
     // A group saved before keys were stored with groups sends with the
@@ -317,7 +317,7 @@ public class WhatsAppGroupTests
 
         await Alerts(db, queue, serverKey: "server-key").ClaimDecidedAsync("org-old", "usr-x", "Taxi", "MYR", 10m, true);
 
-        Assert.True(queue.Reader.TryRead(out var m));
+        Assert.True(TryRead(queue, out var m));
         Assert.Equal("server-key", m!.Group!.ApiKey);
     }
 
@@ -332,7 +332,7 @@ public class WhatsAppGroupTests
         await Alerts(db, queue).CompanyCreatedAsync("org-globe", null, "AltomateHR");
         await Alerts(db, queue).CompanyStatusChangedAsync("org-globe", true, "Unpaid");
 
-        Assert.Equal(0, queue.Reader.Count);
+        Assert.Equal(0, Pending(queue));
     }
 
     // ---- The daily summary ----
@@ -354,7 +354,7 @@ public class WhatsAppGroupTests
 
         // org-gone isn't among the active companies (deactivated), so it's left out.
         Assert.Equal(1, queued);
-        Assert.True(queue.Reader.TryRead(out var message));
+        Assert.True(TryRead(queue, out var message));
         Assert.Equal(Group, message!.Group);
         Assert.Equal(TeamChatChannel.Daily, message.Channel);
         Assert.Equal(
@@ -515,6 +515,89 @@ public class WhatsAppGroupTests
         Assert.Contains("This group will get: payroll approved, the 6pm daily summary.", text);
     }
 
+    // ---- Bug-check fixes ----
+
+    // The master switch: a dev machine with a group saved under a real key
+    // sends nothing at all.
+    [Fact]
+    public async Task WithSendingSwitchedOff_NothingIsQueuedOrSent()
+    {
+        await using var db = Db();
+        await GroupAsync(db, "org-globe");
+        var queue = new TeamChatQueue();
+        var off = new WhatsAppGroupDirectory(new WhatsAppGroupRepository(db), Secrets,
+            Options.Create(new WazzupOptions { Enabled = false, ApiKey = "server-key" }));
+        var alerts = new TeamChatAlerts(queue, new UserRepository(db), new OrganizationRepository(db),
+            new StubCurrentUser { Email = null }, Options.Create(new TeamChatOptions()),
+            NullLogger<TeamChatAlerts>.Instance, off);
+
+        await alerts.ClaimDecidedAsync("org-globe", "usr-x", "Taxi", "MYR", 10m, true);
+        Assert.Equal(0, Pending(queue));
+
+        var handler = new RecordingHandler(HttpStatusCode.OK, "{}");
+        await new WazzupClient(new HttpClient(handler), Options.Create(new WazzupOptions { Enabled = false }))
+            .SendToGroupAsync(Group, "hello");
+        Assert.Null(handler.Url);
+    }
+
+    // A stored key that no longer decrypts sends nothing — not the server's
+    // key, which belongs to another Wazzup account — and says so.
+    [Fact]
+    public async Task AnUnreadableStoredKey_NeverFallsBackToTheServersKey()
+    {
+        await using var db = Db();
+        db.WhatsAppNotificationGroups.Add(new WhatsAppNotificationGroup
+        {
+            Id = "g1", Name = "G", ChannelId = ChannelId, GroupChatId = ChatId,
+            ApiKeyEncrypted = "not-something-this-server-wrote", ApiKeyHint = "abcd",
+            Notifications = WhatsAppNotifications.Serialize(WhatsAppNotifications.All),
+        });
+        db.Organizations.Add(new Organization { Id = "org-a", Name = "A", WhatsAppGroupId = "g1" });
+        await db.SaveChangesAsync();
+        var queue = new TeamChatQueue();
+
+        await Alerts(db, queue, serverKey: "server-key").ClaimDecidedAsync("org-a", "usr-x", "Taxi", "MYR", 10m, true);
+
+        Assert.Equal(0, Pending(queue));
+        var dto = (await Service(db).ListAsync()).Single();
+        Assert.True(dto.ApiKeyUnreadable);
+        Assert.False(dto.CanSend);
+    }
+
+    // Changing only what a group gets (companies null) leaves its companies
+    // alone — a stale list can't move a company back.
+    [Fact]
+    public async Task SavingWithoutCompanies_LeavesThemAsTheyAre()
+    {
+        await using var db = Db();
+        db.Organizations.AddRange(Org("org-a"), Org("org-b"));
+        await db.SaveChangesAsync();
+        var service = Service(db);
+        var group = await service.CreateAsync(Save("G", "wz-secret-key-9876", "org-a", "org-b"));
+
+        var only = Save("G", "");
+        only.OrganizationIds = null;
+        only.Notifications = [WhatsAppNotifications.ClockInOut];
+        var saved = await service.UpdateAsync(group.Id, only);
+
+        Assert.Equal(["org-a", "org-b"], saved!.Companies.Select(c => c.Id).Order());
+        Assert.Equal([WhatsAppNotifications.ClockInOut], saved.Notifications);
+    }
+
+    // WhatsApp has its own queue: a burst of clock-ins can't crowd out the
+    // team's Bitrix alerts.
+    [Fact]
+    public void AFullWhatsAppQueue_LeavesBitrixUntouched()
+    {
+        var queue = new TeamChatQueue();
+        for (var i = 0; i < TeamChatQueue.WhatsAppCapacity; i++)
+            Assert.True(queue.TryEnqueue(new TeamChatMessage(TeamChatChannel.Action, "clock-in", Group)));
+
+        Assert.False(queue.TryEnqueue(new TeamChatMessage(TeamChatChannel.Action, "one too many", Group)));
+        Assert.True(queue.TryEnqueue(new TeamChatMessage(TeamChatChannel.Alert, "🔒 Account locked")));
+        Assert.Equal(1, queue.Reader.Count);
+    }
+
     // ---- Helpers ----
 
     private static WazzupClient Wazzup(RecordingHandler handler) =>
@@ -568,6 +651,12 @@ public class WhatsAppGroupTests
             db.Organizations.Add(new Organization { Id = id, Name = $"Globe {id}", WhatsAppGroupId = group.Id });
         await db.SaveChangesAsync();
     }
+
+    // Both queues, the team's Bitrix one first.
+    private static int Pending(TeamChatQueue queue) => queue.Reader.Count + queue.WhatsAppReader.Count;
+
+    private static bool TryRead(TeamChatQueue queue, out TeamChatMessage message) =>
+        queue.Reader.TryRead(out message!) || queue.WhatsAppReader.TryRead(out message!);
 
     private static CompanyActivity Quiet(string id, string name) => new(id, name, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 

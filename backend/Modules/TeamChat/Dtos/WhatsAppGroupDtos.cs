@@ -19,8 +19,12 @@ public class WhatsAppGroupDto
     // keys were stored with groups). False when the server has none either.
     public bool UsesServerKey { get; set; }
 
-    // Has a key to send with, one way or the other.
+    // Has a key to send with, one way or the other (and sending is on).
     public bool CanSend { get; set; }
+
+    // The stored key won't decrypt (the server's encryption key changed):
+    // nothing is sent until it's pasted again.
+    public bool ApiKeyUnreadable { get; set; }
 
     public List<string> Notifications { get; set; } = [];
     public List<WhatsAppGroupCompanyDto> Companies { get; set; } = [];
@@ -58,11 +62,14 @@ public class SaveWhatsAppGroupDto
     public List<string> Notifications { get; set; } = [];
 
     // The companies it serves. A company already in another group moves here.
-    public List<string> OrganizationIds { get; set; } = [];
+    // Null leaves them as they are (changing only what it gets).
+    public List<string>? OrganizationIds { get; set; }
 }
 
-// Whether the server has a fallback Wazzup key (for groups without their own).
+// Whether the server has a fallback Wazzup key (for groups without their own),
+// and whether it sends to WhatsApp at all (Wazzup:Enabled).
 public class WhatsAppStatusDto
 {
     public bool Configured { get; set; }
+    public bool Enabled { get; set; }
 }

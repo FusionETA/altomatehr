@@ -24,7 +24,7 @@ public class WazzupClient : IWazzupClient
 
     public async Task SendToGroupAsync(WhatsAppGroup group, string text, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(group.ApiKey)) return;
+        if (!_options.Enabled || string.IsNullOrWhiteSpace(group.ApiKey)) return;
 
         var url = _options.BaseUrl.Trim().TrimEnd('/') + "/message";
         var json = JsonSerializer.Serialize(new Dictionary<string, string>
