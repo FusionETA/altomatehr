@@ -6,7 +6,8 @@ namespace AltomateHR.Api.Modules.TeamChat;
 public interface ITeamChatDailySummaryService
 {
     // Posts the 24 hours up to 18:00 on `today` (Malaysian time) to the daily
-    // chat, and each company with a WhatsApp group its own part to that group.
+    // chat, and to each WhatsApp group that chose the summary, its own
+    // companies' part (one message for a group serving several).
     // Returns how many messages were queued: 0 when neither is set up, or
     // `today` was already posted.
     Task<int> PostAsync(DateOnly today, DateTime utcNow);
@@ -27,16 +28,16 @@ public class TeamChatDailySummaryService : ITeamChatDailySummaryService
     private readonly ITeamChatQueue _queue;
     private readonly TeamChatOptions _options;
     private readonly ILogger<TeamChatDailySummaryService> _logger;
-    private readonly IWazzupClient? _wazzup;
+    private readonly IWhatsAppGroupDirectory? _whatsApp;
 
     public TeamChatDailySummaryService(
         ITeamChatActivityRepository activity,
         ITeamChatQueue queue,
         IOptions<TeamChatOptions> options,
         ILogger<TeamChatDailySummaryService> logger,
-        IWazzupClient? wazzup = null)
+        IWhatsAppGroupDirectory? whatsApp = null)
     {
-        _wazzup = wazzup;
+        _whatsApp = whatsApp;
         _activity = activity;
         _queue = queue;
         _options = options.Value;
@@ -49,8 +50,8 @@ public class TeamChatDailySummaryService : ITeamChatDailySummaryService
     public async Task<int> PostAsync(DateOnly today, DateTime utcNow)
     {
         var toBitrix = _options.IsConfigured(TeamChatChannel.Daily);
-        var groups = _wazzup is { IsConfigured: true }
-            ? await _activity.GetWhatsAppGroupsAsync()
+        var groups = _whatsApp is not null
+            ? await _whatsApp.DailySummaryTargetsAsync()
             : [];
         if (!toBitrix && groups.Count == 0) return 0;
 
@@ -64,12 +65,16 @@ public class TeamChatDailySummaryService : ITeamChatDailySummaryService
         var messages = new List<TeamChatMessage>();
         if (toBitrix)
             messages.AddRange(SummaryMessages(today, companies).Select(t => new TeamChatMessage(TeamChatChannel.Daily, t)));
-        foreach (var (organizationId, group) in groups)
+        foreach (var (group, organizationIds) in groups)
         {
             // Not in the list = deactivated since; it hears nothing.
-            var company = companies.FirstOrDefault(c => c.OrganizationId == organizationId);
-            if (company is not null)
-                messages.Add(new TeamChatMessage(TeamChatChannel.Daily, CompanySummaryMessage(today, company), group));
+            var mine = companies
+                .Where(c => organizationIds.Contains(c.OrganizationId, StringComparer.Ordinal))
+                .OrderBy(c => c.Company, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (mine.Count > 0)
+                messages.AddRange(GroupSummaryMessages(today, mine)
+                    .Select(t => new TeamChatMessage(TeamChatChannel.Daily, t, group)));
         }
         if (messages.Count == 0) return 0;
 
@@ -84,13 +89,21 @@ public class TeamChatDailySummaryService : ITeamChatDailySummaryService
         return messages.Count;
     }
 
-    // One company's day, for its own WhatsApp group: the same lines as its
-    // block in the team's summary, or a line saying it was quiet.
-    public static string CompanySummaryMessage(DateOnly day, CompanyActivity company)
+    // One company's day, for its WhatsApp group: the same lines as its block
+    // in the team's summary, or a line saying it was quiet.
+    public static string CompanySummaryMessage(DateOnly day, CompanyActivity company) =>
+        $"{Heading(day)}\n\n{GroupBlock(company)}";
+
+    // A group serving several companies (Globe's three) gets their days in
+    // one message, whole company blocks per message if it has to split.
+    public static IReadOnlyList<string> GroupSummaryMessages(DateOnly day, IReadOnlyList<CompanyActivity> companies) =>
+        Pack([Heading(day), .. companies.Select(GroupBlock)]);
+
+    private static string GroupBlock(CompanyActivity company)
     {
         var block = CompanyBlock(company);
         if (company.IsQuiet) block += "\n• Quiet: no sign-ins, payroll, leave, claims or clock-ins";
-        return $"{Heading(day)}\n\n{block}";
+        return block;
     }
 
     private static string Heading(DateOnly day) =>
@@ -112,7 +125,12 @@ public class TeamChatDailySummaryService : ITeamChatDailySummaryService
             blocks.AddRange(active.Select(CompanyBlock));
         }
 
-        // Whole company blocks per message, never one cut in half.
+        return Pack(blocks);
+    }
+
+    // Whole blocks per message, never one cut in half.
+    private static IReadOnlyList<string> Pack(IReadOnlyList<string> blocks)
+    {
         var messages = new List<string>();
         var current = "";
         foreach (var block in blocks)

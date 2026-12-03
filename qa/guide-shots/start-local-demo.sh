@@ -40,6 +40,7 @@ backend_is_ours() {
   has_token "$t" "EngineMailer__ApiKey=" &&
   has_token "$t" "Gemini__ApiKey=" &&
   has_token "$t" "Xero__ClientSecret=" &&
+  has_token "$t" "Wazzup__ApiKey=" &&
   ! grep -Eiq -- '^(-+ConnectionStrings[:_]|ConnectionStrings:)' <<<"$t"
 }
 
@@ -91,6 +92,7 @@ else
         EngineMailer__ApiKey= \
         Gemini__ApiKey= \
         Xero__ClientId= Xero__ClientSecret= \
+        Wazzup__ApiKey= \
         Bitrix__WebhookUrl="${DEMO_BITRIX_WEBHOOK:-}" Bitrix__DialogId="${DEMO_BITRIX_DIALOG:-}" \
         nohup dotnet run --launch-profile http >"$out/backend.log" 2>&1 &
     record $! "$out/backend.pid"

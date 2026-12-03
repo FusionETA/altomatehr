@@ -20,7 +20,6 @@ public class SupportService : ISupportService
     private readonly IOrganizationStatus? _status;
     private readonly TeamChat.ITeamChatAlerts? _teamChat;
     private readonly ISuperadminRegistry? _superadmins;
-    private readonly TeamChat.IWazzupClient? _wazzup;
     private readonly PayrollVault.IVaultCompanies? _vaultCompanies;
 
     public SupportService(
@@ -33,11 +32,9 @@ public class SupportService : ISupportService
         IOrganizationStatus? status = null,
         TeamChat.ITeamChatAlerts? teamChat = null,
         ISuperadminRegistry? superadmins = null,
-        TeamChat.IWazzupClient? wazzup = null,
         PayrollVault.IVaultCompanies? vaultCompanies = null)
     {
         _vaultCompanies = vaultCompanies;
-        _wazzup = wazzup;
         _superadmins = superadmins;
         _status = status;
         _teamChat = teamChat;
@@ -83,8 +80,6 @@ public class SupportService : ISupportService
                 DeactivatedAt = org.DeactivatedAt,
                 DeactivatedReason = org.DeactivatedReason,
                 DeactivatedBy = org.DeactivatedBy,
-                WhatsAppChannelId = org.WhatsAppChannelId,
-                WhatsAppGroupChatId = org.WhatsAppGroupChatId,
                 PayrollVault = vaults.ContainsKey(org.Id),
                 PayrollVaultTurningOff = vaults.GetValueOrDefault(org.Id),
             };
@@ -234,69 +229,6 @@ public class SupportService : ISupportService
 
         if (_teamChat is not null)
             await _teamChat.CompanyStatusChangedAsync(org.Id, deactivated, deactivated ? org.DeactivatedReason : previousReason);
-    }
-
-    // ---- WhatsApp group ----
-
-    // Wazzup group chat ids are letters, digits and a few separators
-    // ("120363…@g.us", "60123456789-1609234567"); never spaces or URLs.
-    private static readonly System.Text.RegularExpressions.Regex GroupChatIdShape =
-        new(@"^[A-Za-z0-9@._:\-]{5,100}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
-    public WhatsAppStatusDto WhatsAppStatus() => new() { Configured = _wazzup?.IsConfigured ?? false };
-
-    public async Task<SupportOrganizationDto?> SetWhatsAppGroupAsync(string organizationId, SetWhatsAppGroupDto dto)
-    {
-        var channelId = dto.ChannelId.Trim();
-        var chatId = dto.GroupChatId.Trim();
-        if (!Guid.TryParse(channelId, out _))
-            throw new ArgumentException("The channel id is a UUID, as Wazzup shows it for the number (e.g. 3fa85f64-5717-4562-b3fc-2c963f66afa6).");
-        if (!GroupChatIdShape.IsMatch(chatId))
-            throw new ArgumentException("That doesn't look like a Wazzup group chat id: letters, digits, @ . _ - only, no spaces.");
-
-        var org = await _organizations.GetByIdAsync(organizationId);
-        if (org is null) return null;
-        org.WhatsAppChannelId = channelId;
-        org.WhatsAppGroupChatId = chatId;
-        await _organizations.UpdateAsync(org);
-        await SupportAuditAsync(org.Id, AuditActions.SupportWhatsAppGroupSet,
-            "Fusioneta support set the WhatsApp group this company's notifications also go to");
-        return await RowAsync(org.Id);
-    }
-
-    public async Task<SupportOrganizationDto?> ClearWhatsAppGroupAsync(string organizationId)
-    {
-        var org = await _organizations.GetByIdAsync(organizationId);
-        if (org is null) return null;
-        if (org.WhatsAppChannelId is not null || org.WhatsAppGroupChatId is not null)
-        {
-            org.WhatsAppChannelId = null;
-            org.WhatsAppGroupChatId = null;
-            await _organizations.UpdateAsync(org);
-            await SupportAuditAsync(org.Id, AuditActions.SupportWhatsAppGroupClear,
-                "Fusioneta support stopped this company's notifications going to its WhatsApp group");
-        }
-        return await RowAsync(org.Id);
-    }
-
-    public async Task<bool> TestWhatsAppGroupAsync(string organizationId)
-    {
-        var org = await _organizations.GetByIdAsync(organizationId);
-        if (org is null) return false;
-        // A deactivated company's group hears nothing, tests included.
-        if (org.IsDeactivated)
-            throw new InvalidOperationException("This company is deactivated, so its WhatsApp group gets nothing.");
-        if (_wazzup is not { IsConfigured: true })
-            throw new InvalidOperationException("Wazzup isn't set up on this server (Wazzup:ApiKey), so nothing can be sent.");
-        var group = TeamChat.WhatsAppGroup.From(org.WhatsAppChannelId, org.WhatsAppGroupChatId)
-            ?? throw new InvalidOperationException("This company has no WhatsApp group set.");
-
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        await _wazzup.SendToGroupAsync(group,
-            $"✅ AltomateHR test message for {TeamChat.TeamChatAlerts.Clean(org.Name)}\n"
-            + "This group will get payroll approvals, leave and claim decisions, attendance refusals and the 6pm daily summary.",
-            timeout.Token);
-        return true;
     }
 
     // Into the company's log, masked like every support action.

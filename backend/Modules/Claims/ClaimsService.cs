@@ -240,6 +240,11 @@ public class ClaimsService : IClaimsService
         if (saved.Status == ClaimStatus.APPROVED) saved = await SettleAsync(saved);
 
         await NotifyAsync(saved, RealtimeAction.SUBMITTED, notifyClaimant: false);
+        // The company's WhatsApp group, if it ticked "claim submitted".
+        if (_teamChat is not null)
+            await _teamChat.ClaimSubmittedAsync(
+                saved.OrganizationId, saved.EmployeeId, saved.Title, saved.Currency, saved.Amount,
+                autoApproved: saved.Status == ClaimStatus.APPROVED);
         await LabelWithEmployeeAsync([saved]);
         return saved;
     }

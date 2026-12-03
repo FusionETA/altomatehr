@@ -3,6 +3,8 @@ using AltomateHR.Api.Modules.Support.Dtos;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using AltomateHR.Api.Modules.ApiKeys;
+using AltomateHR.Api.Modules.TeamChat;
+using AltomateHR.Api.Modules.TeamChat.Dtos;
 
 namespace AltomateHR.Api.Modules.Support;
 
@@ -16,11 +18,13 @@ public class SupportController : ControllerBase
 {
     private readonly ISupportService _support;
     private readonly ISupportLoginBlockService _loginBlocks;
+    private readonly IWhatsAppGroupService _whatsApp;
 
-    public SupportController(ISupportService support, ISupportLoginBlockService loginBlocks)
+    public SupportController(ISupportService support, ISupportLoginBlockService loginBlocks, IWhatsAppGroupService whatsApp)
     {
         _support = support;
         _loginBlocks = loginBlocks;
+        _whatsApp = whatsApp;
     }
 
     // GET /support/organizations?search= — every company, by name or owner email.
@@ -83,21 +87,28 @@ public class SupportController : ControllerBase
         return row is null ? NotFound() : Ok(row);
     }
 
-    // GET /support/whatsapp — whether this server can send to WhatsApp groups.
+    // ---- WhatsApp notification groups ----
+    // A group (Wazzup key, channel, group chat, what it gets) serving one or
+    // more companies. Superadmin only, never with an API key.
+
+    // GET /support/whatsapp — whether the server has a fallback Wazzup key.
     [HumanOnly]
     [HttpGet("whatsapp")]
-    public IActionResult WhatsAppStatus() => Ok(_support.WhatsAppStatus());
+    public IActionResult WhatsAppStatus() => Ok(_whatsApp.Status());
 
-    // PUT /support/organizations/{id}/whatsapp-group — the WhatsApp group the
-    // company's notifications also go to.
+    // GET /support/whatsapp-groups — every group with its companies.
     [HumanOnly]
-    [HttpPut("organizations/{organizationId}/whatsapp-group")]
-    public async Task<IActionResult> SetWhatsAppGroup(string organizationId, SetWhatsAppGroupDto dto)
+    [HttpGet("whatsapp-groups")]
+    public async Task<IActionResult> ListWhatsAppGroups() => Ok(await _whatsApp.ListAsync());
+
+    // POST /support/whatsapp-groups — a new group.
+    [HumanOnly]
+    [HttpPost("whatsapp-groups")]
+    public async Task<IActionResult> CreateWhatsAppGroup(SaveWhatsAppGroupDto dto)
     {
         try
         {
-            var row = await _support.SetWhatsAppGroupAsync(organizationId, dto);
-            return row is null ? NotFound() : Ok(row);
+            return Ok(await _whatsApp.CreateAsync(dto));
         }
         catch (ArgumentException ex)
         {
@@ -105,25 +116,37 @@ public class SupportController : ControllerBase
         }
     }
 
-    // DELETE /support/organizations/{id}/whatsapp-group — stop sending there.
+    // PUT /support/whatsapp-groups/{id} — edit; a blank apiKey keeps the stored one.
     [HumanOnly]
-    [HttpDelete("organizations/{organizationId}/whatsapp-group")]
-    public async Task<IActionResult> ClearWhatsAppGroup(string organizationId)
-    {
-        var row = await _support.ClearWhatsAppGroupAsync(organizationId);
-        return row is null ? NotFound() : Ok(row);
-    }
-
-    // POST /support/organizations/{id}/whatsapp-group/test — send one test
-    // message to the group now. 409 when there's nothing to send to or with;
-    // 502 when Wazzup refuses it (its reason in the message).
-    [HumanOnly]
-    [HttpPost("organizations/{organizationId}/whatsapp-group/test")]
-    public async Task<IActionResult> TestWhatsAppGroup(string organizationId)
+    [HttpPut("whatsapp-groups/{id}")]
+    public async Task<IActionResult> UpdateWhatsAppGroup(string id, SaveWhatsAppGroupDto dto)
     {
         try
         {
-            return await _support.TestWhatsAppGroupAsync(organizationId) ? NoContent() : NotFound();
+            var group = await _whatsApp.UpdateAsync(id, dto);
+            return group is null ? NotFound() : Ok(group);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    // DELETE /support/whatsapp-groups/{id} — its companies stop sending to WhatsApp.
+    [HumanOnly]
+    [HttpDelete("whatsapp-groups/{id}")]
+    public async Task<IActionResult> DeleteWhatsAppGroup(string id) =>
+        await _whatsApp.DeleteAsync(id) ? NoContent() : NotFound();
+
+    // POST /support/whatsapp-groups/{id}/test — one test message, now. 409
+    // when there's no key to send with; 502 when Wazzup refuses it.
+    [HumanOnly]
+    [HttpPost("whatsapp-groups/{id}/test")]
+    public async Task<IActionResult> TestWhatsAppGroup(string id)
+    {
+        try
+        {
+            return await _whatsApp.TestAsync(id) ? NoContent() : NotFound();
         }
         catch (InvalidOperationException ex)
         {

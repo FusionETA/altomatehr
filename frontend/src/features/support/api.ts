@@ -21,9 +21,6 @@ export type SupportOrganization = {
   payrollVaultTurningOff: boolean;
   deactivatedReason: string | null;
   deactivatedBy: string | null;
-  // The WhatsApp group its notifications also go to (through Wazzup); both null = none.
-  whatsAppChannelId: string | null;
-  whatsAppGroupChatId: string | null;
 };
 
 export const SUPPORT_ORGS_PATH = "/support/organizations";
@@ -181,20 +178,50 @@ export const getLoginBlocks = () => apiGet<LoginBlock[]>(LOGIN_BLOCKS_PATH);
 export const unblockLogin = (block: Pick<LoginBlock, "kind" | "key">) =>
   apiPost<void>(`${LOGIN_BLOCKS_PATH}/unblock`, { kind: block.kind, key: block.key });
 
-// ---- WhatsApp group: a company's notifications also sent to one group ----
+// ---- WhatsApp groups: notifications sent to a WhatsApp group (Wazzup) ----
+// One group serves one or more companies, so its key and ids are typed once.
 
-// False when the server has no Wazzup key, so nothing would be sent.
+export const WHATSAPP_GROUPS_PATH = "/support/whatsapp-groups";
+
+export type WhatsAppGroup = {
+  id: string;
+  name: string;
+  channelId: string;
+  groupChatId: string;
+  /** A key is stored with the group (never sent back — only its last 4). */
+  hasApiKey: boolean;
+  apiKeyHint: string | null;
+  /** No key of its own; sends with the server's fallback key. */
+  usesServerKey: boolean;
+  /** Has a key to send with, one way or the other. */
+  canSend: boolean;
+  notifications: string[];
+  companies: { id: string; name: string; deactivated: boolean }[];
+};
+
+export type SaveWhatsAppGroup = {
+  name: string;
+  /** Required for a new group; blank on an edit keeps the stored key. */
+  apiKey: string;
+  channelId: string;
+  groupChatId: string;
+  notifications: string[];
+  organizationIds: string[];
+};
+
+// Whether the server has a fallback Wazzup key (for groups without their own).
 export const getWhatsAppStatus = () => apiGet<{ configured: boolean }>("/support/whatsapp");
 
-export const setWhatsAppGroup = (id: string, channelId: string, groupChatId: string) =>
-  apiPut<SupportOrganization>(`${SUPPORT_ORGS_PATH}/${encodeURIComponent(id)}/whatsapp-group`, {
-    channelId,
-    groupChatId,
-  });
+export const getWhatsAppGroups = () => apiGet<WhatsAppGroup[]>(WHATSAPP_GROUPS_PATH);
 
-export const clearWhatsAppGroup = (id: string) =>
-  apiDelete<SupportOrganization>(`${SUPPORT_ORGS_PATH}/${encodeURIComponent(id)}/whatsapp-group`);
+export const createWhatsAppGroup = (body: SaveWhatsAppGroup) => apiPost<WhatsAppGroup>(WHATSAPP_GROUPS_PATH, body);
+
+export const updateWhatsAppGroup = (id: string, body: SaveWhatsAppGroup) =>
+  apiPut<WhatsAppGroup>(`${WHATSAPP_GROUPS_PATH}/${encodeURIComponent(id)}`, body);
+
+export const deleteWhatsAppGroup = (id: string) =>
+  apiDelete<void>(`${WHATSAPP_GROUPS_PATH}/${encodeURIComponent(id)}`);
 
 // Sends a real message to the group, now.
 export const testWhatsAppGroup = (id: string) =>
-  apiPost<void>(`${SUPPORT_ORGS_PATH}/${encodeURIComponent(id)}/whatsapp-group/test`);
+  apiPost<void>(`${WHATSAPP_GROUPS_PATH}/${encodeURIComponent(id)}/test`);

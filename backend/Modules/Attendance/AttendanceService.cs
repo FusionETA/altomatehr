@@ -532,6 +532,9 @@ public class AttendanceService : IAttendanceService
         }, record.ProjectId);
 
         await NotifyPendingAsync(request, RealtimeAction.SUBMITTED, record.ProjectId);
+        // The company's WhatsApp group, if it ticked clock-ins and outs.
+        if (_teamChat is not null)
+            await _teamChat.ClockedAsync(record.OrganizationId, employeeId, clockIn: true, now, lateByMin);
         return new AttendanceActionResult(true, await ToDayDtoAsync(record, [request]));
     }
 
@@ -610,6 +613,8 @@ public class AttendanceService : IAttendanceService
             UpdatedAt = now,
         }, record.ProjectId);
         await NotifyPendingAsync(clockOutRequest, RealtimeAction.SUBMITTED, record.ProjectId);
+        if (_teamChat is not null)
+            await _teamChat.ClockedAsync(record.OrganizationId, employeeId, clockIn: false, now, lateByMin: null);
 
         var allApprovals = await _approvalRequests.GetByRecordIdsAsync([record.Id]);
         return new AttendanceActionResult(true, await ToDayDtoAsync(record, allApprovals));

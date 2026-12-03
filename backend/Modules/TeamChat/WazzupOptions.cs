@@ -1,11 +1,11 @@
 namespace AltomateHR.Api.Modules.TeamChat;
 
-// Wazzup, for the companies that have a WhatsApp group set up (see
-// Organization.WhatsAppChannelId / WhatsAppGroupChatId). Which channel and
-// group is per company; the key is the Wazzup account's and is a secret:
-// user-secrets locally (Wazzup:ApiKey), an environment variable
-// (Wazzup__ApiKey) on the server. No key means nothing is sent anywhere, so a
-// dev machine stays quiet even with a company's group filled in.
+// Wazzup, for the WhatsApp groups set up on the Support page
+// (WhatsAppNotificationGroup). Each group stores its own Wazzup API key
+// (encrypted); ApiKey here is only the server-wide FALLBACK for groups saved
+// before keys were stored with them — user-secrets locally (Wazzup:ApiKey),
+// an environment variable (Wazzup__ApiKey) on the server. A group with no key
+// of its own and no fallback sends nothing.
 public class WazzupOptions
 {
     public const string SectionName = "Wazzup";
@@ -17,12 +17,10 @@ public class WazzupOptions
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 }
 
-// The one group a company's messages go to.
-public sealed record WhatsAppGroup(string ChannelId, string ChatId)
+// Where one message goes, and the key to send it with (already decrypted).
+// Lives only in process memory (the send queue); ToString never shows the key,
+// so logging a message or a group can't leak it.
+public sealed record WhatsAppGroup(string ChannelId, string ChatId, string ApiKey)
 {
-    // Null unless both are set.
-    public static WhatsAppGroup? From(string? channelId, string? chatId) =>
-        string.IsNullOrWhiteSpace(channelId) || string.IsNullOrWhiteSpace(chatId)
-            ? null
-            : new WhatsAppGroup(channelId.Trim(), chatId.Trim());
+    public override string ToString() => $"WhatsAppGroup {{ ChannelId = {ChannelId}, ChatId = {ChatId} }}";
 }
