@@ -319,6 +319,18 @@ public class AuthService : IAuthService
 
     public async Task<AuthResult?> RefreshAsync(string refreshToken)
     {
+        var result = await RefreshSessionAsync(refreshToken);
+        // Activity: keep what the Payroll Vault opened for this session open,
+        // in every company — not only the one in use right now.
+        if (result?.SessionId is { } sessionId)
+        {
+            foreach (var hook in _signInHooks) await hook.SessionActiveAsync(sessionId);
+        }
+        return result;
+    }
+
+    private async Task<AuthResult?> RefreshSessionAsync(string refreshToken)
+    {
         var stored = await _refreshRepo.GetByTokenAsync(refreshToken);
         if (stored is null || !stored.IsActive)
             return null;

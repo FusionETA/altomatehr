@@ -36,7 +36,8 @@ public sealed class VaultSessionOpener(
     IVaultJobRunner jobs,
     IAuditService audit,
     Employees.IDirectoryService directory,
-    ILogger<VaultSessionOpener> logger) : IPasswordSignInHook
+    ILogger<VaultSessionOpener> logger,
+    Organizations.IOrganizationStatus? status = null) : IPasswordSignInHook
 {
     public async Task<VaultOpenResult> OpenAsync(string organizationId, string userId, string? sessionId, string password)
     {
@@ -49,6 +50,7 @@ public sealed class VaultSessionOpener(
         {
             row = NewUserKey(organizationId, userId, password, now);
             await repo.AddUserKeyAsync(row);
+            StartCopiesIfAnyoneUnlocked(organizationId, turningOff);
         }
 
         var privateKey = OpenPrivateKey(row, password);
@@ -69,6 +71,7 @@ public sealed class VaultSessionOpener(
                     OrganizationId: organizationId));
             }
             privateKey = OpenPrivateKey(row, password)!;
+            StartCopiesIfAnyoneUnlocked(organizationId, turningOff);
         }
 
         try
@@ -121,6 +124,71 @@ public sealed class VaultSessionOpener(
         }
     }
 
+    // Someone just got a new key pair: if an admin has the company key open
+    // right now, make their own copies at once — their payslips open as soon
+    // as they look, instead of waiting for the next admin unlock.
+    private void StartCopiesIfAnyoneUnlocked(string organizationId, bool turningOff)
+    {
+        if (turningOff) return;
+        var companyKey = store.AnyCompanyKey(organizationId);
+        if (companyKey is null) return;
+        try
+        {
+            jobs.Start(organizationId, VaultJobKind.Copies, companyKey);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(companyKey);
+        }
+    }
+
+    // An admin set this person's password. Their old key pair is locked with
+    // the old one, so it's replaced now with one locked by the new password —
+    // and, the admin being unlocked, their copies are made straight away: the
+    // employee opens their payslips on their first sign-in. It never brings
+    // back access to the company key (an admin who had it waits for an owner,
+    // as after any reset).
+    public async Task PasswordSetByAdminAsync(string userId, string organizationId, string newPassword)
+    {
+        try
+        {
+            var (enabled, turningOff) = await migration.GetStateAsync(organizationId);
+            if (!enabled) return;
+
+            var now = DateTime.UtcNow;
+            var row = await repo.GetUserKeyInOrgAsync(organizationId, userId);
+            if (row is null)
+            {
+                await repo.AddUserKeyAsync(NewUserKey(organizationId, userId, newPassword, now));
+            }
+            else
+            {
+                var hadAccess = row.WrappedCompanyKey is not null;
+                ResetKeyPair(row, newPassword, now);
+                await repo.UpdateUserKeyAsync(row);
+                if (hadAccess)
+                {
+                    await audit.WriteAsync(new AuditEvent(
+                        AuditActions.PayrollVaultAccessReset,
+                        "Payroll Vault access needs restoring by an owner (password set by an admin)",
+                        TargetType: "PayrollVault",
+                        TargetId: userId,
+                        OrganizationId: organizationId));
+                }
+            }
+
+            // Their sessions held the old key: gone with it.
+            store.RemovePerson(organizationId, userId);
+
+            StartCopiesIfAnyoneUnlocked(organizationId, turningOff);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Payroll Vault: renewing keys after an admin set the password failed for {User} in {Organization}",
+                userId, organizationId);
+        }
+    }
+
     // A job stopped part-way (a restart drops its key), or employees whose
     // copies aren't made: started again with the key of whoever just opened it.
     public async Task ResumeJobsAsync(string organizationId, bool turningOff, byte[] companyKey)
@@ -150,26 +218,57 @@ public sealed class VaultSessionOpener(
 
     // ─── IPasswordSignInHook ────────────────────────────────────────────
 
+    // Every company the person belongs to, not only the one the sign-in lands
+    // in: switching company keeps the session but involves no password, so a
+    // vault company switched into later would otherwise ask for it again.
+    // Companies without the vault cost one small lookup each.
     public async Task SignedInAsync(string userId, string organizationId, string? sessionId, string password)
     {
+        var organizations = new List<string> { organizationId };
         try
         {
-            await OpenAsync(organizationId, userId, sessionId, password);
+            // Only companies they can switch into: not one they've left
+            // ("Leave company") or one that's deactivated — as the rest of
+            // sign-in treats them.
+            var deactivated = status is null ? new HashSet<string>() : await status.DeactivatedIdsAsync();
+            organizations.AddRange((await directory.GetMembershipsByUserAsync(userId))
+                .Where(m => m.HiddenByEmployeeAt is null && !deactivated.Contains(m.OrganizationId))
+                .Select(m => m.OrganizationId)
+                .Where(id => id != organizationId)
+                .Distinct(StringComparer.Ordinal));
         }
         catch (Exception ex)
         {
-            // The sign-in stands; they can still unlock from the Payroll page.
-            logger.LogError(ex, "Payroll Vault: opening keys at sign-in failed for {User} in {Organization}",
-                userId, organizationId);
+            logger.LogError(ex, "Payroll Vault: listing {User}'s companies at sign-in failed", userId);
+        }
+
+        foreach (var org in organizations)
+        {
+            try
+            {
+                await OpenAsync(org, userId, sessionId, password);
+            }
+            catch (Exception ex)
+            {
+                // The sign-in stands; they can still unlock from the Payroll page.
+                logger.LogError(ex, "Payroll Vault: opening keys at sign-in failed for {User} in {Organization}",
+                    userId, org);
+            }
         }
     }
 
     // Signing out wipes the session's keys at once, rather than leaving them
     // for the idle timer.
+    public Task SessionActiveAsync(string sessionId)
+    {
+        store.TouchSession(sessionId);
+        return Task.CompletedTask;
+    }
+
+    // Every company's keys for that session — the sign-in opened them all.
     public Task SignedOutAsync(string userId, string organizationId, string? sessionId)
     {
-        store.Remove(VaultSlot.Company(organizationId, userId, sessionId));
-        store.Remove(VaultSlot.Personal(organizationId, userId, sessionId));
+        store.RemoveSession(userId, sessionId);
         return Task.CompletedTask;
     }
 
