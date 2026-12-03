@@ -555,6 +555,33 @@ public class PayrollVaultServiceTests : IDisposable
         Assert.False(await migration.IsCompanyKeyAsync(Org, VaultCrypto.NewKey()));
     }
 
+    // Using the app anywhere keeps a session's keys open in every company it
+    // opened — someone working in one company can switch to another after
+    // 30 minutes without a password. 30 minutes away from the app still locks.
+    [Fact]
+    public void ActivityAnywhere_KeepsTheSessionsKeysInEveryCompanyOpen()
+    {
+        var one = VaultSlot.Company("org-1", "u-1", "s-1");
+        var two = VaultSlot.Company("org-2", "u-1", "s-1");
+        var otherSession = VaultSlot.Company("org-2", "u-1", "s-2");
+        _store.Put(one, VaultCrypto.NewKey());
+        _store.Put(two, VaultCrypto.NewKey());
+        _store.Put(otherSession, VaultCrypto.NewKey());
+
+        for (var i = 0; i < 3; i++)
+        {
+            _clock.Advance(TimeSpan.FromMinutes(15));
+            _store.TouchSession("s-1");          // a sign-in refresh, working in org-1
+        }
+
+        Assert.NotNull(_store.Get(two));         // 45 minutes on: still open
+        Assert.Null(_store.Get(otherSession));   // another device, idle: closed
+
+        _clock.Advance(TimeSpan.FromMinutes(31));
+        Assert.Null(_store.Get(one));
+        Assert.Null(_store.Get(two));
+    }
+
     // ─── Doubles ────────────────────────────────────────────────────────
 
     // Membership roles, for the opener's "still an admin?" check.

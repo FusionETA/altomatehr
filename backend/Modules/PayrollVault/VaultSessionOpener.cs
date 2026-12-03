@@ -36,7 +36,8 @@ public sealed class VaultSessionOpener(
     IVaultJobRunner jobs,
     IAuditService audit,
     Employees.IDirectoryService directory,
-    ILogger<VaultSessionOpener> logger) : IPasswordSignInHook
+    ILogger<VaultSessionOpener> logger,
+    Organizations.IOrganizationStatus? status = null) : IPasswordSignInHook
 {
     public async Task<VaultOpenResult> OpenAsync(string organizationId, string userId, string? sessionId, string password)
     {
@@ -226,7 +227,12 @@ public sealed class VaultSessionOpener(
         var organizations = new List<string> { organizationId };
         try
         {
+            // Only companies they can switch into: not one they've left
+            // ("Leave company") or one that's deactivated — as the rest of
+            // sign-in treats them.
+            var deactivated = status is null ? new HashSet<string>() : await status.DeactivatedIdsAsync();
             organizations.AddRange((await directory.GetMembershipsByUserAsync(userId))
+                .Where(m => m.HiddenByEmployeeAt is null && !deactivated.Contains(m.OrganizationId))
                 .Select(m => m.OrganizationId)
                 .Where(id => id != organizationId)
                 .Distinct(StringComparer.Ordinal));
@@ -253,6 +259,12 @@ public sealed class VaultSessionOpener(
 
     // Signing out wipes the session's keys at once, rather than leaving them
     // for the idle timer.
+    public Task SessionActiveAsync(string sessionId)
+    {
+        store.TouchSession(sessionId);
+        return Task.CompletedTask;
+    }
+
     // Every company's keys for that session — the sign-in opened them all.
     public Task SignedOutAsync(string userId, string organizationId, string? sessionId)
     {
