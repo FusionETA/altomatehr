@@ -6,13 +6,16 @@ namespace AltomateHR.Api.Modules.PayrollVault;
 // Where an UNLOCKED company key lives: this process's memory, and nowhere
 // else — never the database, Redis, a cookie or a log. One entry per
 // sign-in session (company + person + session), so unlocking on one device
-// unlocks nothing on another, and switching company locks you out of the
-// one you left.
+// unlocks nothing on another. A password sign-in opens every company the
+// person is in, under the same session, so a later company switch finds its
+// key open.
 //
 // An entry ends after IdleTimeout unused or MaxLifetime after unlocking,
-// whichever comes first — or when the person locks, loses access, or the
-// server restarts (every deploy). Then they unlock again with their password. Ended keys are wiped
-// from memory, not just dropped.
+// whichever comes first — or when the person locks, signs out, loses access,
+// or the server restarts (every deploy). Then they unlock again with their
+// password. Using the app anywhere counts as use: each sign-in refresh
+// (TouchSession) restarts the idle timer of the session's keys in every
+// company. Ended keys are wiped from memory, not just dropped.
 //
 // A singleton: it must outlive the request that unlocked.
 public interface IVaultKeyStore
@@ -30,6 +33,19 @@ public interface IVaultKeyStore
 
     // Every session in one company — its vault was turned off.
     void RemoveOrganization(string organizationId);
+
+    // One sign-in session's keys, in every company — they signed out.
+    void RemoveSession(string userId, string? sessionId);
+
+    // The session is in use: its keys in every company stay open (the idle
+    // timer restarts). One already ended stays ended.
+    void TouchSession(string sessionId);
+
+    // A copy of any unlocked, unexpired company key for this company (any
+    // admin's session), or null. Only for starting the copies job the moment
+    // someone gets a new key pair, so their payslips needn't wait for the next
+    // unlock. Never handed to a request.
+    byte[]? AnyCompanyKey(string organizationId);
 
     // Wipes every entry past its idle or lifetime limit. Run on a timer
     // (VaultKeySweeper), so an expired key doesn't wait in memory for the
@@ -106,6 +122,41 @@ public sealed class VaultKeyStore(TimeProvider clock) : IVaultKeyStore
     }
 
     public void SweepExpired() => Sweep();
+
+    public void TouchSession(string sessionId)
+    {
+        var now = clock.GetUtcNow();
+        var personal = sessionId + "#personal";
+        foreach (var (slot, entry) in _entries)
+        {
+            if (slot.SessionId != sessionId && slot.SessionId != personal) continue;
+            if (Expired(entry, now)) Remove(slot);
+            else entry.LastUsed = now;
+        }
+    }
+
+    public void RemoveSession(string userId, string? sessionId)
+    {
+        var company = VaultSlot.Company("-", userId, sessionId).SessionId;
+        var personal = VaultSlot.Personal("-", userId, sessionId).SessionId;
+        foreach (var slot in _entries.Keys)
+        {
+            if (slot.UserId == userId && (slot.SessionId == company || slot.SessionId == personal)) Remove(slot);
+        }
+    }
+
+    public byte[]? AnyCompanyKey(string organizationId)
+    {
+        var now = clock.GetUtcNow();
+        foreach (var (slot, entry) in _entries)
+        {
+            if (slot.OrganizationId != organizationId || slot.SessionId.EndsWith("#personal", StringComparison.Ordinal))
+                continue;
+            if (Expired(entry, now)) continue;
+            return (byte[])entry.Key.Clone();
+        }
+        return null;
+    }
 
     // Ended entries are wiped as they're found, so a key isn't left sitting in
     // memory just because nobody asked for it again.

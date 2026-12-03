@@ -16,4 +16,14 @@ public interface IPasswordSignInHook
     // They signed out of this session: whatever was opened for it goes now.
     // Default keeps test doubles compiling.
     Task SignedOutAsync(string userId, string organizationId, string? sessionId) => Task.CompletedTask;
+
+    // The session is in use (its access token was just refreshed — every
+    // ~15 minutes of activity). What was opened for it stays open meanwhile.
+    // Default keeps test doubles compiling.
+    Task SessionActiveAsync(string sessionId) => Task.CompletedTask;
+
+    // An admin of `organizationId` set this person's password (Manage User →
+    // Set password). Their old key pair can't be opened any more. Default
+    // keeps test doubles compiling.
+    Task PasswordSetByAdminAsync(string userId, string organizationId, string newPassword) => Task.CompletedTask;
 }

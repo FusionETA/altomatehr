@@ -41,6 +41,8 @@ public class EmployeeService : IEmployeeService
     // Joining or leaving the staff changes who a payroll draft pays.
     private readonly Payroll.IPayrollDraftStaleness? _drafts;
 
+    private readonly IReadOnlyList<Auth.IPasswordSignInHook> _signInHooks;
+
     public EmployeeService(
         IOrganizationMembershipRepository memberships,
         IEmployeeProfileRepository profiles,
@@ -55,8 +57,10 @@ public class EmployeeService : IEmployeeService
         IModuleAccessService? access = null,
         Policies.IEmployeePolicyRepository? policies = null,
         IEmployeeScope? scope = null,
-        Payroll.IPayrollDraftStaleness? drafts = null)
+        Payroll.IPayrollDraftStaleness? drafts = null,
+        IEnumerable<Auth.IPasswordSignInHook>? signInHooks = null)
     {
+        _signInHooks = signInHooks?.ToList() ?? [];
         _drafts = drafts;
         _scope = scope;
         _access = access;
@@ -702,6 +706,11 @@ public class EmployeeService : IEmployeeService
 
         user.PasswordHash = BC.HashPassword(newPassword);
         await _users.UpdateAsync(user);
+
+        // The Payroll Vault: a new key pair locked with this password, and —
+        // the admin being unlocked — the person's own payslip copies made now.
+        foreach (var hook in _signInHooks)
+            await hook.PasswordSetByAdminAsync(user.Id, membership.OrganizationId, newPassword!);
 
         // The password itself is never recorded — only that it changed, and
         // who to. An audit trail that leaks the credential is worse than none.

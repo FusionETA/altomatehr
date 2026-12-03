@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 2fbe338
+// whats-new-covered-up-to: 22178ae
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,19 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-03",
+    title: "Payroll Vault: fewer password prompts and clearer progress",
+    improved: [
+      admins("Sign in once and Payroll stays unlocked in all your companies while you're working. Switching company no longer asks for your password."),
+      admins("Setting an employee's password in Manage User now also sets up their payslip access. If you have Payroll unlocked, it's ready straight away."),
+      "After an admin sets your password, your payslips open as soon as you sign in with it.",
+      "If your payslips are still being prepared, you'll now see a message saying so, and to try again in a minute.",
+    ],
+    fixed: [
+      admins("The \"Encrypting…\" progress in Payroll → Settings → Payslip password now updates itself and goes when done. It no longer needs a page reload."),
+    ],
+  },
   {
     date: "2026-12-02",
     new: [

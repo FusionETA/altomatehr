@@ -144,8 +144,10 @@ public sealed class VaultLockedException(string? message = null, string code = V
 
     public string ErrorCode { get; } = code;
 
+    // Reached with their own key open (the Payslips page asks for the
+    // password first when it isn't): their copies just aren't made yet.
     public static VaultLockedException ForEmployee() => new(
-        "Your payslips are encrypted by your company. Enter your password to open them. "
-        + "If they still don't open, your payroll admin needs to open Payroll once to prepare them.",
+        "Your payslips are encrypted by your company and are still being prepared for you. "
+        + "Try again in a minute — if they still don't open, ask your payroll admin to open Payroll once.",
         EmployeeCode);
 }
