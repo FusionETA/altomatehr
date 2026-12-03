@@ -514,6 +514,27 @@ const admin = {
     await page.mouse.move(5, 5);
     await shoot(page, "admin", "employee-nickname");
   },
+  // Company Structure: pick a team, choose an Employee and an upper layer: the grey
+  // "will be made a Supervisor" note shows. Nothing is added.
+  "company-structure-promote": async (page) => {
+    await go(page, "company/company-structure");
+    await inDemoCo(page);
+    await go(page, "company/company-structure");
+    await settle(page, 1500);
+    await page.getByText("Demo Crew", { exact: true }).first().click();
+    await settle(page, 1200);
+    const picker = page.getByText("Add employee…").first();
+    await picker.waitFor({ timeout: 15000 });
+    await picker.click();
+    await page.getByRole("option").first().click();
+    await settle(page);
+    const layer = page.getByRole("combobox").filter({ visible: true }).last();
+    await layer.click();
+    await page.getByRole("option").last().click();
+    await page.getByText(/makes them a/).first().waitFor({ timeout: 8000 });
+    await scrollTo(page, "Add employee…", 400).catch(() => {});
+    await shoot(page, "admin", "company-structure-promote");
+  },
   // Owner's Manage User: Users heading, Add user, type filter, admin-only box.
   "manage-employee": async (page) => {
     await go(page, "company/manage-employee");

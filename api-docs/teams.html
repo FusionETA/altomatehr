@@ -307,18 +307,19 @@
           <table>
             <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Meaning</th></tr></thead>
             <tbody>
-              <tr><td><code>employeeId</code></td><td>string</td><td>yes</td><td>The employee's user id. Max 40 characters. Must belong to this company.</td></tr>
+              <tr><td><code>employeeId</code></td><td>string</td><td>yes</td><td>The employee's user id. Max 40 characters. Must be a member of this company.</td></tr>
               <tr><td><code>layer</code></td><td>integer</td><td>no</td><td>0–5, and below the team's <code>layerCount</code>. <strong>Defaults to <code>0</code> if you leave it out.</strong></td></tr>
             </tbody>
           </table>
         </div>
         <div class="callout warn">
-          Only people whose role is Supervisor, Admin or Owner can sit above layer <code>0</code>.
-          A plain Employee is refused: everyone below them would route requests to someone who
-          can't open the approvals screens. Change their role first (see
-          <a href="employees.html">Employees</a>), then add them. Moving a member down a layer
-          can leave requests without an approver, which triggers the automatic approval described
-          at the top.
+          Placing a plain Employee above layer <code>0</code> <strong>promotes them to
+          Supervisor</strong>, because an upper layer is an approver position. The change is
+          written to the audit log as a role change. Admin and Owner members are left as they
+          are. Moving a member back down, or removing them, does <strong>not</strong> demote
+          them: change the role on the employee. Moving a member down a layer can leave
+          requests without an approver, which triggers the automatic approval described at
+          the top.
         </div>
         <h3>Response <code>200</code></h3>
         <p>The <a href="#teams-overview">team object</a> with its updated roster.</p>
@@ -330,8 +331,7 @@
         <ul>
           <li><code>400</code> <code>{ "errors": … }</code> — <code>employeeId</code> missing or too long, or <code>layer</code> outside 0–5.</li>
           <li><code>400</code> <code>{ "message": "That layer doesn't exist on this team." }</code> — <code>layer</code> is at or above the team's <code>layerCount</code>.</li>
-          <li><code>400</code> <code>{ "message": "That employee doesn't exist in this organization." }</code></li>
-          <li><code>400</code> <code>{ "message": "… is an Employee, so they cannot be placed above the bottom layer …" }</code></li>
+          <li><code>400</code> <code>{ "message": "That employee doesn't exist in this organization." }</code> — at any layer, including when the user exists but isn't a member of your company.</li>
           <li><code>400</code> <code>{ "message": "…" }</code> — the team or the person being added includes someone outside a signed-in admin's policy scope (see <a href="#teams-overview">How teams work</a>). Never returned to a key.</li>
           <li><code>404</code> — no team with that id.</li>
         </ul>
