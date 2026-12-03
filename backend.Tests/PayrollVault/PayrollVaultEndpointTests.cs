@@ -139,8 +139,9 @@ public class PayrollVaultEndpointTests
 
         Assert.Equal(before, Figures(await employeeAgain.GetStringAsync("/payslips")));
 
-        // A restart drops every open key: their payslips ask for the password.
-        app.Services.GetRequiredService<IVaultKeyStore>().RemoveOrganization(org);
+        // A restart drops every open key, and until the page reloads (whose
+        // refresh would bring them back) their payslips ask for the password.
+        ((VaultKeyStore)app.Services.GetRequiredService<IVaultKeyStore>()).ForgetEverythingInMemory();
         Assert.True((await Json(await employeeAgain.GetAsync("/payslips/vault"))).GetProperty("locked").GetBoolean());
         Assert.Equal((HttpStatusCode)423, (await employeeAgain.GetAsync("/payslips")).StatusCode);
 
@@ -151,6 +152,58 @@ public class PayrollVaultEndpointTests
 
         // And never anyone else's: their copies open with their key only.
         Assert.Equal((HttpStatusCode)403, (await employeeAgain.GetAsync("/payroll/runs")).StatusCode);
+    }
+
+    // A deploy restarts the server. Everyone signed in keeps payroll and their
+    // payslips open: the browser's vault-session cookie brings the keys back
+    // on its next /auth/refresh — no password. Signing out ends it for good.
+    [Fact]
+    public async Task AfterARestart_ARefreshBringsTheKeysBack_WithoutAPassword()
+    {
+        using var app = new App(available: true);
+        using var employee = app.CreateClient();
+        await SignInAsync(employee, Employee);
+        var before = Figures(await employee.GetStringAsync("/payslips"));
+
+        using var owner = app.CreateClient();
+        await SignInAsync(owner, Owner);
+        var org = (await Json(await owner.GetAsync("/organizations/current"))).GetProperty("id").GetString()!;
+        (await owner.PostAsJsonAsync("/payroll/vault/turn-on", new { password = Password })).EnsureSuccessStatusCode();
+        await app.WaitUntilAsync(() => app.CountAsync(org, sealedRows: false), left => left == 0);
+
+        using var employeeAgain = app.CreateClient();
+        await SignInAsync(employeeAgain, Employee);
+        using var ownerAgain = app.CreateClient();
+        await SignInAsync(ownerAgain, Owner);
+        await app.WaitUntilAsync(() => app.UsersNeedingCopiesAsync(org), left => left == 0);
+        Assert.Equal(before, Figures(await employeeAgain.GetStringAsync("/payslips")));
+        Assert.Equal(HttpStatusCode.OK, (await ownerAgain.GetAsync("/payroll/runs")).StatusCode);
+        // Their sealed copies are written in the background.
+        await app.WaitUntilAsync(app.SessionKeyCountAsync, n => n >= 3);
+
+        // The restart: every key gone from memory.
+        ((VaultKeyStore)app.Services.GetRequiredService<IVaultKeyStore>()).ForgetEverythingInMemory();
+        Assert.Equal((HttpStatusCode)423, (await employeeAgain.GetAsync("/payslips")).StatusCode);
+        Assert.Equal((HttpStatusCode)423, (await ownerAgain.GetAsync("/payroll/runs")).StatusCode);
+
+        // The page reloads: its refresh carries the cookie, and they're back.
+        await RefreshAsync(employeeAgain);
+        await RefreshAsync(ownerAgain);
+        Assert.Equal(before, Figures(await employeeAgain.GetStringAsync("/payslips")));
+        Assert.Equal(HttpStatusCode.OK, (await ownerAgain.GetAsync("/payroll/runs")).StatusCode);
+
+        // Signing out deletes the sealed copies: after another restart,
+        // there's nothing to bring back.
+        (await employeeAgain.PostAsync("/auth/logout", null)).EnsureSuccessStatusCode();
+        await app.WaitUntilAsync(() => app.SessionKeyCountAsync(Employee), n => n == 0);
+    }
+
+    private static async Task RefreshAsync(HttpClient client)
+    {
+        var res = await client.PostAsync("/auth/refresh", null);
+        res.EnsureSuccessStatusCode();
+        client.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", (await Json(res)).GetProperty("token").GetString());
     }
 
     // The money on each payslip in the list — the payslip-password hint is
@@ -393,6 +446,18 @@ public class PayrollVaultEndpointTests
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             return await db.VaultCompanyKeys.IgnoreQueryFilters().CountAsync(k => k.OrganizationId == org)
                    + await db.VaultUserKeys.IgnoreQueryFilters().CountAsync(k => k.OrganizationId == org);
+        }
+
+        // Sealed session keys stored (of one person, by email, or everyone's).
+        public async Task<int> SessionKeyCountAsync() => await SessionKeyCountAsync(null);
+
+        public async Task<int> SessionKeyCountAsync(string? email)
+        {
+            using var scope = Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            if (email is null) return await db.VaultSessionKeys.CountAsync();
+            var userId = await db.Users.Where(u => u.Email == email).Select(u => u.Id).FirstAsync();
+            return await db.VaultSessionKeys.CountAsync(k => k.UserId == userId);
         }
 
         public async Task WaitUntilAsync(Func<Task<int>> read, Func<int, bool> done)

@@ -22,6 +22,7 @@ public class OwnPayslipsVaultController(IPayrollVaultService vault) : Controller
 
     [HttpPost("unlock")]
     [EnableRateLimiting("auth-login")]
+    [SetsVaultSessionCookie]
     public async Task<IActionResult> Unlock(VaultPasswordDto dto)
     {
         try

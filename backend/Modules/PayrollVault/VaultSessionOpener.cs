@@ -37,7 +37,8 @@ public sealed class VaultSessionOpener(
     IAuditService audit,
     Employees.IDirectoryService directory,
     ILogger<VaultSessionOpener> logger,
-    Organizations.IOrganizationStatus? status = null) : IPasswordSignInHook
+    Organizations.IOrganizationStatus? status = null,
+    IVaultSessionKeyRepository? sessionKeys = null) : IPasswordSignInHook
 {
     public async Task<VaultOpenResult> OpenAsync(string organizationId, string userId, string? sessionId, string password)
     {
@@ -255,6 +256,67 @@ public sealed class VaultSessionOpener(
                     userId, org);
             }
         }
+    }
+
+    // ---- Surviving a restart (see VaultKeyStore / VaultSessionKey) ----
+
+    public string? SessionCarrierFor(string sessionId) => store.SecretFor(sessionId);
+
+    // The browser's secret came back on /auth/refresh. If a restart emptied
+    // this session's keys, bring back the sealed ones — but only those the
+    // person may still hold NOW: the vault still on, their key pair still the
+    // one sealed for, and (for the company key) their access and admin seat
+    // still there. Anything else is deleted, never restored. Never throws.
+    public async Task SessionResumedAsync(string sessionId, string carrier)
+    {
+        if (sessionKeys is null || store.SecretFor(sessionId) is not null) return;
+        try
+        {
+            var rows = await sessionKeys.GetForSessionAsync(sessionId);
+            if (rows.Count == 0) return;
+
+            var allowed = new List<VaultSessionKey>();
+            var publicKeys = new Dictionary<(string Org, string User), string>();
+            foreach (var row in rows)
+            {
+                if (await MayStillHoldAsync(row) is { } publicKey)
+                {
+                    allowed.Add(row);
+                    publicKeys[(row.OrganizationId, row.UserId)] = publicKey;
+                }
+                else
+                {
+                    await sessionKeys.DeleteAsync(row.OrganizationId, row.UserId, row.SessionId, row.Personal);
+                }
+            }
+            // Their own key must still be the one their key pair says: a pair
+            // reset since (a new password) leaves the old private key worthless.
+            store.Restore(sessionId, carrier, allowed, (slot, key) =>
+                !slot.IsPersonal
+                || (publicKeys.TryGetValue((slot.OrganizationId, slot.UserId), out var expected)
+                    && CryptographicOperations.FixedTimeEquals(VaultCrypto.PublicKeyOf(key), FromB64(expected))));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Payroll Vault: couldn't bring back a session's keys after a restart.");
+        }
+    }
+
+    // Their current public key when they may still hold this key; null otherwise.
+    private async Task<string?> MayStillHoldAsync(VaultSessionKey row)
+    {
+        var (enabled, turningOff) = await migration.GetStateAsync(row.OrganizationId);
+        if (!enabled) return null;
+        if (status is not null && await status.IsDeactivatedAsync(row.OrganizationId)) return null;
+        var userKey = await repo.GetUserKeyInOrgAsync(row.OrganizationId, row.UserId);
+        if (userKey is null) return null;
+        if (row.Personal) return userKey.PublicKey;
+
+        // The company key: still given to them, still an admin or owner, and
+        // not lent out to a turn-off.
+        if (turningOff || userKey.WrappedCompanyKey is null) return null;
+        var role = (await directory.GetMembershipAsync(row.OrganizationId, row.UserId))?.Role;
+        return Common.OrgRoles.IsAdministrative(role) ? userKey.PublicKey : null;
     }
 
     // Signing out wipes the session's keys at once, rather than leaving them

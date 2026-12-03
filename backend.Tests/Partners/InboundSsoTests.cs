@@ -195,7 +195,7 @@ public class InboundSsoTests
             Task.FromResult<AltomateHR.Api.Modules.Auth.Entities.User?>(null);
         public Task<AuthResult?> LoginAsync(string email, string password, string? clientIp = null) =>
             throw new NotSupportedException();
-        public Task<AuthResult?> RefreshAsync(string refreshToken) => throw new NotSupportedException();
+        public Task<AuthResult?> RefreshAsync(string refreshToken, string? carrier = null) => throw new NotSupportedException();
         public Task<IReadOnlyList<UserOrgDto>> GetOrgsAsync(string userId) => throw new NotSupportedException();
         public Task<LeaveOrgResult> LeaveFormerOrgAsync(string userId, string organizationId, string? activeOrganizationId, bool sso = false) =>
             throw new NotSupportedException();

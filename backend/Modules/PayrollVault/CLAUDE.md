@@ -11,7 +11,7 @@ production `appsettings.json` until it is launched). Design and decisions:
 |---|---|
 | `VaultCrypto` | Pure crypto: AES-256-GCM `Seal/Open`, X25519 `SealTo/OpenWith`, Argon2id `DeriveFromPassword`, recovery code. Every sealed value carries a context (`VaultContexts`) naming what and whose it is. |
 | `VaultCompanyKey` / `VaultUserKey` | The company key exists only sealed: to each admin's public key (`WrappedCompanyKey`) and to the recovery code. Each person's private key is sealed by their password. |
-| `VaultKeyStore` | Unlocked keys, **process memory only**, per sign-in session (company key + the person's own key). 30 min idle / 12 h max; wiped on sign-out and on restart (every deploy). |
+| `VaultKeyStore` | Unlocked keys, in process memory, per sign-in session (company key + the person's own key). 30 min idle / 12 h max; wiped on sign-out, lock, lost access. Each is also kept **sealed** (`VaultSessionKey`, written by `VaultKeyBackupWriter`) under a per-session secret held only in memory and in the browser's httpOnly `ahr_vault_session` cookie (Path=/auth), so a restart (every deploy) costs nobody a password: the next `/auth/refresh` restores them (`VaultSessionOpener.SessionResumedAsync`, which re-checks access first). |
 | `VaultSessionOpener` | The ONE place a password opens keys: at sign-in (`IPasswordSignInHook` — every company the person is in, so a later company switch, which has no password, finds them open), the Unlock box, an employee's "open my payslips". Re-locks on password change; renews the key pair (and makes the employee's copies at once, if any admin is unlocked) when an admin sets someone's password. |
 | `AppDbContext.Vault.cs` | EF hooks: unseal `[VaultSealed]` properties as rows load, seal them as rows save. Above the repositories nothing knows. |
 | `VaultJobRunner` | Background: seal a company's existing rows (turn on), unseal them (turn off), make employees' own copies. Resumes on the next unlock. |
@@ -80,4 +80,8 @@ production `appsettings.json` until it is launched). Design and decisions:
 - Don't add a way for a password RESET (forgot-password, admin set-password)
   to restore vault access. Access comes back only from an owner or the kit.
 - Don't put a key in Redis, a cookie, the database or a background job's
-  queue beyond the job's own lifetime.
+  queue beyond the job's own lifetime. The one exception is deliberate:
+  `VaultSessionKey` stores keys SEALED under a secret only the browser's
+  cookie holds — the database alone opens nothing. Never store that secret
+  server-side, never send it on paths other than `/auth`, and keep every
+  removal (`Remove*` on the store) deleting the sealed copies too.

@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
+using System.Threading.Channels;
+using AltomateHR.Api.Modules.PayrollVault.Entities;
 
 namespace AltomateHR.Api.Modules.PayrollVault;
 
@@ -11,9 +13,14 @@ namespace AltomateHR.Api.Modules.PayrollVault;
 // key open.
 //
 // An entry ends after IdleTimeout unused or MaxLifetime after unlocking,
-// whichever comes first — or when the person locks, signs out, loses access,
-// or the server restarts (every deploy). Then they unlock again with their
-// password. Using the app anywhere counts as use: each sign-in refresh
+// whichever comes first — or when the person locks, signs out or loses
+// access. Then they unlock again with their password.
+//
+// A server restart (every deploy) does NOT end them. Each key is also kept
+// SEALED (VaultSessionKey rows, written by VaultKeyBackupWriter from Changes)
+// under a per-session secret that lives only here and in that browser's
+// httpOnly cookie. The browser's next /auth/refresh hands the secret back and
+// Restore unseals the session's keys. The database alone opens nothing. Using the app anywhere counts as use: each sign-in refresh
 // (TouchSession) restarts the idle timer of the session's keys in every
 // company. Ended keys are wiped from memory, not just dropped.
 //
@@ -51,17 +58,52 @@ public interface IVaultKeyStore
     // (VaultKeySweeper), so an expired key doesn't wait in memory for the
     // next unlock to notice it.
     void SweepExpired();
+
+    // ---- Surviving a restart ----
+
+    // The session's secret (base64url) for the browser's cookie, once it has
+    // any key here; null otherwise.
+    string? SecretFor(string sessionId);
+
+    // After a restart: unseals the session's keys with the secret its browser
+    // sent back and puts them back, each keeping its own unlock time. Nothing
+    // when the session already has keys here, or the secret is wrong. Returns
+    // how many came back.
+    // accept: a last check on each unsealed key (false = leave it out).
+    int Restore(string sessionId, string secret, IReadOnlyList<VaultSessionKey> sealedKeys,
+        Func<VaultSlot, byte[], bool>? accept = null);
+
+    // What VaultKeyBackupWriter mirrors into the database: sealed keys to
+    // save, and which to delete. Never a plain key.
+    ChannelReader<VaultKeyChange> Changes { get; }
 }
+
+// A change for the database copy (VaultSessionKey).
+public abstract record VaultKeyChange;
+
+// Save this sealed key for its slot.
+public sealed record VaultKeySealed(VaultSessionKey Key) : VaultKeyChange;
+
+// Delete every row matching all the non-null parts.
+public sealed record VaultKeysDropped(
+    string? OrganizationId = null, string? UserId = null, string? SessionId = null, bool? Personal = null) : VaultKeyChange;
 
 public readonly record struct VaultSlot(string OrganizationId, string UserId, string SessionId)
 {
+    private const string PersonalSuffix = "#personal";
+
+    public bool IsPersonal => SessionId.EndsWith(PersonalSuffix, StringComparison.Ordinal);
+
+    // The sign-in session, without the "#personal" of a personal slot.
+    public string SignInSession => IsPersonal ? SessionId[..^PersonalSuffix.Length] : SessionId;
+
     // The company key, for an admin with access.
     public static VaultSlot Company(string organizationId, string userId, string? sessionId) =>
         new(organizationId, userId, sessionId ?? "-");
 
     // The person's own private key — what opens their employee copies.
     public static VaultSlot Personal(string organizationId, string userId, string? sessionId) =>
-        new(organizationId, userId, (sessionId ?? "-") + "#personal");
+        new(organizationId, userId, (sessionId ?? "-") + PersonalSuffix);
 }
 
 public sealed class VaultKeyStore(TimeProvider clock) : IVaultKeyStore
@@ -78,11 +120,85 @@ public sealed class VaultKeyStore(TimeProvider clock) : IVaultKeyStore
 
     private readonly ConcurrentDictionary<VaultSlot, Entry> _entries = new();
 
+    // Per sign-in session: the secret its keys are sealed with for the
+    // database copy. Also in that browser's cookie; nowhere else.
+    private readonly ConcurrentDictionary<string, byte[]> _secrets = new(StringComparer.Ordinal);
+
+    // Unbounded: a change is a few hundred bytes, and dropping a delete would
+    // leave a key restorable that shouldn't be.
+    private readonly Channel<VaultKeyChange> _changes =
+        Channel.CreateUnbounded<VaultKeyChange>(new UnboundedChannelOptions { SingleReader = true });
+
+    public ChannelReader<VaultKeyChange> Changes => _changes.Reader;
+
     public void Put(VaultSlot slot, byte[] companyKey)
     {
         var entry = new Entry((byte[])companyKey.Clone(), clock.GetUtcNow());
         _entries.AddOrUpdate(slot, entry, (_, old) => { Wipe(old); return entry; });
+        Seal(slot, entry);
         Sweep();
+    }
+
+    // What a restart does to this process: every key and secret gone from
+    // memory, the sealed copies in the database untouched. For tests.
+    public void ForgetEverythingInMemory()
+    {
+        foreach (var slot in _entries.Keys) RemoveInMemory(slot);
+        foreach (var session in _secrets.Keys)
+        {
+            if (_secrets.TryRemove(session, out var secret)) CryptographicOperations.ZeroMemory(secret);
+        }
+    }
+
+    public string? SecretFor(string sessionId) =>
+        _secrets.TryGetValue(sessionId, out var secret) ? Convert.ToBase64String(secret) : null;
+
+    public int Restore(string sessionId, string secret, IReadOnlyList<VaultSessionKey> sealedKeys,
+        Func<VaultSlot, byte[], bool>? accept = null)
+    {
+        if (_secrets.ContainsKey(sessionId)) return 0;   // keys still here — nothing was lost
+        byte[] key;
+        try { key = Convert.FromBase64String(secret); }
+        catch (FormatException) { return 0; }
+        if (key.Length != VaultCrypto.KeyBytes) return 0;
+
+        var now = clock.GetUtcNow();
+        var restored = new List<(VaultSlot Slot, Entry Entry)>();
+        foreach (var row in sealedKeys)
+        {
+            if (row.SessionId != sessionId) continue;
+            var slot = row.Personal
+                ? VaultSlot.Personal(row.OrganizationId, row.UserId, row.SessionId)
+                : VaultSlot.Company(row.OrganizationId, row.UserId, row.SessionId);
+            var unlockedAt = new DateTimeOffset(DateTime.SpecifyKind(row.UnlockedAt, DateTimeKind.Utc));
+            if (now - unlockedAt > MaxLifetime) continue;
+
+            byte[] blob;
+            try { blob = Convert.FromBase64String(row.SealedKey); }
+            catch (FormatException) { continue; }
+            var plain = VaultCrypto.Open(key, blob, Context(slot));
+            // Wrong secret (an old cookie, a tampered one): it opens none of them.
+            if (plain is null) { WipeAll(restored); CryptographicOperations.ZeroMemory(key); return 0; }
+            if (accept is not null && !accept(slot, plain))
+            {
+                CryptographicOperations.ZeroMemory(plain);
+                _changes.Writer.TryWrite(new VaultKeysDropped(slot.OrganizationId, slot.UserId, slot.SignInSession, slot.IsPersonal));
+                continue;
+            }
+            restored.Add((slot, new Entry(plain, unlockedAt) { LastUsed = now }));
+        }
+        if (restored.Count == 0) { CryptographicOperations.ZeroMemory(key); return 0; }
+
+        if (!_secrets.TryAdd(sessionId, key))
+        {
+            // Another request restored it first.
+            WipeAll(restored);
+            CryptographicOperations.ZeroMemory(key);
+            return 0;
+        }
+        foreach (var (slot, entry) in restored)
+            _entries.AddOrUpdate(slot, entry, (_, old) => { Wipe(old); return entry; });
+        return restored.Count;
     }
 
     public byte[]? Get(VaultSlot slot)
@@ -103,22 +219,27 @@ public sealed class VaultKeyStore(TimeProvider clock) : IVaultKeyStore
     public void Remove(VaultSlot slot)
     {
         if (_entries.TryRemove(slot, out var entry)) Wipe(entry);
+        _changes.Writer.TryWrite(new VaultKeysDropped(slot.OrganizationId, slot.UserId, slot.SignInSession, slot.IsPersonal));
     }
 
+    // In memory AND in the database copy — including sessions whose keys
+    // aren't back in memory yet after a restart.
     public void RemovePerson(string organizationId, string userId)
     {
         foreach (var slot in _entries.Keys)
         {
-            if (slot.OrganizationId == organizationId && slot.UserId == userId) Remove(slot);
+            if (slot.OrganizationId == organizationId && slot.UserId == userId) RemoveInMemory(slot);
         }
+        _changes.Writer.TryWrite(new VaultKeysDropped(OrganizationId: organizationId, UserId: userId));
     }
 
     public void RemoveOrganization(string organizationId)
     {
         foreach (var slot in _entries.Keys)
         {
-            if (slot.OrganizationId == organizationId) Remove(slot);
+            if (slot.OrganizationId == organizationId) RemoveInMemory(slot);
         }
+        _changes.Writer.TryWrite(new VaultKeysDropped(OrganizationId: organizationId));
     }
 
     public void SweepExpired() => Sweep();
@@ -141,8 +262,10 @@ public sealed class VaultKeyStore(TimeProvider clock) : IVaultKeyStore
         var personal = VaultSlot.Personal("-", userId, sessionId).SessionId;
         foreach (var slot in _entries.Keys)
         {
-            if (slot.UserId == userId && (slot.SessionId == company || slot.SessionId == personal)) Remove(slot);
+            if (slot.UserId == userId && (slot.SessionId == company || slot.SessionId == personal)) RemoveInMemory(slot);
         }
+        if (_secrets.TryRemove(company, out var secret)) CryptographicOperations.ZeroMemory(secret);
+        _changes.Writer.TryWrite(new VaultKeysDropped(UserId: userId, SessionId: company));
     }
 
     public byte[]? AnyCompanyKey(string organizationId)
@@ -167,6 +290,46 @@ public sealed class VaultKeyStore(TimeProvider clock) : IVaultKeyStore
         {
             if (Expired(entry, now)) Remove(slot);
         }
+        // A session with no keys left needs no secret; its next key makes a
+        // new one (and the browser's cookie follows on its next refresh).
+        var live = _entries.Keys.Select(k => k.SignInSession).ToHashSet(StringComparer.Ordinal);
+        foreach (var session in _secrets.Keys)
+        {
+            if (!live.Contains(session) && _secrets.TryRemove(session, out var secret))
+                CryptographicOperations.ZeroMemory(secret);
+        }
+    }
+
+    private void RemoveInMemory(VaultSlot slot)
+    {
+        if (_entries.TryRemove(slot, out var entry)) Wipe(entry);
+    }
+
+    // The database copy of a newly unlocked key, sealed with its session's
+    // secret (made on the session's first key).
+    private void Seal(VaultSlot slot, Entry entry)
+    {
+        var secret = _secrets.GetOrAdd(slot.SignInSession, _ => VaultCrypto.NewKey());
+        var sealedKey = VaultCrypto.Seal(secret, entry.Key, Context(slot));
+        _changes.Writer.TryWrite(new VaultKeySealed(new VaultSessionKey
+        {
+            OrganizationId = slot.OrganizationId,
+            UserId = slot.UserId,
+            SessionId = slot.SignInSession,
+            Personal = slot.IsPersonal,
+            SealedKey = Convert.ToBase64String(sealedKey),
+            UnlockedAt = entry.UnlockedAt.UtcDateTime,
+        }));
+    }
+
+    // Names exactly whose key it is, so a sealed key can't be moved to
+    // another person, company or session and still open.
+    private static string Context(VaultSlot slot) =>
+        $"vault-session-key:{slot.OrganizationId}:{slot.UserId}:{slot.SessionId}";
+
+    private static void WipeAll(List<(VaultSlot Slot, Entry Entry)> entries)
+    {
+        foreach (var (_, entry) in entries) Wipe(entry);
     }
 
     private static bool Expired(Entry entry, DateTimeOffset now) =>

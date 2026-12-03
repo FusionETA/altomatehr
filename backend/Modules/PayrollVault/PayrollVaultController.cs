@@ -25,6 +25,7 @@ public class PayrollVaultController(IPayrollVaultService vault) : ControllerBase
     public async Task<ActionResult<VaultStatusDto>> Status() => Ok(await vault.GetStatusAsync());
 
     [HttpPost("turn-on")]
+    [SetsVaultSessionCookie]
     [EnableRateLimiting("auth-login")]
     public async Task<IActionResult> TurnOn(VaultPasswordDto dto) =>
         await Guarded(() => vault.TurnOnAsync(dto.Password));
@@ -35,6 +36,7 @@ public class PayrollVaultController(IPayrollVaultService vault) : ControllerBase
         await Guarded(() => vault.TurnOffAsync(dto.Password));
 
     [HttpPost("unlock")]
+    [SetsVaultSessionCookie]
     [EnableRateLimiting("auth-login")]
     public async Task<IActionResult> Unlock(VaultPasswordDto dto) =>
         await Guarded(() => vault.UnlockAsync(dto.Password));
@@ -55,6 +57,7 @@ public class PayrollVaultController(IPayrollVaultService vault) : ControllerBase
         Result(await vault.RemoveAccessAsync(userId));
 
     [HttpPost("recover")]
+    [SetsVaultSessionCookie]
     [EnableRateLimiting("auth-login")]
     public async Task<IActionResult> Recover(VaultRecoverDto dto) =>
         await Guarded(() => vault.RecoverAsync(dto.RecoveryCode, dto.Password));

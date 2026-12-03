@@ -69,7 +69,7 @@ public class AuthController : ControllerBase
         var cookie = Request.Cookies[RefreshCookie];
         if (cookie is null) return Unauthorized(new { message = "Unable to refresh session." });
 
-        var result = await _auth.RefreshAsync(cookie);
+        var result = await _auth.RefreshAsync(cookie, SessionCarrierCookie.Read(Request));
         if (result is null)
             return Unauthorized(new { message = "Unable to refresh session." });
 
@@ -87,6 +87,7 @@ public class AuthController : ControllerBase
             await _auth.LogoutAsync(cookie);
 
         Response.Cookies.Delete(RefreshCookie, new CookieOptions { Path = "/auth" });
+        SessionCarrierCookie.Delete(Response);
         return NoContent();
     }
 
@@ -138,6 +139,7 @@ public class AuthController : ControllerBase
         if (error is not null) return BadRequest(new { message = error });
 
         Response.Cookies.Delete(RefreshCookie, new CookieOptions { Path = "/auth" });
+        SessionCarrierCookie.Delete(Response);
         return NoContent();
     }
 
@@ -230,6 +232,7 @@ public class AuthController : ControllerBase
         {
             if (Request.Cookies.TryGetValue(RefreshCookie, out var cookie)) await _auth.LogoutAsync(cookie);
             Response.Cookies.Delete(RefreshCookie, new CookieOptions { Path = "/auth" });
+        SessionCarrierCookie.Delete(Response);
             return NoContent();
         }
 
@@ -264,6 +267,9 @@ public class AuthController : ControllerBase
             Path = "/auth",                // only sent to /auth/* endpoints
             Expires = result.RefreshTokenExpiresAt,
         });
+        // The Payroll Vault's keys for this session, when any are open: lets
+        // them survive a server restart. Null leaves the cookie as it is.
+        if (result.SessionCarrier is { } carrier) SessionCarrierCookie.Set(HttpContext, carrier);
     }
 
     private static AuthResponseDto ToResponse(AuthResult result) =>

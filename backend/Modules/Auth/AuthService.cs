@@ -204,7 +204,7 @@ public class AuthService : IAuthService
             await hook.SignedInAsync(user.Id, active.OrganizationId, result.SessionId, password);
 
         if (_teamChat is not null) await _teamChat.SignedInAsync(user.Id, active.Role, active.OrganizationId, "password");
-        return result;
+        return WithCarrier(result);
     }
 
     // ─── Support mode ───────────────────────────────────────────────────
@@ -317,14 +317,31 @@ public class AuthService : IAuthService
         return orgs;
     }
 
-    public async Task<AuthResult?> RefreshAsync(string refreshToken)
+    public async Task<AuthResult?> RefreshAsync(string refreshToken, string? carrier = null)
     {
         var result = await RefreshSessionAsync(refreshToken);
-        // Activity: keep what the Payroll Vault opened for this session open,
-        // in every company — not only the one in use right now.
         if (result?.SessionId is { } sessionId)
         {
+            // After a server restart: the browser's carrier brings back what
+            // the Payroll Vault had open for this session.
+            if (!string.IsNullOrEmpty(carrier))
+            {
+                foreach (var hook in _signInHooks) await hook.SessionResumedAsync(sessionId, carrier);
+            }
+            // Activity: keep what the Payroll Vault opened for this session
+            // open, in every company — not only the one in use right now.
             foreach (var hook in _signInHooks) await hook.SessionActiveAsync(sessionId);
+        }
+        return result is null ? null : WithCarrier(result);
+    }
+
+    // The vault-session cookie for this session, if anything is open for it.
+    private AuthResult WithCarrier(AuthResult result)
+    {
+        if (result.SessionId is not { } sessionId) return result;
+        foreach (var hook in _signInHooks)
+        {
+            if (hook.SessionCarrierFor(sessionId) is { } carrier) return result with { SessionCarrier = carrier };
         }
         return result;
     }

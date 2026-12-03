@@ -443,6 +443,11 @@ builder.Services.AddSingleton<AltomateHR.Api.Modules.PayrollVault.IVaultJobRunne
     sp => sp.GetRequiredService<AltomateHR.Api.Modules.PayrollVault.VaultJobRunner>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AltomateHR.Api.Modules.PayrollVault.VaultJobRunner>());
 builder.Services.AddHostedService<AltomateHR.Api.Modules.PayrollVault.VaultKeySweeper>();
+// Sealed copies of unlocked keys, so a restart (every deploy) doesn't make
+// everyone type their password again. See VaultSessionKey.
+builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IVaultSessionKeyRepository,
+    AltomateHR.Api.Modules.PayrollVault.VaultSessionKeyRepository>();
+builder.Services.AddHostedService<AltomateHR.Api.Modules.PayrollVault.VaultKeyBackupWriter>();
 builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IPayrollVaultService, AltomateHR.Api.Modules.PayrollVault.PayrollVaultService>();
 // Public payroll calculator (altomate.io) — prices a hypothetical employee with
 // the payroll engine; no database.

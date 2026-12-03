@@ -26,7 +26,11 @@ public record AuthResult(
     bool CanSwitchPortal = false,
     // The sign-in session this token belongs to (claim "asid"). Server-side
     // only: never serialised into a response by the controllers.
-    string? SessionId = null);
+    string? SessionId = null,
+    // For the vault-session cookie (httpOnly, Path=/auth): lets the Payroll
+    // Vault's unlocked keys survive a server restart. Null = leave the cookie
+    // as it is. Server-side only, like SessionId.
+    string? SessionCarrier = null);
 
 // An org the signed-in account can act in (drives the org switcher). Role is the
 // account's role IN THAT org — Employee here, Supervisor there, etc. Name is the

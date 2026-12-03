@@ -1105,7 +1105,7 @@ public class FahServiceTests
         public Task<AuthResult?> SwitchOrgAsync(string userId, string organizationId, bool sso = false, string? signInVia = null) => throw new NotSupportedException();
         public Task<AltomateHR.Api.Modules.Auth.Entities.User?> VerifyPasswordAsync(string email, string password, string? clientIp = null) => throw new NotSupportedException();
         public Task<AuthResult?> LoginAsync(string email, string password, string? clientIp = null) => throw new NotSupportedException();
-        public Task<AuthResult?> RefreshAsync(string refreshToken) => throw new NotSupportedException();
+        public Task<AuthResult?> RefreshAsync(string refreshToken, string? carrier = null) => throw new NotSupportedException();
         public Task<LeaveOrgResult> LeaveFormerOrgAsync(string userId, string organizationId, string? activeOrganizationId, bool sso = false) => throw new NotSupportedException();
         public Task LogoutAsync(string refreshToken) => throw new NotSupportedException();
         public Task ForgotPasswordAsync(string email, CancellationToken cancellationToken = default) => throw new NotSupportedException();
