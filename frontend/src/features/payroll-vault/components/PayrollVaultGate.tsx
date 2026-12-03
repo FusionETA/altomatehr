@@ -48,7 +48,11 @@ export function PayrollVaultGate({ children }: { children: ReactNode }) {
   if (failed) return <>{children}</>;
   if (!status) return <TableSkeleton columns={4} label="Loading payroll" />;
   if (status.enabled && !status.unlocked) {
-    return status.support ? <SupportCantUnlock /> : <UnlockPayroll status={status} onChange={setStatus} />;
+    // Turning off: everyone, support included, sees the progress card — the
+    // payroll opens for them too once it's decrypted.
+    return status.support && !status.turningOff
+      ? <SupportCantUnlock />
+      : <UnlockPayroll status={status} onChange={setStatus} />;
   }
   return <>{children}</>;
 }

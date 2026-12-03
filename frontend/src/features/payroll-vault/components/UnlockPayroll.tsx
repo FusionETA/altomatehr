@@ -37,13 +37,14 @@ export function UnlockPayroll({
             </p>
             {!status.jobRunning ? (
               <p className={`${NOTE_PANEL} mt-4`}>
-                Paused (the server restarted). An admin or owner with access unlocking payroll below starts it
-                again.
+                {status.support
+                  ? "Paused (the server restarted). It starts again when one of the company's admins or owners with access unlocks payroll — support can't."
+                  : "Paused (the server restarted). An admin or owner with access unlocking payroll below starts it again."}
               </p>
             ) : null}
           </div>
         </div>
-        {!status.jobRunning ? <ResumeForm status={status} onChange={onChange} /> : null}
+        {!status.jobRunning && !status.support ? <ResumeForm status={status} onChange={onChange} /> : null}
       </section>
     );
   }
