@@ -31,6 +31,10 @@ public interface IVaultMigrationRepository
     // the figures unreadable for good.
     Task<bool> IsCompanyKeyAsync(string organizationId, byte[] companyKey);
 
+    // Every company with the vault on, and whether it is being turned off —
+    // the setting only, never a key or a figure. For the support page.
+    Task<IReadOnlyDictionary<string, bool>> VaultCompaniesAsync();
+
     // The company's vault state, read without the tenant filter.
     Task<(bool Enabled, bool TurningOff)> GetStateAsync(string organizationId);
 

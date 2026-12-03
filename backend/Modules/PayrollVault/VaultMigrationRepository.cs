@@ -174,6 +174,11 @@ public sealed class VaultMigrationRepository(AppDbContext db) : IVaultMigrationR
         return check is not null && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(check, VaultContexts.KeyCheckValue);
     }
 
+    public async Task<IReadOnlyDictionary<string, bool>> VaultCompaniesAsync() =>
+        await db.PayrollSettings.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.PayrollVaultEnabled)
+            .ToDictionaryAsync(s => s.OrganizationId, s => s.PayrollVaultTurningOff, StringComparer.Ordinal);
+
     public async Task<(bool Enabled, bool TurningOff)> GetStateAsync(string organizationId)
     {
         var settings = await db.PayrollSettings.IgnoreQueryFilters().AsNoTracking()

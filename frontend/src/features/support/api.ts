@@ -16,6 +16,9 @@ export type SupportOrganization = {
   createdAt: string;
   // Set while a superadmin has it deactivated: when, why and who.
   deactivatedAt: string | null;
+  // Payroll Vault on: support can't open this company's payroll.
+  payrollVault: boolean;
+  payrollVaultTurningOff: boolean;
   deactivatedReason: string | null;
   deactivatedBy: string | null;
   // The WhatsApp group its notifications also go to (through Wazzup); both null = none.

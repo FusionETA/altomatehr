@@ -25,6 +25,11 @@ public class SupportOrganizationDto
     public string? DeactivatedReason { get; set; }
     public string? DeactivatedBy { get; set; }
 
+    // The company keeps its payroll encrypted (Payroll Vault): support can't
+    // open its payroll, even in support mode. TurningOff: being decrypted.
+    public bool PayrollVault { get; set; }
+    public bool PayrollVaultTurningOff { get; set; }
+
     // The WhatsApp group its news also goes to (through Wazzup); both null = none.
     public string? WhatsAppChannelId { get; set; }
     public string? WhatsAppGroupChatId { get; set; }

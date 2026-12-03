@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, LifeBuoy, LoaderCircle } from "lucide-react";
+import { ArrowLeft, LifeBuoy, LoaderCircle, LockKeyhole } from "lucide-react";
 import { enterSupport } from "@/features/auth/api";
 import { UserActivityCard } from "@/features/activity/components/UserActivityCard";
 import { trackPage } from "@/features/activity/lib/tracker";
@@ -140,7 +140,23 @@ export function SupportPage({ onBack }: { onBack: () => void }) {
                       {paged.pageItems.map((org) => (
                         <tr key={org.id} className="border-b border-border/30 last:border-0">
                           <td className="px-4 py-3">
-                            <span className="block font-semibold text-foreground">{org.name}</span>
+                            <span className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
+                              {org.name}
+                              {/* Known before entering: support can't open this payroll. */}
+                              {org.payrollVault ? (
+                                <span
+                                  className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-[11px] font-semibold text-primary"
+                                  title={
+                                    org.payrollVaultTurningOff
+                                      ? "Payroll Vault being turned off — payroll is locked until it finishes."
+                                      : "Payroll Vault on — payroll is encrypted. Support can't open it, even in support mode."
+                                  }
+                                >
+                                  <LockKeyhole aria-hidden className="h-3 w-3" />
+                                  {org.payrollVaultTurningOff ? "Vault turning off" : "Payroll Vault"}
+                                </span>
+                              ) : null}
+                            </span>
                             {org.deactivatedAt ? (
                               <span className="mt-1 block text-xs text-muted-foreground">
                                 <span className="mr-1.5 rounded-full bg-destructive/10 px-2 py-0.5 font-semibold text-destructive">

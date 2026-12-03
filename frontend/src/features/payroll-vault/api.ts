@@ -23,6 +23,8 @@ export type VaultStatus = {
   available: boolean;
   enabled: boolean;
   isOwner: boolean;
+  // Support mode: payroll can't be unlocked at all — no password box.
+  support: boolean;
   turnOnBlockedReason: string | null;
   myAccess: VaultAccess;
   unlocked: boolean;

@@ -21,6 +21,7 @@ public class SupportService : ISupportService
     private readonly TeamChat.ITeamChatAlerts? _teamChat;
     private readonly ISuperadminRegistry? _superadmins;
     private readonly TeamChat.IWazzupClient? _wazzup;
+    private readonly PayrollVault.IVaultCompanies? _vaultCompanies;
 
     public SupportService(
         IOrganizationRepository organizations,
@@ -32,8 +33,10 @@ public class SupportService : ISupportService
         IOrganizationStatus? status = null,
         TeamChat.ITeamChatAlerts? teamChat = null,
         ISuperadminRegistry? superadmins = null,
-        TeamChat.IWazzupClient? wazzup = null)
+        TeamChat.IWazzupClient? wazzup = null,
+        PayrollVault.IVaultCompanies? vaultCompanies = null)
     {
+        _vaultCompanies = vaultCompanies;
         _wazzup = wazzup;
         _superadmins = superadmins;
         _status = status;
@@ -53,6 +56,9 @@ public class SupportService : ISupportService
             .GroupBy(m => m.OrganizationId, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
         var users = (await _users.GetAllAsync()).ToDictionary(u => u.Id, StringComparer.Ordinal);
+        var vaults = _vaultCompanies is null
+            ? new Dictionary<string, bool>()
+            : await _vaultCompanies.AllAsync();
 
         var rows = orgs.Select(org =>
         {
@@ -79,6 +85,8 @@ public class SupportService : ISupportService
                 DeactivatedBy = org.DeactivatedBy,
                 WhatsAppChannelId = org.WhatsAppChannelId,
                 WhatsAppGroupChatId = org.WhatsAppGroupChatId,
+                PayrollVault = vaults.ContainsKey(org.Id),
+                PayrollVaultTurningOff = vaults.GetValueOrDefault(org.Id),
             };
         });
 
