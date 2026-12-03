@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 2fbe338
+  user-guide-covered-up-to: 22178ae
 -->
 <html lang="en">
 <head>
@@ -755,6 +755,22 @@
         open with the password they were locked with. Nobody needs an IC number or date of birth on file any more, so
         no payslip is held back for a missing detail.</p>
     </div>
+    <h3>Payroll Vault</h3>
+    <p>If your company has turned on the <strong>Payroll Vault</strong> (<strong>Payroll → Settings → Payslip password</strong>),
+      payroll figures are encrypted and each admin unlocks payroll with their own sign-in password.</p>
+    <ul>
+      <li><strong>One sign-in unlocks every company.</strong> When you sign in with your password, payroll is unlocked in
+        every company you belong to. Switching company doesn't ask for your password again.</li>
+      <li><strong>Using the app keeps payroll unlocked.</strong> It locks again after 30 minutes away, and when you sign out.
+        If it has locked, enter your password on the Payroll page to open it.</li>
+      <li><strong>Setting an employee's password.</strong> When you use <span class="btn-name">Set password</span> on an
+        employee in a company with the Payroll Vault, they can open their payslips straight away after signing in with the
+        new password. Nothing more for you to do.</li>
+      <li><strong>The Encrypting line updates itself.</strong> While existing payroll is being encrypted, the
+        <em>Encrypting this company's existing payroll</em> line under the Payroll Vault heading shows how many records are
+        left and counts down every few seconds. It disappears when it's finished. You don't need to refresh the page, and
+        payroll works as normal meanwhile.</li>
+    </ul>
     <h3>Credentials</h3>
     <p>Store your KWSP i-Akaun, PERKESO ASSIST and LHDN e-PCB logins so whoever runs payroll has them. They're
       encrypted, but anyone who can open this page can reveal them.</p>
