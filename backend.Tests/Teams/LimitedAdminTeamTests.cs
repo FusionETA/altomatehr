@@ -219,6 +219,8 @@ public class LimitedAdminTeamTests
 
         public Task<string?> GetRoleAsync(string userId) =>
             Task.FromResult<string?>(userId == OtherAdmin ? "Admin" : "Employee");
+
+        public Task<bool> PromoteToSupervisorAsync(string userId) => Task.FromResult(false);
     }
 
     private sealed class StubAudit : IAuditService

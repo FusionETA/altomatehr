@@ -638,6 +638,23 @@ export function EmployeeDetail({
     }
   }
 
+  // Placing a plain Employee above a team's bottom layer makes them a
+  // Supervisor on the server. Pick that up here, or the role field keeps
+  // saying "Employee" and the next save of this form would try to demote
+  // them (and be refused, as they're now an approver).
+  async function syncRoleAfterPlacement(layer: number) {
+    if (layer === 0 || employee.role !== "Employee") return;
+    try {
+      const fresh = (await getEmployees()).find((e) => e.id === employee.id);
+      if (!fresh || fresh.role === employee.role) return;
+      setPlacement((cur) => (cur.role === employee.role ? { ...cur, role: fresh.role } : cur));
+      setPlacementBase((cur) => ({ ...cur, role: fresh.role }));
+      onSaved(fresh);
+    } catch {
+      // The placement itself saved; a reload shows the new role.
+    }
+  }
+
   async function handleAssignTeam() {
     if (assigningTeamId === NONE) return;
     setSavingAssignment(true);
@@ -645,6 +662,7 @@ export function EmployeeDetail({
     try {
       const updated = await addTeamMember(assigningTeamId, { employeeId: employee.id, layer: assigningLayer });
       setTeams((ts) => ts.map((t) => (t.id === updated.id ? updated : t)));
+      void syncRoleAfterPlacement(assigningLayer);
       setAssigningProjectId(NONE);
       setAssigningTeamId(NONE);
       setAssigningLayer(0);
@@ -661,6 +679,7 @@ export function EmployeeDetail({
     try {
       const updated = await addTeamMember(teamId, { employeeId: employee.id, layer });
       setTeams((ts) => ts.map((t) => (t.id === updated.id ? updated : t)));
+      void syncRoleAfterPlacement(layer);
     } catch (e: unknown) {
       setTeamsError(message(e, "Could not change this employee's layer."));
     } finally {
@@ -2254,7 +2273,7 @@ export function EmployeeDetail({
                       onChange={(v) => setPlacement((p) => ({ ...p, jobTitle: v ?? "" }))}
                     />
                   </Field>
-                  <Field label="Role">
+                  <Field label="Type">
                     <Picker
                       value={placement.role}
                       onChange={(v) => setPlacement((p) => ({ ...p, role: v ?? p.role }))}

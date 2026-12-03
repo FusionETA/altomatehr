@@ -387,6 +387,7 @@ export function CompanyStructure() {
             projectName={projectName(selectedTeam.projectId)}
             onDelete={() => onDelete(selectedTeam)}
             onUpdated={upsert}
+            onRolesChanged={employeesQuery.refresh}
             onError={setError}
           />
         </section>
@@ -403,6 +404,7 @@ function TeamDetail({
   projectName,
   onDelete,
   onUpdated,
+  onRolesChanged,
   onError,
 }: {
   team: Team;
@@ -410,6 +412,9 @@ function TeamDetail({
   projectName: string;
   onDelete: () => void;
   onUpdated: (t: Team) => void;
+  // Placing an Employee above the bottom layer makes them a Supervisor on
+  // the server — the roster's roles need re-reading.
+  onRolesChanged: () => void;
   onError: (msg: string) => void;
 }) {
   const [memberSearch, setMemberSearch] = useState("");
@@ -422,10 +427,13 @@ function TeamDetail({
   const available = employees.filter((e) => !memberIds.has(e.id));
   const layers = Array.from({ length: team.layerCount }, (_, i) => i);
 
-  async function run(action: () => Promise<Team>) {
+  const isPlainEmployee = (id: string) => employees.find((e) => e.id === id)?.role === "Employee";
+
+  async function run(action: () => Promise<Team>, promotes = false) {
     setWorking(true);
     try {
       onUpdated(await action());
+      if (promotes) onRolesChanged();
       return true;
     } catch (err) {
       onError(err instanceof Error ? err.message : "Could not update the team.");
@@ -437,22 +445,19 @@ function TeamDetail({
 
   async function add() {
     if (!addEmp) return;
-    const ok = await run(() =>
-      addTeamMember(team.id, { employeeId: addEmp, layer: Number(addLayer) }),
+    const ok = await run(
+      () => addTeamMember(team.id, { employeeId: addEmp, layer: Number(addLayer) }),
+      willPromote,
     );
-    // Keep the selection when the server refused — an upper layer needs a
-    // Supervisor, and clearing the picker would make the admin re-find the
-    // person just to read the error and try a different layer.
+    // Keep the selection when the server refused, so the admin can read the
+    // error and try again without re-finding the person.
     if (ok) setAddEmp("");
   }
 
-  // The same rule the server enforces, said before the click rather than
-  // after: a layer above the bottom is an approver position, and the approvals
-  // screens are gated on the role. Administrative seats are exempt — approval
-  // routing subtracts them, so they are never anybody's approver.
-  const addingRole = employees.find((e) => e.id === addEmp)?.role;
-  const blockedByRole =
-    Number(addLayer) > 0 && addingRole === "Employee";
+  // Said before the click: a layer above the bottom is an approver seat, so
+  // the server makes a plain Employee a Supervisor as it places them.
+  // Admin/Owner seats keep their role — routing never makes them approvers.
+  const willPromote = Number(addLayer) > 0 && !!addEmp && isPlainEmployee(addEmp);
 
   return (
     <div>
@@ -534,8 +539,9 @@ function TeamDetail({
                         <Select
                           value={String(m.layer)}
                           onValueChange={(v) =>
-                            run(() =>
-                              addTeamMember(team.id, { employeeId: m.employeeId, layer: Number(v) }),
+                            run(
+                              () => addTeamMember(team.id, { employeeId: m.employeeId, layer: Number(v) }),
+                              Number(v) > 0 && isPlainEmployee(m.employeeId),
                             )
                           }
                         >
@@ -604,7 +610,7 @@ function TeamDetail({
         </Select>
         <button
           type="button"
-          disabled={working || !addEmp || blockedByRole}
+          disabled={working || !addEmp}
           onClick={add}
           className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
         >
@@ -617,11 +623,10 @@ function TeamDetail({
         </button>
       </div>
 
-      {blockedByRole ? (
-        <p className="mt-2 text-xs font-medium text-destructive">
-          This person is an Employee, so they can only go in the bottom layer. Everyone below
-          them would route requests to someone who cannot open the approvals screens — change
-          their role to Supervisor first.
+      {willPromote ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          This person is an Employee. Adding them to {layerLabel(team, Number(addLayer))} makes them a
+          Supervisor, so they can open the approvals screens for the people below them.
         </p>
       ) : null}
     </div>

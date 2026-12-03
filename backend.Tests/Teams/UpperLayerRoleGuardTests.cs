@@ -13,10 +13,27 @@ namespace AltomateHR.Api.Tests.Teams;
 // end where requests route to someone the app then refuses to admit.
 //
 // v1 never hit this because one form saved role and team placement together.
-// v2 split them across two screens, so the rule is enforced here instead.
+// v2 split them across two screens. It used to refuse the placement; it now
+// makes the Employee a Supervisor as part of it (and audits the change).
 public class UpperLayerRoleGuardTests
 {
     private const string Team = "team-1";
+
+    private static (TeamService Service, List<TeamMembership> Rows, StubSupervision Supervision, StubAudit Audit) Make4(
+        string role, int layerCount = 2)
+    {
+        var rows = new List<TeamMembership>();
+        var teams = new StubTeams(new Team
+        {
+            Id = Team, OrganizationId = "org-1", ProjectId = "proj-1",
+            Name = "Ops", LayerCount = layerCount,
+        });
+        var supervision = new StubSupervision(role);
+        var audit = new StubAudit();
+        return (new TeamService(
+            teams, new StubMemberships(rows), supervision,
+            new StubChain(), new StubOverrides(), audit), rows, supervision, audit);
+    }
 
     private static (TeamService Service, List<TeamMembership> Rows) Make(
         string role, int layerCount = 2)
@@ -53,17 +70,31 @@ public class UpperLayerRoleGuardTests
     }
 
     [Fact]
-    public async Task AnEmployeeIsRefusedAnUpperLayer()
+    public async Task AnEmployeePlacedInAnUpperLayerIsMadeASupervisor()
     {
-        var (service, rows) = Make("Employee");
+        var (service, rows, supervision, audit) = Make4("Employee");
 
         var result = await service.AddOrUpdateMemberAsync(Team, At(1));
 
-        Assert.False(result.Ok);
-        Assert.Contains("Supervisor", result.Error!);
-        // Refused means NOT WRITTEN — a guard that reports an error and saves
-        // anyway is worse than none, because the screen says it failed.
-        Assert.Empty(rows);
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(1, rows.Single().Layer);
+        Assert.Equal("Supervisor", supervision.Role);
+        // A role change is never silent: it is in the audit log, as one made
+        // on the employee would be.
+        var change = Assert.Single(audit.Entries, e => e.Action == AuditActions.EmployeeUpdate);
+        Assert.Equal("usr-1", change.TargetId);
+        Assert.Contains("Employee to Supervisor", change.Summary);
+    }
+
+    [Fact]
+    public async Task TheBottomLayerLeavesAnEmployeeAnEmployee()
+    {
+        var (service, _, supervision, audit) = Make4("Employee");
+
+        Assert.True((await service.AddOrUpdateMemberAsync(Team, At(0))).Ok);
+
+        Assert.Equal("Employee", supervision.Role);
+        Assert.DoesNotContain(audit.Entries, e => e.Action == AuditActions.EmployeeUpdate);
     }
 
     [Fact]
@@ -92,18 +123,46 @@ public class UpperLayerRoleGuardTests
         Assert.True(result.Ok, result.Error);
     }
 
-    // The guard has to cover MOVES, not just first placement — otherwise it is
-    // bypassed by adding someone at the bottom and promoting them after.
+    // Covers MOVES, not just first placement: added at the bottom, then moved
+    // up, is the same approver seat.
     [Fact]
-    public async Task AnEmployeeCannotBeMovedUpAfterBeingAddedAtTheBottom()
+    public async Task AnEmployeeMovedUpFromTheBottomIsMadeASupervisor()
     {
-        var (service, rows) = Make("Employee");
+        var (service, rows, supervision, _) = Make4("Employee");
         Assert.True((await service.AddOrUpdateMemberAsync(Team, At(0))).Ok);
 
         var result = await service.AddOrUpdateMemberAsync(Team, At(1));
 
-        Assert.False(result.Ok);
-        Assert.Equal(0, rows.Single().Layer);
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(1, rows.Single().Layer);
+        Assert.Equal("Supervisor", supervision.Role);
+    }
+
+    // Moving back down doesn't take the role away — a role is changed on
+    // purpose, on the employee, not as a side effect of a team edit.
+    [Fact]
+    public async Task MovingBackDownKeepsTheSupervisorRole()
+    {
+        var (service, _, supervision, _) = Make4("Employee");
+        Assert.True((await service.AddOrUpdateMemberAsync(Team, At(1))).Ok);
+
+        Assert.True((await service.AddOrUpdateMemberAsync(Team, At(0))).Ok);
+
+        Assert.Equal("Supervisor", supervision.Role);
+    }
+
+    // Admin seats are never approvers in routing, so they are not promoted.
+    [Theory]
+    [InlineData("Admin")]
+    [InlineData("Owner")]
+    public async Task AnAdministrativeSeatKeepsItsRole(string role)
+    {
+        var (service, _, supervision, audit) = Make4(role);
+
+        Assert.True((await service.AddOrUpdateMemberAsync(Team, At(1))).Ok);
+
+        Assert.Equal(role, supervision.Role);
+        Assert.DoesNotContain(audit.Entries, e => e.Action == AuditActions.EmployeeUpdate);
     }
 
     // ─── The position lookup the demotion guard reads ───────────────────
@@ -201,6 +260,8 @@ public class UpperLayerRoleGuardTests
 
     private sealed class StubSupervision(string role) : ISupervisionService
     {
+        public string Role { get; private set; } = role;
+
         public Task<IReadOnlyDictionary<string, string>> GetEmailsAsync(IEnumerable<string> userIds) =>
             Task.FromResult<IReadOnlyDictionary<string, string>>(
                 userIds.ToDictionary(id => id, _ => "person@example.com"));
@@ -213,14 +274,22 @@ public class UpperLayerRoleGuardTests
         public Task<IReadOnlySet<string>> GetAdministrativeUserIdsAsync() =>
             Task.FromResult<IReadOnlySet<string>>(new HashSet<string>());
 
-        public Task<string?> GetRoleAsync(string userId) => Task.FromResult<string?>(role);
+        public Task<string?> GetRoleAsync(string userId) => Task.FromResult<string?>(Role);
+
+        public Task<bool> PromoteToSupervisorAsync(string userId)
+        {
+            if (Role != "Employee") return Task.FromResult(false);
+            Role = "Supervisor";
+            return Task.FromResult(true);
+        }
     }
 
     private sealed class StubAudit : IAuditService
     {
+        public List<AuditEvent> Entries { get; } = [];
         public Task WriteInternalAsync(AuditEvent entry) => Task.CompletedTask;
 
-        public Task WriteAsync(AuditEvent entry) => Task.CompletedTask;
+        public Task WriteAsync(AuditEvent entry) { Entries.Add(entry); return Task.CompletedTask; }
         public Task<AuditPageDto> ListAsync(AuditQueryDto query) => throw new NotSupportedException();
         public Task<AuditVerificationDto> VerifyAsync() => throw new NotSupportedException();
     }

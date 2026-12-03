@@ -183,27 +183,19 @@ public class TeamService : ITeamService
             return new TeamSaveResult(false, null, refused);
 
         // An upper layer IS an approver position: ApprovalChainService routes
-        // every request from below straight to whoever stands here. But the
-        // approvals screens are gated on the stored role, so putting a plain
-        // Employee here creates a dead end — their team's requests route to
-        // someone the app then refuses to let in, and the requests simply sit.
+        // every request from below straight to whoever stands here, and the
+        // approvals screens are gated on the stored role. A plain Employee up
+        // there would be a dead end — their team's requests routed to someone
+        // the app then refuses to let in.
         //
-        // Refused rather than auto-promoted. Role decides more than approvals,
-        // and silently widening someone's access as a side effect of a team
-        // edit is not a thing an admin should have to discover afterwards.
-        if (dto.Layer > 0)
-        {
-            var role = await _supervision.GetRoleAsync(dto.EmployeeId);
-            if (!OrgRoles.IsAdministrative(role)
-                && !string.Equals(role, OrgRoles.Supervisor, StringComparison.OrdinalIgnoreCase))
-            {
-                return new TeamSaveResult(false, null,
-                    $"{known[dto.EmployeeId]} is an Employee, so they cannot be placed above the "
-                    + "bottom layer — everyone below them would route their requests to someone "
-                    + "who cannot open the approvals screens. Change their role to Supervisor "
-                    + "first, then add them to this layer.");
-            }
-        }
+        // So placing an Employee above the bottom layer MAKES them a
+        // Supervisor (it used to refuse and send the admin to change the role
+        // first — a second trip for the only sensible answer). Written to the
+        // audit log as a role change, so it is never a silent widening. Admin
+        // and Owner seats are left as they are: routing never treats them as
+        // approvers. Moving someone back down or out of the team does NOT
+        // demote them — a role is changed deliberately, on the employee.
+        var promoted = dto.Layer > 0 && await _supervision.PromoteToSupervisorAsync(dto.EmployeeId);
 
         var now = DateTime.UtcNow;
         var existing = await _memberships.GetByTeamAndEmployeeAsync(teamId, dto.EmployeeId);
@@ -246,6 +238,23 @@ public class TeamService : ITeamService
                 dto.EmployeeId,
                 Layer = new { From = previousLayer, To = dto.Layer },
             }));
+
+        if (promoted)
+        {
+            await _audit.WriteAsync(new AuditEvent(
+                AuditActions.EmployeeUpdate,
+                $"Changed {who}'s role from Employee to Supervisor (placed in {team.Name} {LabelFor(Deserialize(team.LayerLabels), dto.Layer)})",
+                TargetType: "Employee",
+                TargetId: dto.EmployeeId,
+                Metadata: new
+                {
+                    Role = new { From = OrgRoles.Employee, To = OrgRoles.Supervisor, Changed = true },
+                    Reason = "Placed above the bottom layer of a team",
+                    Team = team.Name,
+                    team.Id,
+                    dto.Layer,
+                }));
+        }
 
         return new TeamSaveResult(true, await BuildAsync(team), null);
     }
