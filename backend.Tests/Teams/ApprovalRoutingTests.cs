@@ -402,5 +402,7 @@ public class ApprovalRoutingTests
         // doesn't arise here. Roles set by placement tests live with them.
         public Task<string?> GetRoleAsync(string userId) =>
             Task.FromResult<string?>(administrative.Contains(userId) ? "Admin" : "Supervisor");
+
+        public Task<bool> PromoteToSupervisorAsync(string userId) => Task.FromResult(false);
     }
 }

@@ -276,6 +276,8 @@ internal sealed class FakeSupervisionService : ISupervisionService
     // no placement, so a permissive answer keeps them on topic.
     public Task<string?> GetRoleAsync(string userId) =>
         Task.FromResult<string?>(AdministrativeUserIds.Contains(userId) ? "Admin" : "Supervisor");
+
+    public Task<bool> PromoteToSupervisorAsync(string userId) => Task.FromResult(false);
 }
 
 // Configurable approval router. `chains` maps an applicant id to its ordered
