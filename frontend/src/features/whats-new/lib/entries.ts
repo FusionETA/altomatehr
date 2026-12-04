@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 5e1c26b
+// whats-new-covered-up-to: 9799f98
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -39,6 +39,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
     fixed: [
       admins("Saving a project straight after opening it could clear its sites and allowed IPs. Save now waits until they've loaded."),
+      admins("The payroll summary PDF no longer fails to download when someone is paid at many outlets. Their long list of lines carries on to the next page."),
+      admins("On a payroll run's Payslips table, the frozen Total cell is now solid, so totals no longer show through it when you scroll sideways."),
     ],
   },
   {
