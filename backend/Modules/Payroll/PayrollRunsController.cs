@@ -402,7 +402,8 @@ public class PayrollRunsController : ControllerBase
 
     // GET /payroll/runs/month/{year}/{month}/files/{file}?runs=a,b — several of
     // the month's approved runs as ONE statutory file ("epf", "socso-eis",
-    // "socso-eis-skbbk", "pcb"), or "statutory" for the four in a zip. For a
+    // "socso-eis-skbbk", "pcb"), "statutory" for the four in a zip, or the
+    // payroll summary of those runs ("summary", "summary-xlsx"). For a
     // company that submits some of its runs together. It holds every chosen
     // run's people, so it needs access to all employees, like the month summary.
     [RequireScope("payroll:read")]
@@ -413,6 +414,9 @@ public class PayrollRunsController : ControllerBase
         if (month is < 1 or > 12) return BadRequest(new { error = "month must be 1–12." });
         var ids = (runs ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (file == "statutory") return Zip(await _statutory.RenderCombinedStatutoryZipAsync(year, month, ids));
+        // The payroll summary of the same runs: "summary" (PDF) or "summary-xlsx".
+        if (file is "summary" or "summary-xlsx")
+            return await File(_statutory.RenderCombinedSummaryAsync(year, month, ids, xlsx: file == "summary-xlsx"));
         if (!StatutoryFileService.CombinableFiles.Contains(file)) return NotFound();
         return await File(_statutory.RenderCombinedFileAsync(year, month, ids, file));
     }

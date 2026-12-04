@@ -106,6 +106,11 @@ public interface IStatutoryFileService
     Task<StatutoryFileResult> RenderCombinedFileAsync(int year, int month, IReadOnlyList<string> runIds, string file) =>
         Task.FromResult(StatutoryFileResult.Refused("Not available."));
 
+    // The payroll summary of those runs (PDF, or Excel), so what's checked
+    // matches what's filed. Drafts are watermarked, as the month summary's.
+    Task<StatutoryFileResult> RenderCombinedSummaryAsync(int year, int month, IReadOnlyList<string> runIds, bool xlsx) =>
+        Task.FromResult(StatutoryFileResult.Refused("Not available."));
+
     // The four files above for those runs, in one zip.
     Task<PayrollBundleResult> RenderCombinedStatutoryZipAsync(int year, int month, IReadOnlyList<string> runIds) =>
         Task.FromResult(new PayrollBundleResult(false, null, null, [], new Dictionary<string, string>(), "Not available."));

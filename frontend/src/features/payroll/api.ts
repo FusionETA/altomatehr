@@ -842,7 +842,14 @@ export const downloadStatutoryZip = async (runId: string) => {
 // Several of a month's approved runs filed as ONE statutory file — for a
 // company that submits some of its runs together. "statutory" is all four in
 // a zip (with any that couldn't be made listed in `skipped`).
-export type CombinableFile = "statutory" | "epf" | "socso-eis" | "socso-eis-skbbk" | "pcb";
+export type CombinableFile =
+  | "statutory"
+  | "epf"
+  | "socso-eis"
+  | "socso-eis-skbbk"
+  | "pcb"
+  | "summary"
+  | "summary-xlsx";
 
 export const downloadCombinedFile = async (
   year: number,
@@ -852,7 +859,15 @@ export const downloadCombinedFile = async (
 ) => {
   const result = await download(
     `/payroll/runs/month/${year}/${month}/files/${file}?runs=${encodeURIComponent(runIds.join(","))}`,
-    file === "statutory" ? "Statutory.zip" : file === "epf" ? "EPF_iAkaun.csv" : `${file}.txt`,
+    file === "statutory"
+      ? "Statutory.zip"
+      : file === "epf"
+        ? "EPF_iAkaun.csv"
+        : file === "summary"
+          ? "Payroll_Summary.pdf"
+          : file === "summary-xlsx"
+            ? "Payroll_Summary.xlsx"
+            : `${file}.txt`,
   );
   const skipped = (result.headers?.get("X-Bundle-Skipped") ?? "")
     .split(",")
