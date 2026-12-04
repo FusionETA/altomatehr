@@ -121,6 +121,10 @@ export function ProjectsSettings() {
   const [lunch, setLunch] = useState("60");
   const [savingLoc, setSavingLoc] = useState(false);
   const [locError, setLocError] = useState<string | null>(null);
+  const [nameDraft, setNameDraft] = useState("");
+  // The project's own sites and allowlist didn't load: saving would send
+  // empty lists and wipe them, so Save stays off.
+  const [editorLoadFailed, setEditorLoadFailed] = useState(false);
 
   // Xero sync — the button only shows when a connection exists, so we never
   // offer a sync that can only fail.
@@ -267,7 +271,9 @@ export function ProjectsSettings() {
 
   async function openEditor(project: Project) {
     setEditingId(project.id);
+    setNameDraft(project.name);
     setLocError(null);
+    setEditorLoadFailed(false);
     setLoadingEditor(true);
     // Seed from the legacy single values first, so the editor shows something
     // real while the fetch is in flight and a project that still only has the
@@ -291,13 +297,24 @@ export function ProjectsSettings() {
         setIpEntries(full.allowedIpEntries.map((e) => ({ label: e.label, cidr: e.cidr })));
       }
     } catch (err) {
-      setLocError(message(err, "Could not load this project's sites."));
+      setEditorLoadFailed(true);
+      setLocError(message(err, "Could not load this project's sites, so it can't be saved — close it and open it again."));
     } finally {
       setLoadingEditor(false);
     }
   }
 
+  // A project from Xero is named there: every sync rewrites the name, so a
+  // rename here would quietly come undone.
+  const fromXero = (project: Project) => project.xeroProjectId != null || project.xeroTrackingOptionId != null;
+
   async function saveLocation(project: Project) {
+    const name = fromXero(project) ? project.name : nameDraft.trim();
+    if (name === "") {
+      setLocError("Give the project a name.");
+      return;
+    }
+
     // Every site needs a name and a usable pair of coordinates. Saving a
     // half-filled row would produce a site at 0,0 — in the Gulf of Guinea —
     // that quietly fails every geofence check.
@@ -334,7 +351,7 @@ export function ProjectsSettings() {
     setLocError(null);
     try {
       const updated = await updateProject(project.id, {
-        name: project.name,
+        name,
         // The single pair and the comma-separated string are superseded by the
         // lists; clearing them keeps one source of truth rather than leaving a
         // stale centre behind the sites.
@@ -392,6 +409,28 @@ export function ProjectsSettings() {
   // expanding in place no longer leaves a hole beside it the way cards did.
   const renderEditor = (editingProject: Project) => (
     <div className="space-y-3 border-t border-border/50 bg-surface-low/40 px-4 py-4 sm:px-5">
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-muted-foreground">Project name</span>
+                <input
+                  className={INPUT}
+                  value={fromXero(editingProject) ? editingProject.name : nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  disabled={fromXero(editingProject) || savingLoc}
+                  maxLength={160}
+                  aria-describedby={fromXero(editingProject) ? `xero-name-${editingProject.id}` : undefined}
+                />
+                {fromXero(editingProject) ? (
+                  <span id={`xero-name-${editingProject.id}`} className="block text-xs text-muted-foreground">
+                    This project comes from Xero, which names it. Rename it in Xero, then press Sync from Xero.
+                  </span>
+                ) : (
+                  <span className="block text-xs text-muted-foreground">
+                    ABPay timesheets (Outlet) and payroll journal split rules find projects by name — after a
+                    rename, use the new name there too.
+                  </span>
+                )}
+              </label>
+
               {loadingEditor ? (
                 <p className="text-xs text-muted-foreground">Loading this project's sites…</p>
               ) : null}
@@ -469,13 +508,15 @@ export function ProjectsSettings() {
                 <button
                   type="button"
                   onClick={() => saveLocation(editingProject)}
-                  disabled={savingLoc}
+                  // Not until its sites and allowlist are in: saving sends the
+                  // lists whole, and empty ones would wipe them.
+                  disabled={savingLoc || loadingEditor || editorLoadFailed}
                   className="inline-flex items-center gap-2 rounded-2xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
                 >
                   {savingLoc ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
                   Save
                 </button>
-                <span className="text-xs text-muted-foreground">Clear both coordinates to remove the geofence.</span>
+                <span className="text-xs text-muted-foreground">Saves the name, sites, allowlist and schedule together.</span>
               </div>
     </div>
   );
