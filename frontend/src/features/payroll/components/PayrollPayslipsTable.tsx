@@ -316,7 +316,10 @@ export function PayrollPayslipsTable({
 
           <tfoot>
             <tr className="border-t border-border/70 bg-muted/40 font-semibold">
-              <td className="sticky left-0 z-20 border-r border-border/60 bg-muted/40 px-3 py-2 text-left">
+              {/* Frozen like the names above it, so its background must be
+                  solid: the row's translucent muted/40 let the totals that
+                  scroll under it show through. Same colour, mixed opaque. */}
+              <td className="sticky left-0 z-20 border-r border-border/60 bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))] px-3 py-2 text-left">
                 {paged.pageCount > 1 || needle ? `Total · all ${payslips.length}` : "Total"}
               </td>
               <td colSpan={5} />
