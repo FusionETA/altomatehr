@@ -14,6 +14,7 @@ public class EmployeePayrollService : IEmployeePayrollService
     private readonly IPayrollAnnualReportService _annual;
     private readonly IStatutoryFileService _statutory;
     private readonly ICurrentUser _currentUser;
+    private readonly IPayrollRunRepository _runs;
     private readonly ITp1FormService? _tp1;
     private readonly IPayrollSettingsService? _settings;
 
@@ -23,6 +24,7 @@ public class EmployeePayrollService : IEmployeePayrollService
         IPayrollAnnualReportService annual,
         IStatutoryFileService statutory,
         ICurrentUser currentUser,
+        IPayrollRunRepository runs,
         ITp1FormService? tp1 = null,
         IPayrollSettingsService? settings = null)
     {
@@ -33,6 +35,7 @@ public class EmployeePayrollService : IEmployeePayrollService
         _annual = annual;
         _statutory = statutory;
         _currentUser = currentUser;
+        _runs = runs;
     }
 
     public async Task<IReadOnlyList<EmployeePayslipSummaryDto>> GetMyPayslipsAsync()
@@ -121,8 +124,36 @@ public class EmployeePayrollService : IEmployeePayrollService
         if (profile is null) return [];
 
         await RefuseIfMyYearSealedAsync(profile.Id, year: null);
-        return await AsEmployee(() => _annual.GetEmployeeEaYearsAsync(profile.Id));
+        var years = await AsEmployee(() => _annual.GetEmployeeEaYearsAsync(profile.Id));
+
+        // The EA adds up every approved month, so a month approved but not yet
+        // released would show through it: the year waits for its release, and
+        // a year with nothing released yet isn't listed.
+        var unreleased = await YearsWithUnreleasedRunsAsync();
+        var releasedYears = (await _payslips.GetForEmployeeAsync(profile.Id))
+            .Where(row => PayslipRelease.IsReleased(row.Run))
+            .Select(row => row.Run.PeriodYear)
+            .ToHashSet();
+
+        return [.. years
+            .Where(ea => releasedYears.Contains(ea.Year))
+            .Select(ea =>
+            {
+                if (!unreleased.Contains(ea.Year)) return ea;
+                ea.Available = false;
+                ea.NotReadyReason = NotReleasedReason(ea.Year);
+                return ea;
+            })];
     }
+
+    private async Task<HashSet<int>> YearsWithUnreleasedRunsAsync() =>
+        (await _runs.GetAllAsync())
+            .Where(r => r.Status == PayrollRunStatus.SUBMITTED && !PayslipRelease.IsReleased(r))
+            .Select(r => r.PeriodYear)
+            .ToHashSet();
+
+    private static string NotReleasedReason(int year) =>
+        $"Your {year} Form EA will be ready once all of {year}'s payslips are released to you.";
 
     public async Task<StatutoryFileResult> RenderMyEaFormAsync(int year)
     {
@@ -130,6 +161,8 @@ public class EmployeePayrollService : IEmployeePayrollService
         if (profileId is null) return new StatutoryFileResult(false, null, null, null, null);
 
         await RefuseIfMyYearSealedAsync(profileId, year);
+        if ((await YearsWithUnreleasedRunsAsync()).Contains(year))
+            return StatutoryFileResult.Refused(NotReleasedReason(year));
         return await AsEmployee(() => _annual.RenderEmployeeEaAsync(profileId, year));
     }
 

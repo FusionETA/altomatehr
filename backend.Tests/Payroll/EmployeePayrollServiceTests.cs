@@ -53,7 +53,8 @@ public class EmployeePayrollServiceTests : IDisposable
                 new StubPayrollOrganizations(),
                 _currentUser,
                 new PayrollSettingsService(new PayrollSettingsRepository(_db), new FakeAuditService())),
-            _currentUser);
+            _currentUser,
+            new PayrollRunRepository(_db));
 
         Seed();
     }
@@ -277,6 +278,31 @@ public class EmployeePayrollServiceTests : IDisposable
     }
 
     // ─── Form EA ────────────────────────────────────────────────────────
+
+    // The EA adds up the year, so an approved-but-unreleased month would show
+    // through it. It waits until every approved month is released.
+    [Fact]
+    public async Task EaForm_WaitsForEveryApprovedMonthToBeReleased()
+    {
+        for (var month = 1; month <= 11; month++) SeedPayslip(2025, month);
+        SeedPayslip(2025, 12, released: false);
+
+        var row = Assert.Single(await _service.GetMyEaFormsAsync());
+        Assert.False(row.Available);
+        Assert.Contains("released", row.NotReadyReason);
+
+        var refused = await _service.RenderMyEaFormAsync(2025);
+        Assert.False(refused.Ok);
+        Assert.Contains("released", refused.Error);
+    }
+
+    [Fact]
+    public async Task EaForms_DontListAYearWithNothingReleased()
+    {
+        SeedPayslip(2025, 1, released: false);
+
+        Assert.Empty(await _service.GetMyEaFormsAsync());
+    }
 
     private void SeedFullYear(int year, string employeeProfileId = "emp-1")
     {

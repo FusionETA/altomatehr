@@ -1150,9 +1150,6 @@ public class PayrollRunService : IPayrollRunService
         return new PayrollRunSaveResult(true, ToDto(run), null);
     }
 
-    // The LHDN receipts are paperwork about a payment already made, so only a
-    // SUBMITTED month takes them. They change no figure: no staleness, no
-    // regeneration, and a status change never clears them.
     // Lets the employees see an approved run's payslips. Approval doesn't, so
     // the admin can download and check them first. Once only: releasing again
     // keeps the first date and who did it.
@@ -1182,6 +1179,9 @@ public class PayrollRunService : IPayrollRunService
         return new PayrollRunSaveResult(true, ToDto(run), null);
     }
 
+    // The LHDN receipts are paperwork about a payment already made, so only a
+    // SUBMITTED month takes them. They change no figure: no staleness, no
+    // regeneration, and a status change never clears them.
     public async Task<PayrollRunSaveResult> SetLhdnReceiptsAsync(string id, SetLhdnReceiptsDto dto)
     {
         var run = await _runs.GetByIdAsync(id);
