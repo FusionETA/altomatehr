@@ -1487,6 +1487,49 @@ curl -X PATCH https://&lt;api-host&gt;/payroll/runs/run_123 \
 <pre><code>curl https://&lt;api-host&gt;/payroll/runs/run_123/files/statutory \
   -H "Authorization: Bearer wp_live_xxx" -D - -o statutory.zip</code></pre>
       </section>
+
+      <section class="endpoint" id="file-combined">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/payroll/runs/month/{year}/{month}/files/{file}</span>
+          <span class="tag scope">payroll:read</span>
+        </div>
+        <p>Several of one month's approved runs as <strong>one</strong> statutory file, for a company that submits its runs together. The same files as the per-run routes above, with every chosen run's employees in a single file.</p>
+        <h3>Request</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Param</th><th>In</th><th>Type</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>year</code></td><td>path</td><td>integer</td><td>Period year.</td></tr>
+              <tr><td><code>month</code></td><td>path</td><td>integer</td><td>Period month, 1&ndash;12.</td></tr>
+              <tr><td><code>file</code></td><td>path</td><td>string</td><td><code>epf</code>, <code>socso-eis</code>, <code>socso-eis-skbbk</code> or <code>pcb</code> for the single file, or <code>statutory</code> for all four in a zip.</td></tr>
+              <tr><td><code>runs</code></td><td>query</td><td>string, required</td><td>Comma-separated run ids, e.g. <code>run_123,run_456</code>. Duplicates and blanks are ignored; at least two distinct runs are needed.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Response <code>200</code></h3>
+        <ul>
+          <li>A single file: the same content type as the per-run route, with the same file name plus <strong>every</strong> chosen run's name, in run-number order, e.g. <code>SOCSO_EIS_012026_Workers_Staff.txt</code>. An unnamed run counts as <code>Run1</code>, <code>Run2</code>&hellip; The PCB (CP39) file name stays letters and digits only, so the names are run together.</li>
+          <li><code>statutory</code>: <code>application/zip</code>, filename <code>Statutory_{Month}_{Year}_{run names}.zip</code>. It answers like the <a href="#file-statutory-zip">per-run statutory zip</a>: a file that can't be produced is left out and named in <code>X-Bundle-Skipped</code>; <code>X-Bundle-File-Count</code> gives how many are inside.</li>
+        </ul>
+        <div class="callout warn">
+          <strong>Needs access to every employee in the company</strong> (<code>403</code> otherwise; API keys have it), because the file holds every chosen run's people. While the company's Payroll Vault is on, this answers <code>423</code> like the other payroll endpoints.
+        </div>
+        <h3>Errors</h3>
+        <ul>
+          <li><code>400</code> <code>{ "error": "month must be 1–12." }</code> &mdash; a month outside 1&ndash;12.</li>
+          <li><code>403</code> <code>{ "error": { "status": 403, "message": "…" } }</code> &mdash; missing scope or module, or the caller can't see all employees.</li>
+          <li><code>404</code> &mdash; an unknown run id, or a <code>file</code> that is not one of the five above (empty body).</li>
+          <li><code>409</code> <code>{ "error": "…" }</code> &mdash; fewer than two distinct runs; a run that belongs to another month; a run that is not approved; or an imported run.</li>
+          <li><code>409</code> <code>{ "error": "None of the statutory files could be produced for these runs. Each file's reason is listed with it.", "skipped": { "epf": "…" } }</code> &mdash; for <code>statutory</code>, when none of the four could be produced.</li>
+          <li><code>423</code> <code>{ "error": "…", "code": "payroll_vault_locked" }</code> &mdash; Payroll Vault is locked.</li>
+        </ul>
+<pre><code>curl "https://&lt;api-host&gt;/payroll/runs/month/2026/1/files/epf?runs=run_123,run_456" \
+  -H "Authorization: Bearer wp_live_xxx" -OJ
+
+curl "https://&lt;api-host&gt;/payroll/runs/month/2026/1/files/statutory?runs=run_123,run_456" \
+  -H "Authorization: Bearer wp_live_xxx" -D - -OJ</code></pre>
+      </section>
     </section>
 
     <!-- ───────────────────────── Documents ───────────────────────── -->

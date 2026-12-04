@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 67fc077
+  user-guide-covered-up-to: 8b1fb36
 -->
 <html lang="en">
 <head>
@@ -1964,6 +1964,24 @@
       <strong>Payroll summary for approval</strong> card. The run's name replaces the month in titles, confirmation
       questions and the <strong>Download files</strong> window, for example <em>November 2026 – Workers</em>. The
       <a href="#payroll-overview">Payroll Overview</a> adds the runs up too.</p>
+    <p><strong>Filing several runs together.</strong> Sometimes the agencies want one submission for the whole month
+      rather than one per run. On the <strong>&lt;Month&gt; — all runs</strong> row, press
+      <span class="btn-name">Combine files</span>. A window opens listing the month's runs.</p>
+    <ol class="steps">
+      <li><h4>Tick the runs to file together</h4>
+        <p>Approved runs are ticked for you. A run that isn't approved yet can't be ticked and says
+          <em>approve it first</em>; a run imported from your previous system can't be ticked either, because that system
+          filed it. Pick at least two runs — <span class="btn-name">Download</span> stays off until you do. Runs you
+          leave unticked still file on their own.</p></li>
+      <li><h4>Pick the file</h4>
+        <p>Choose <strong>All four files (ZIP)</strong>, <strong>EPF Contribution CSV</strong>,
+          <strong>SOCSO + EIS TXT (v1)</strong>, <strong>SOCSO + EIS + SKBBK TXT (ASSIST 2.0)</strong> or
+          <strong>PCB / MTD TXT (CP39)</strong>.</p></li>
+      <li><h4>Press Download</h4>
+        <p>You get one file for the runs you ticked, with each person once and the same figures as the runs' own files.
+          If a file in the ZIP can't be made (for example the PCB file when the employer tax number is missing), the window
+          lists which ones were left out; download each run's file on its own to see why.</p></li>
+    </ol>
 
     <figure class="shot" data-place="Paying a month in several runs">
       <div class="shot-grid" data-orient="screen">
@@ -2209,7 +2227,9 @@
       missed.</p>
     <p>If the month is paid in <a href="#payroll-split">several runs</a>, each run has its own files, and a named run's
       file names carry its name (letters and digits only), so you can tell the office staff's PCB file from the
-      workers'. The window is headed with the run's name too.</p>
+      workers'. The window is headed with the run's name too. To file two or more of the month's runs as one
+      submission instead, use <span class="btn-name">Combine files</span> on the month's
+      <a href="#payroll-split">all runs</a> row.</p>
     <p><strong>Manual Payments (Excel)</strong> is always offered. It lists everyone the bank file doesn't pay —
       other banks and e-wallets such as Merchantrade, cash, cheque, and anyone missing bank details — with account,
       amount and totals, so you can pay them yourself.</p>

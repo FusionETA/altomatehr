@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 67fc077
+// whats-new-covered-up-to: 8b1fb36
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,13 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-04",
+    new: [
+      admins("In Payroll, a month with several runs now has a Combine files button on its all-runs row. Tick the approved runs you submit together."),
+      admins("Download them as one EPF, SOCSO + EIS, PCB file, or all four in a zip. Runs left unticked still file on their own."),
+    ],
+  },
   {
     date: "2026-12-03",
     title: "Payroll Vault: fewer password prompts and clearer progress",
