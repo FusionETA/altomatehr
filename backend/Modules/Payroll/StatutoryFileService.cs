@@ -535,21 +535,63 @@ public class StatutoryFileService : IStatutoryFileService
             .Where(r => r.Source != Entities.PayrollRunSource.IMPORTED)
             .ToList();
         if (runs.Count == 0) return NotFound();
+        return await RenderSummaryOfRunsAsync(year, month, runs, xlsx,
+            $"{PayrollPeriodLabel.For(year, month)} – all runs", "All_Runs",
+            "Run payroll on at least one of this month's runs before downloading its summary.");
+    }
 
+    // The summary of SOME of a month's runs — the ones filed together (Combine
+    // files), so the summary checked matches the EPF / SOCSO / PCB files
+    // submitted. Same rules as the whole month's: a run not approved yet
+    // watermarks it; an imported run has none.
+    public async Task<StatutoryFileResult> RenderCombinedSummaryAsync(
+        int year, int month, IReadOnlyList<string> runIds, bool xlsx)
+    {
+        var ids = runIds.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal).ToList();
+        if (ids.Count < 2)
+            return StatutoryFileResult.Refused("Choose at least two of the month's runs to combine.");
+
+        var runs = new List<Entities.PayrollRun>();
+        foreach (var id in ids)
+        {
+            var run = await _runs.GetByIdAsync(id);
+            if (run is null) return NotFound();
+            if (run.PeriodYear != year || run.PeriodMonth != month)
+            {
+                return StatutoryFileResult.Refused(
+                    $"{PayrollPeriodLabel.ForRun(run)} isn't a run of {PayrollPeriodLabel.For(year, month)} — "
+                    + "only runs of the same month can be combined.");
+            }
+            if (RefuseIfImported(run) is { Error: { } why })
+                return StatutoryFileResult.Refused($"{PayrollPeriodLabel.ForRun(run)}: {why}");
+            runs.Add(run);
+        }
+        runs = [.. runs.OrderBy(r => r.RunNumber)];
+        return await RenderSummaryOfRunsAsync(year, month, runs, xlsx,
+            $"{PayrollPeriodLabel.For(year, month)} – {string.Join(" + ", runs.Select(RunName))}",
+            CombinedTag(runs, "_"),
+            "Run payroll on these runs before downloading their summary.");
+    }
+
+    // "Run 1" for the unnamed first run, else its name — for a summary's title.
+    private static string RunName(Entities.PayrollRun run) =>
+        string.IsNullOrWhiteSpace(run.Name) ? $"Run {run.RunNumber}" : run.Name.Trim();
+
+    // Several runs' summaries as one: rows and line items merged, as approved
+    // as the least-approved run, so one with a draft in it is watermarked.
+    private async Task<StatutoryFileResult> RenderSummaryOfRunsAsync(
+        int year, int month, IReadOnlyList<Entities.PayrollRun> runs, bool xlsx,
+        string periodLabel, string fileTag, string nothingRun)
+    {
         var summaries = new List<PayrollDocumentModel>();
         foreach (var run in runs)
         {
             var (summary, _) = await LoadSummaryAsync(run.Id);
             if (summary is not null) summaries.Add(summary);   // a run not yet run adds nothing
         }
-        if (summaries.Count == 0)
-        {
-            return StatutoryFileResult.Refused(
-                "Run payroll on at least one of this month's runs before downloading its summary.");
-        }
+        if (summaries.Count == 0) return StatutoryFileResult.Refused(nothingRun);
 
-        // The month as one run: as approved as its least-approved run, so a
-        // month with a draft in it is watermarked as one.
         var status = runs.Any(r => r.Status == Entities.PayrollRunStatus.DRAFT)
             ? Entities.PayrollRunStatus.DRAFT
             : runs.Any(r => r.Status == Entities.PayrollRunStatus.PENDING_APPROVAL)
@@ -568,7 +610,7 @@ public class StatutoryFileService : IStatutoryFileService
         var combined = summaries[0] with
         {
             Run = month1,
-            PeriodLabel = $"{PayrollPeriodLabel.For(year, month)} – all runs",
+            PeriodLabel = periodLabel,
             StatusLabel = StatusLabel(status),
             Rows = [.. summaries.SelectMany(s => s.Rows)
                 .OrderBy(r => r.EmployeeCode, StringComparer.InvariantCulture)],
@@ -576,7 +618,7 @@ public class StatutoryFileService : IStatutoryFileService
                 .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal),
         };
 
-        var fileName = $"Payroll_Summary_{MonthYear(month1)}_All_Runs{UnapprovedSuffix(month1)}";
+        var fileName = $"Payroll_Summary_{MonthYear(month1)}_{fileTag}{UnapprovedSuffix(month1)}";
         return xlsx
             ? new StatutoryFileResult(true, fileName + ".xlsx", PayrollSummaryXlsx.Render(combined),
                 PayrollSummaryXlsx.ContentType, null)

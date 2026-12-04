@@ -1279,6 +1279,41 @@ public class PayrollRunStateMachineTests : IDisposable
         Assert.Contains("pcb", zip.Included);
     }
 
+    // The summary of the runs filed together: only their people, named after
+    // them, and watermarked while one is still a draft.
+    [Fact]
+    public async Task ChosenRuns_HaveTheirOwnCombinedSummary()
+    {
+        var aisyah = AddEmployee("usr-1", "Aisyah");
+        var tan = AddEmployee("usr-2", "Tan");
+        var lim = AddEmployee("usr-3", "Lim");
+        var first = await NamedRunAsync(2026, 1, null, aisyah);
+        var workers = await NamedRunAsync(2026, 1, "Site Workers", tan);
+        var office = await NamedRunAsync(2026, 1, "Office", lim);
+        await SubmitAsync(first.Id);
+
+        string[] chosen = [first.Id, workers.Id];
+        var draft = await _statutory.RenderCombinedSummaryAsync(2026, 1, chosen, xlsx: false);
+        Assert.True(draft.Ok, draft.Error);
+        Assert.Equal("Payroll_Summary_January_2026_Run1_SiteWorkers_DRAFT.pdf", draft.FileName);
+
+        await SubmitAsync(workers.Id);
+        var xlsx = await _statutory.RenderCombinedSummaryAsync(2026, 1, chosen, xlsx: true);
+        Assert.True(xlsx.Ok, xlsx.Error);
+        Assert.Equal("Payroll_Summary_January_2026_Run1_SiteWorkers.xlsx", xlsx.FileName);
+        using var book = new ClosedXML.Excel.XLWorkbook(new MemoryStream(xlsx.Content!));
+        var text = string.Join("|", book.Worksheets.SelectMany(w => w.CellsUsed()).Select(c => c.GetString()));
+        Assert.Contains("AISYAH", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("TAN", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("LIM", text, StringComparison.OrdinalIgnoreCase);
+
+        Assert.False((await _statutory.RenderCombinedSummaryAsync(2026, 1, [first.Id], xlsx: false)).Ok);
+        // The whole month's summary is unchanged.
+        Assert.Equal("Payroll_Summary_January_2026_All_Runs_DRAFT.pdf",
+            (await _statutory.RenderMonthSummaryAsync(2026, 1, xlsx: false)).FileName);
+        _ = office;
+    }
+
     [Fact]
     public async Task CombiningRefuses_ADraft_AnotherMonth_OrFewerThanTwo()
     {
