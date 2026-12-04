@@ -40,7 +40,10 @@ public class EmployeePayrollService : IEmployeePayrollService
         var profile = await MyProfileAsync();
         if (profile is null) return [];
 
-        var rows = await _payslips.GetForEmployeeAsync(profile.Id);
+        // Approved isn't enough: the admin releases a run once they've checked it.
+        var rows = (await _payslips.GetForEmployeeAsync(profile.Id))
+            .Where(row => PayslipRelease.IsReleased(row.Run))
+            .ToList();
         RefuseIfSealedForMe(rows.Select(r => (object)r.Payslip));
 
         // Locked now, or locked before (they have a password, so copies they
@@ -133,7 +136,7 @@ public class EmployeePayrollService : IEmployeePayrollService
     // ─── Scoping ────────────────────────────────────────────────────────
 
     // The three ways this can fail — no such payslip, not the caller's, run
-    // not submitted — all return null on purpose. Distinguishing them would
+    // not approved and released — all return null on purpose. Distinguishing them would
     // tell someone probing ids that a payslip exists, which is already more
     // than they should learn.
     private async Task<Payslip?> MineAsync(string payslipId)
@@ -151,7 +154,7 @@ public class EmployeePayrollService : IEmployeePayrollService
             return null;
         }
 
-        if (run.Status != PayrollRunStatus.SUBMITTED) return null;
+        if (!PayslipRelease.IsReleased(run)) return null;
 
         // Theirs, and filed — but sealed by the Payroll Vault without a copy
         // they can open right now: say how to open it, never show its 0s.

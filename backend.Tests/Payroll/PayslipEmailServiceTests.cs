@@ -54,7 +54,7 @@ public class PayslipEmailServiceTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private async Task<PayrollRun> SeedRunAsync(PayrollRunStatus status)
+    private async Task<PayrollRun> SeedRunAsync(PayrollRunStatus status, bool released = true)
     {
         var run = new PayrollRun
         {
@@ -63,6 +63,7 @@ public class PayslipEmailServiceTests : IDisposable
             PeriodYear = 2026,
             PeriodMonth = 1,
             Status = status,
+            PayslipsReleasedAt = status == PayrollRunStatus.SUBMITTED && released ? DateTime.UtcNow : null,
         };
         _db.PayrollRuns.Add(run);
         await _db.SaveChangesAsync();
@@ -107,6 +108,24 @@ public class PayslipEmailServiceTests : IDisposable
 
         Assert.False(result.Ok);
         Assert.Contains("not been approved", result.Error);
+        Assert.Empty(_email.Sent);
+    }
+
+    // Emailing a payslip hands it to the employee, so it waits for release too.
+    [Fact]
+    public async Task Emailing_IsRefused_UntilThePayslipsAreReleased()
+    {
+        var run = await SeedRunAsync(PayrollRunStatus.SUBMITTED, released: false);
+        var payslip = await SeedPayslipAsync(run, "usr-1", "emp-1", "Aisyah");
+        await SeedMemberAsync("usr-1", "aisyah@example.com", "Aisyah");
+
+        var one = await _service.EmailPayslipAsync(run.Id, payslip.EmployeeProfileId);
+        var all = await _service.EmailPayslipsForRunAsync(run.Id);
+
+        Assert.False(one.Ok);
+        Assert.Contains("released", one.Error);
+        Assert.Equal(0, all.Sent);
+        Assert.Contains("released", all.Error);
         Assert.Empty(_email.Sent);
     }
 

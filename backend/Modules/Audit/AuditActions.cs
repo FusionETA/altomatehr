@@ -116,6 +116,7 @@ public static class AuditActions
     // question an audit of a filing actually asks.
     public const string PayrollRunSubmitForApproval = "payroll.run.submit-for-approval";
     public const string PayrollRunApprove = "payroll.run.approve";
+    public const string PayrollRunReleasePayslips = "payroll.run.release-payslips";
     public const string PayrollRunRejectApproval = "payroll.run.reject-approval";
     public const string PayrollRunLhdnReceipts = "payroll.run.lhdn-receipts";
     public const string PayrollRunRevertToDraft = "payroll.run.revert-to-draft";

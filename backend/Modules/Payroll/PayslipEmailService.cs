@@ -13,6 +13,10 @@ public class PayslipEmailService : IPayslipEmailService
         "This run has not been approved yet, so its figures can still change. "
         + "Submit and approve it before emailing payslips.";
 
+    private const string NotReleasedMessage =
+        "These payslips haven't been released to employees yet. "
+        + "Release them on the run first, then email them.";
+
     private readonly IPayslipRepository _payslips;
     private readonly IPayrollRunRepository _runs;
     private readonly IStatutoryFileService _statutory;
@@ -54,6 +58,8 @@ public class PayslipEmailService : IPayslipEmailService
         if (run is null) return new PayslipEmailResult(false, "Run not found.", NotFound: true);
         if (run.Status != PayrollRunStatus.SUBMITTED)
             return new PayslipEmailResult(false, NotSubmittedMessage);
+        if (!PayslipRelease.IsReleased(run))
+            return new PayslipEmailResult(false, NotReleasedMessage);
 
         var payslip = (await _payslips.GetForRunAsync(runId))
             .FirstOrDefault(p => p.EmployeeProfileId == employeeProfileId);
@@ -72,6 +78,8 @@ public class PayslipEmailService : IPayslipEmailService
         if (run is null) return new PayslipEmailBulkResult(0, [], "Run not found.", NotFound: true);
         if (run.Status != PayrollRunStatus.SUBMITTED)
             return new PayslipEmailBulkResult(0, [], NotSubmittedMessage);
+        if (!PayslipRelease.IsReleased(run))
+            return new PayslipEmailBulkResult(0, [], NotReleasedMessage);
 
         var payslips = await _payslips.GetForRunAsync(runId);
         var directory = await _employees.GetSnapshotAsync();

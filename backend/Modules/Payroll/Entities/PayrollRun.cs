@@ -119,6 +119,17 @@ public class PayrollRun : ITenantScoped, IVaultSealedEntity
     // on the next submission.
     public string? ApprovalRejectionReason { get; set; }
 
+    // ---- Release to employees ----
+    //
+    // Approval makes the figures final; release is what lets the employees see
+    // them. Separate so an admin can download and check the payslips after
+    // approval before anyone's Payslips page shows them. Null while unreleased.
+    // A revert clears it. Imported months need none (see PayslipRelease).
+    public DateTime? PayslipsReleasedAt { get; set; }
+
+    [MaxLength(64)]
+    public string? PayslipsReleasedById { get; set; }
+
     // ---- Generation / staleness ----
 
     // When payslips were last generated. Null means the run exists but has never

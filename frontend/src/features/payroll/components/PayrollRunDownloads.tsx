@@ -931,6 +931,11 @@ function DownloadsModal({ run, onClose }: { run: PayrollRun; onClose: () => void
                         Sends each employee their own payslip PDF by email. One address
                         bouncing does not stop the rest from going out.
                       </p>
+                      {!run.payslipsReleased ? (
+                        <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
+                          Release the payslips to employees first (the button on the run).
+                        </p>
+                      ) : null}
                       {emailError ? (
                         <p className="mt-1 text-xs font-medium text-destructive">{emailError}</p>
                       ) : emailResult ? (
@@ -958,7 +963,12 @@ function DownloadsModal({ run, onClose }: { run: PayrollRun; onClose: () => void
                     <button
                       type="button"
                       className={`${BUTTON_GHOST_SM} shrink-0`}
-                      disabled={emailBusy}
+                      disabled={emailBusy || !run.payslipsReleased}
+                      title={
+                        run.payslipsReleased
+                          ? undefined
+                          : "Release the payslips to employees first"
+                      }
                       onClick={() => void sendAllPayslips()}
                     >
                       {emailBusy ? (

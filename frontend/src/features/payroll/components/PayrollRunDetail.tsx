@@ -227,7 +227,8 @@ export function PayrollRunDetailView({
             payslips={payslips}
             categories={categories}
             onAdjust={setAdjusting}
-            canEmail={run.status === "SUBMITTED"}
+            canEmail={run.payslipsReleased}
+            approved={run.status === "SUBMITTED"}
           />
         }
         attention={

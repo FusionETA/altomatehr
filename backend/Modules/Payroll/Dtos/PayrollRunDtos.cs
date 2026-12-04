@@ -102,6 +102,13 @@ public class PayrollRunDto
     public DateTime? SubmittedAt { get; set; }
     public string? SubmittedById { get; set; }
 
+    // When the approved payslips were released to the employees, and by whom.
+    // Null while they can't see them yet. PayslipsReleased is the answer to
+    // "can employees see this run" (true for an imported month, which has no date).
+    public DateTime? PayslipsReleasedAt { get; set; }
+    public string? PayslipsReleasedById { get; set; }
+    public bool PayslipsReleased { get; set; }
+
     // Why an approver last sent this run back. Survives the return to DRAFT so
     // the submitter can see what to fix; cleared on the next submission.
     public string? ApprovalRejectionReason { get; set; }

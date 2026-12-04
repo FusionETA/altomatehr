@@ -3055,6 +3055,13 @@ namespace AltomateHR.Api.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)");
 
+                    b.Property<DateTime?>("PayslipsReleasedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("PayslipsReleasedById")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<DateTime?>("PcbReceiptDate")
                         .HasColumnType("datetime(6)");
 

@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { ArrowRight, CircleAlert, LoaderCircle } from "lucide-react";
+import { ArrowRight, CircleAlert, Eye, LoaderCircle } from "lucide-react";
 import {
   approvePayrollRun,
   deletePayrollRun,
   generatePayrollRun,
   getRevertImpact,
   rejectPayrollRun,
+  releasePayslips,
   revertPayrollRun,
   setPayrollRunSkipProration,
   submitPayrollRun,
@@ -15,6 +16,7 @@ import {
 import { BUTTON, BUTTON_DANGER, BUTTON_GHOST, HINT, LABEL, LINK_BUTTON, TEXTAREA, WARN_PANEL } from "../lib/ui";
 import { CheckBox } from "./PayrollCheckbox";
 import { useMyAccess } from "@/features/settings/lib/module-access";
+import { useConfirm } from "@/shared/components/ConfirmDialog";
 
 // WARN_PANEL's colours at a single line's weight — a reason next to a button,
 // not a panel of its own.
@@ -27,6 +29,9 @@ const BLOCKER_STRIP =
 //     ▲                      │                          │
 //     └───────reject─────────┘                          │
 //     └──────────────────revert──────────────────────────┘
+//
+// An approved run's payslips stay hidden from its employees until "Release
+// payslips", so the admin can download and check them first.
 //
 // Only the transitions the run can actually make are rendered. Showing a
 // disabled "Approve" on a draft invites the admin to hunt for why it is
@@ -57,6 +62,7 @@ export function PayrollRunActions({
   onViewAttention: () => void;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
   const [error, setError] = useState<string | null>(null);
   // Manage on Payroll, and — for an admin limited to some policies — a run of
   // only their people. Anyone else sees the run, not its buttons (the server
@@ -104,6 +110,17 @@ export function PayrollRunActions({
   // the strip below then asks for a re-run.
   async function toggleSkipProration(next: boolean) {
     const result = await run_("skip-proration", () => setPayrollRunSkipProration(run.id, next));
+    if (result) onChanged();
+  }
+
+  async function askRelease() {
+    const ok = await confirm({
+      title: `Release the ${run.label} payslips?`,
+      message: `Its ${run.employeeCount === 1 ? "employee sees their payslip" : `${run.employeeCount} employees see their payslips`} on their Payslips page from now on. Download and check them first if you haven't.`,
+      confirmLabel: "Release payslips",
+    });
+    if (!ok) return;
+    const result = await run_("release", () => releasePayslips(run.id));
     if (result) onChanged();
   }
 
@@ -240,18 +257,53 @@ export function PayrollRunActions({
         {/* An imported month is the previous system's history: it is corrected
             by re-importing it, never reverted (the server refuses that too). */}
         {run.status === "SUBMITTED" && run.source !== "IMPORTED" ? (
-          <button
-            type="button"
-            className={BUTTON_DANGER}
-            disabled={busy !== null}
-            onClick={() => void askRevert()}
-            data-track="payroll.run-revert"
-          >
-            {spinner("revert-impact")}
-            Revert to draft
-          </button>
+          <>
+            <button
+              type="button"
+              className={`${BUTTON_DANGER} max-sm:order-last max-sm:w-full`}
+              disabled={busy !== null}
+              onClick={() => void askRevert()}
+              data-track="payroll.run-revert"
+            >
+              {spinner("revert-impact")}
+              Revert to draft
+            </button>
+
+            {!run.payslipsReleased ? (
+              <button
+                type="button"
+                className={`${BUTTON} max-sm:w-full`}
+                disabled={busy !== null}
+                onClick={() => void askRelease()}
+                data-track="payroll.run-release-payslips"
+              >
+                {spinner("release") ?? <Eye className="size-4" aria-hidden />}
+                Release payslips to employees
+              </button>
+            ) : null}
+          </>
         ) : null}
       </div>
+
+      {run.status === "SUBMITTED" && run.source !== "IMPORTED" ? (
+        run.payslipsReleased ? (
+          <p className={HINT}>
+            Released to employees
+            {run.payslipsReleasedAt
+              ? ` on ${new Date(run.payslipsReleasedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
+              : ""}
+            . They can see and download their payslips.
+          </p>
+        ) : (
+          <div role="status" className={BLOCKER_STRIP}>
+            <CircleAlert className="size-4 shrink-0" aria-hidden />
+            <span className="min-w-[14rem] flex-1">
+              Approved, but employees can't see these payslips yet. Download and check them, then
+              release them.
+            </span>
+          </div>
+        )
+      ) : null}
 
       {run.status === "SUBMITTED" && run.source === "IMPORTED" ? (
         <p className={HINT}>
@@ -403,6 +455,7 @@ export function PayrollRunActions({
       ) : null}
 
       {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
+      {confirmDialog}
     </div>
   );
 }

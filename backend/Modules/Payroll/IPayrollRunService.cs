@@ -53,6 +53,9 @@ public interface IPayrollRunService
     // PENDING_APPROVAL → SUBMITTED.
     Task<PayrollRunSaveResult> ApproveAsync(string id);
 
+    // Lets the employees see an approved run's payslips (approval alone doesn't).
+    Task<PayrollRunSaveResult> ReleasePayslipsAsync(string id);
+
     // PENDING_APPROVAL → DRAFT, with a reason for the submitter.
     Task<PayrollRunSaveResult> RejectAsync(string id, string? reason);
 
