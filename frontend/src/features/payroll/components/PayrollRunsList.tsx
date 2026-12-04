@@ -20,7 +20,7 @@ import {
   type PayrollRun,
 } from "../api";
 import { SkeletonRows } from "@/shared/components/Skeleton";
-import { saveFile } from "@/shared/lib/api-client";
+import { ApiError, saveFile } from "@/shared/lib/api-client";
 import { CheckBox } from "./PayrollCheckbox";
 import { ModalPortal } from "./ModalPortal";
 import { PayrollSelect } from "./PayrollSelect";
@@ -788,7 +788,18 @@ function CombineFilesDialog({ runs, onClose }: { runs: PayrollRun[]; onClose: ()
         onClose();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not produce the file.");
+      // Nothing could be made: the server lists each file's reason.
+      const reasons =
+        err instanceof ApiError && err.body && typeof err.body === "object" && "skipped" in err.body
+          ? Object.entries((err.body as { skipped: Record<string, string> }).skipped)
+          : [];
+      const titles = new Map(COMBINABLE.map((o) => [o.file as string, o.title]));
+      setError(
+        [
+          err instanceof Error ? err.message : "Could not produce the file.",
+          ...reasons.map(([key, why]) => `• ${titles.get(key) ?? key}: ${why}`),
+        ].join("\n"),
+      );
     } finally {
       setBusy(false);
     }
@@ -860,7 +871,7 @@ function CombineFilesDialog({ runs, onClose }: { runs: PayrollRun[]; onClose: ()
           </div>
         </div>
 
-        {error ? <div className={ERROR_PANEL}>{error}</div> : null}
+        {error ? <div className={`${ERROR_PANEL} whitespace-pre-line`}>{error}</div> : null}
         {note ? <p className={HINT}>{note}</p> : null}
       </div>
 
