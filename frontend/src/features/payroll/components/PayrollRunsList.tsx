@@ -11,7 +11,9 @@ import {
 } from "lucide-react";
 import {
   createPayrollRun,
+  downloadCombinedFile,
   downloadMonthSummary,
+  type CombinableFile,
   getPayrollRunPicker,
   type PayrollPickerMember,
   type PayrollPickerPolicy,
@@ -694,6 +696,8 @@ function MonthRow({ runs }: { runs: PayrollRun[] }) {
     }
   }
 
+  const [combining, setCombining] = useState(false);
+
   return (
     <tr className="border-b border-border/40 bg-muted/30">
       <td className={TD}>
@@ -728,8 +732,153 @@ function MonthRow({ runs }: { runs: PayrollRun[] }) {
               {format === "pdf" ? "Summary" : "Excel"}
             </button>
           ))}
+          {allEmployees ? (
+            <button
+              type="button"
+              className={BUTTON_GHOST}
+              disabled={busy !== null}
+              onClick={() => setCombining(true)}
+              title="File some of this month's runs together: one EPF, SOCSO / EIS and PCB file for the runs you choose"
+            >
+              <Download className="size-4" aria-hidden />
+              Combine files
+            </button>
+          ) : null}
         </div>
+        {combining ? <CombineFilesDialog runs={runs} onClose={() => setCombining(false)} /> : null}
       </td>
     </tr>
+  );
+}
+
+const COMBINABLE: { file: CombinableFile; title: string; hint: string }[] = [
+  { file: "statutory", title: "All four files (ZIP)", hint: "EPF, SOCSO + EIS (v1), SOCSO + EIS + SKBBK, and PCB." },
+  { file: "epf", title: "EPF Contribution CSV", hint: "KWSP i-Akaun (Majikan)." },
+  { file: "socso-eis", title: "SOCSO + EIS TXT (v1)", hint: "PERKESO ASSIST, periods before Jun 2026." },
+  { file: "socso-eis-skbbk", title: "SOCSO + EIS + SKBBK TXT (ASSIST 2.0)", hint: "PERKESO ASSIST 2.0, from Jun 2026." },
+  { file: "pcb", title: "PCB / MTD TXT (CP39)", hint: "LHDN e-PCB." },
+];
+
+// Some of a month's runs filed as one submission: tick the runs, pick the
+// file. Approved runs only — a draft's figures can still change.
+function CombineFilesDialog({ runs, onClose }: { runs: PayrollRun[]; onClose: () => void }) {
+  const { periodYear: year, periodMonth: month, periodLabel } = runs[0];
+  const can = (run: PayrollRun) => run.status === "SUBMITTED" && run.source !== "IMPORTED";
+  const [chosen, setChosen] = useState<string[]>(() => runs.filter(can).map((r) => r.id));
+  const [file, setFile] = useState<CombinableFile>("statutory");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  const toggle = (id: string) =>
+    setChosen((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
+
+  async function download() {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      // In the order the runs are listed, so the file name reads the same way.
+      const ids = runs.filter((r) => chosen.includes(r.id)).map((r) => r.id);
+      const { file: result, skipped } = await downloadCombinedFile(year, month, ids, file);
+      saveFile(result);
+      if (skipped.length > 0) {
+        setNote(`Not in the zip (download each alone to see why): ${skipped.join(", ")}.`);
+      } else {
+        onClose();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not produce the file.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ModalPortal label="Combine statutory files" onClose={onClose}>
+      <header className="border-b border-border/70 px-6 py-4">
+        <h2 className="text-base font-semibold text-foreground">Combine statutory files — {periodLabel}</h2>
+        <p className={HINT}>
+          Tick the runs you submit together. They become one EPF, SOCSO / EIS and PCB file, each person
+          once, with the same figures as the runs&apos; own files. Runs left unticked still file on their own.
+        </p>
+      </header>
+
+      <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        <div>
+          <p className={LABEL}>Runs</p>
+          <div className="space-y-1.5">
+            {runs.map((run) => (
+              <div
+                key={run.id}
+                className={`flex items-center gap-3 rounded-2xl border border-border/60 px-3 py-2 ${can(run) ? "" : "opacity-60"}`}
+              >
+                <CheckBox
+                  checked={chosen.includes(run.id)}
+                  onChange={() => toggle(run.id)}
+                  disabled={!can(run) || busy}
+                  ariaLabel={`Include ${run.label}`}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium text-foreground">{run.label}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {run.employeeCount} {run.employeeCount === 1 ? "person" : "people"}
+                    {run.source === "IMPORTED"
+                      ? " · imported — filed by your previous system"
+                      : run.status !== "SUBMITTED"
+                        ? ` · ${statusLabels[run.status].toLowerCase()} — approve it first`
+                        : ""}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <p className={LABEL}>File</p>
+          <div className="space-y-1.5">
+            {COMBINABLE.map((option) => (
+              <label
+                key={option.file}
+                className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border/60 px-3 py-2 hover:bg-muted/40"
+              >
+                <input
+                  type="radio"
+                  name="combined-file"
+                  className="mt-1 accent-primary"
+                  checked={file === option.file}
+                  onChange={() => setFile(option.file)}
+                  disabled={busy}
+                />
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-foreground">{option.title}</span>
+                  <span className="block text-xs text-muted-foreground">{option.hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {error ? <div className={ERROR_PANEL}>{error}</div> : null}
+        {note ? <p className={HINT}>{note}</p> : null}
+      </div>
+
+      <footer className="flex justify-end gap-2 border-t border-border/70 px-6 py-4">
+        <button type="button" className={BUTTON_GHOST} onClick={onClose} disabled={busy}>
+          Close
+        </button>
+        <button
+          type="button"
+          className={BUTTON}
+          onClick={() => void download()}
+          disabled={busy || chosen.length < 2}
+          title={chosen.length < 2 ? "Choose at least two runs" : undefined}
+        >
+          {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
+          Download
+        </button>
+      </footer>
+    </ModalPortal>
   );
 }

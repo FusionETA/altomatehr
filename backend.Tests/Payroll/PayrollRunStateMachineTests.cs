@@ -1233,6 +1233,80 @@ public class PayrollRunStateMachineTests : IDisposable
         Assert.Equal("3161234567PR30012602.xlsx", workersFile.FileName);
     }
 
+    // Some of a month's runs filed as one: three runs, two of them to KWSP /
+    // PERKESO / LHDN in one upload. Each person once, the third run left out,
+    // and a name that can't be taken for either run's own file.
+    [Fact]
+    public async Task ChosenRuns_FileAsOneSubmission_WithEachPersonOnce()
+    {
+        var aisyah = AddEmployee("usr-1", "Aisyah");
+        var tan = AddEmployee("usr-2", "Tan");
+        var lim = AddEmployee("usr-3", "Lim");
+        // On the EPF file only with an EPF number.
+        aisyah.EpfNumber = "11111111";
+        tan.EpfNumber = "22222222";
+        lim.EpfNumber = "33333333";
+        await _db.SaveChangesAsync();
+        var first = await NamedRunAsync(2026, 1, null, aisyah);
+        var workers = await NamedRunAsync(2026, 1, "Site Workers", tan);
+        var office = await NamedRunAsync(2026, 1, "Office", lim);
+        foreach (var run in new[] { first, workers, office }) await SubmitAsync(run.Id);
+        _db.PayrollCompanyInfos.Single().EmployerTin = "E2481379160";   // the CP39 header refuses a placeholder
+        await _db.SaveChangesAsync();
+
+        string[] chosen = [first.Id, workers.Id];
+        var epf = await _statutory.RenderCombinedFileAsync(2026, 1, chosen, "epf");
+        Assert.True(epf.Ok, epf.Error);
+        Assert.EndsWith("_Run1_SiteWorkers.csv", epf.FileName);
+        var csv = System.Text.Encoding.UTF8.GetString(epf.Content!);
+        Assert.Contains("AISYAH", csv, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("TAN", csv, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("LIM", csv, StringComparison.OrdinalIgnoreCase);
+
+        // The same rows as the two runs' own files, together.
+        var alone = System.Text.Encoding.UTF8.GetString((await _statutory.RenderEpfCsvAsync(workers.Id)).Content!);
+        var tanRow = alone.Split('\n').Single(l => l.Contains("TAN", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(tanRow, csv);
+
+        var pcb = await _statutory.RenderCombinedFileAsync(2026, 1, chosen, "pcb");
+        Assert.True(pcb.Ok, pcb.Error);
+        Assert.Matches("^[A-Za-z0-9]+Run1SiteWorkers\\.txt$", pcb.FileName!);   // e-PCB: letters and digits only
+
+        var zip = await _statutory.RenderCombinedStatutoryZipAsync(2026, 1, chosen);
+        Assert.True(zip.Ok, zip.Error);
+        Assert.Equal("Statutory_January_2026_Run1_SiteWorkers.zip", zip.FileName);
+        Assert.Contains("epf", zip.Included);
+        Assert.Contains("pcb", zip.Included);
+    }
+
+    [Fact]
+    public async Task CombiningRefuses_ADraft_AnotherMonth_OrFewerThanTwo()
+    {
+        var aisyah = AddEmployee("usr-1", "Aisyah");
+        var tan = AddEmployee("usr-2", "Tan");
+        var lim = AddEmployee("usr-3", "Lim");
+        var first = await NamedRunAsync(2026, 1, null, aisyah);
+        var draft = await NamedRunAsync(2026, 1, "Workers", tan);
+        await SubmitAsync(first.Id);
+        var february = await NamedRunAsync(2026, 2, null, lim);
+        await SubmitAsync(february.Id);
+
+        var withDraft = await _statutory.RenderCombinedFileAsync(2026, 1, [first.Id, draft.Id], "epf");
+        Assert.False(withDraft.Ok);
+        Assert.Contains("Workers", withDraft.Error);
+        Assert.Contains("not been approved", withDraft.Error);
+
+        var otherMonth = await _statutory.RenderCombinedFileAsync(2026, 1, [first.Id, february.Id], "epf");
+        Assert.False(otherMonth.Ok);
+        Assert.Contains("same month", otherMonth.Error);
+
+        var one = await _statutory.RenderCombinedFileAsync(2026, 1, [first.Id, first.Id], "epf");
+        Assert.False(one.Ok);
+        Assert.Contains("at least two", one.Error);
+
+        Assert.False((await _statutory.RenderCombinedFileAsync(2026, 1, [first.Id, draft.Id], "bank-file")).Ok);
+    }
+
     // The month as a whole, for checking a split month: one summary across
     // its runs, watermarked while any of them is still a draft.
     [Fact]

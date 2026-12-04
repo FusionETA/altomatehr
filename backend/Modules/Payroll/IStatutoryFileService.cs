@@ -98,6 +98,18 @@ public interface IStatutoryFileService
     // result is a refusal carrying every reason, not an empty zip.
     Task<PayrollBundleResult> RenderStatutoryBundleAsync(string runId);
 
+    // Several of a month's runs filed as ONE submission — e.g. three runs, two
+    // of which go to KWSP / PERKESO / LHDN together. `file` is "epf",
+    // "socso-eis", "socso-eis-skbbk" or "pcb". The runs must all be this
+    // month's, approved, not imported, and at least two. A person is in one
+    // run a month, so nobody appears twice.
+    Task<StatutoryFileResult> RenderCombinedFileAsync(int year, int month, IReadOnlyList<string> runIds, string file) =>
+        Task.FromResult(StatutoryFileResult.Refused("Not available."));
+
+    // The four files above for those runs, in one zip.
+    Task<PayrollBundleResult> RenderCombinedStatutoryZipAsync(int year, int month, IReadOnlyList<string> runIds) =>
+        Task.FromResult(new PayrollBundleResult(false, null, null, [], new Dictionary<string, string>(), "Not available."));
+
     // The Allowance and Deduction reports in one zip, by the same rules. A
     // run with only one of the two zips that one, naming the other in
     // `Skipped`; with neither it is a refusal.
