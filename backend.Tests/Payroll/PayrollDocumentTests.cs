@@ -283,6 +283,30 @@ public class PayrollDocumentTests
         Assert.Equal(new PayrollSummaryPdf.BreakdownLine("Company car (BIK · non-cash)", 800m, false), line);
     }
 
+    // Someone paid at many outlets (ABPay posts each item once per outlet):
+    // 181 lines for Ayu's Clevemond in November 2026 — taller than a whole A3
+    // page. Their block can't be kept on one page, so it runs onto the next
+    // instead of failing the whole summary.
+    [Fact]
+    public void Summary_RendersAnEmployeeTooLongForOnePage()
+    {
+        var long1 = Payslip(name: "Clevemond");
+        var items = Enumerable.Range(1, 200).Select(i => new PayslipLineItem
+        {
+            PayslipId = long1.Id,
+            Kind = PayslipLineKind.ALLOWANCE,
+            Label = $"Travelling (OUTLET{i})",
+            Amount = 13m,
+            Category = PayrollAdjustmentCategories.AllowanceStandard,
+        }).ToList();
+        var model = Model([Row(payslip: long1, name: "Clevemond"), Row(name: "Bala", employeeCode: "E-002")]) with
+        {
+            LineItems = new Dictionary<string, IReadOnlyList<PayslipLineItem>> { [long1.Id] = items },
+        };
+
+        Assert.True(IsPdf(PayrollSummaryPdf.Render(model)));
+    }
+
     [Fact]
     public void Summary_RendersAnEmptyRun()
     {

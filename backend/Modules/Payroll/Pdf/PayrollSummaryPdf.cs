@@ -210,12 +210,22 @@ public static class PayrollSummaryPdf
                     foreach (var p in payslips)
                     {
                         var items = model.LineItems.GetValueOrDefault(p.Id) ?? [];
-                        body.Item().ShowEntire().Element(c => EmployeeRow(c, p, items, borne));
+                        // Kept whole on one page — unless it's longer than a
+                        // page holds (someone paid at dozens of outlets: 181
+                        // lines in Ayu's November 2026). ShowEntire threw for
+                        // that and failed the whole summary; such a block
+                        // starts where it is, its name with a few lines, and
+                        // runs on — no blank page in front of it.
+                        var block = body.Item();
+                        var kept = Breakdown(p, items).Count <= LinesKeptTogether
+                            ? block.PreventPageBreak()
+                            : block.EnsureSpace(120);
+                        kept.Element(c => EmployeeRow(c, p, items, borne));
                     }
                 });
             });
 
-            col.Item().PaddingTop(14).ShowEntire().Element(c => SummaryBlock(c, totals));
+            col.Item().PaddingTop(14).PreventPageBreak().Element(c => SummaryBlock(c, totals));
         });
     }
 
@@ -289,6 +299,10 @@ public static class PayrollSummaryPdf
             col.Item().AlignRight().Text(label).Style(HeadLabel);
             col.Item().PaddingTop(1.5f).AlignRight().Text(Fmt(total)).FontSize(8.5f).Bold();
         });
+
+    // Comfortably less than an A3-landscape page of breakdown lines, so a
+    // block this long is always kept whole and anything longer may split.
+    private const int LinesKeptTogether = 40;
 
     private static void EmployeeRow(
         IContainer container, Payslip p, IReadOnlyList<PayslipLineItem> items, bool borne) =>
