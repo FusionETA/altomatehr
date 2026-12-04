@@ -48,6 +48,20 @@ public class ProjectRenameTests
         Assert.Equal("Fusion Project", Assert.Single(audit.Written).Summary);
     }
 
+    // Xero names its projects; a rename here would be undone by the next sync.
+    [Fact]
+    public async Task AProjectFromXero_KeepsXerosName()
+    {
+        var (service, db, _) = Make();
+        var project = await AddAsync(db, "Outlet KK");
+        project.XeroTrackingOptionId = "opt-1";
+        await db.SaveChangesAsync();
+
+        var saved = await service.UpdateAsync(project.Id, new SaveProjectDto { Name = "Kota Kinabalu", LunchBreakMinutes = 60 });
+
+        Assert.Equal("Outlet KK", saved!.Name);
+    }
+
     private static (ProjectService, AppDbContext, FakeAuditService) Make()
     {
         var db = new AppDbContext(
