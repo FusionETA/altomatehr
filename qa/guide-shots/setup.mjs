@@ -329,6 +329,27 @@ const steps = {
     if (run) console.log("delete:", (await call(admin, "DELETE", `/payroll/runs/${run.id}`)).status);
   },
 
+  // Approve the January 2027 draft WITHOUT releasing it (needs payroll-draft first),
+  // for the "Release payslips" shot. `payroll-approved-undo` reverts it to a draft.
+  "payroll-approved": async () => {
+    const admin = await demoAdmin();
+    const runs = (await call(admin, "GET", "/payroll/runs")).data ?? [];
+    const run = runs.find((r) => r.periodYear === 2027 && r.periodMonth === 1);
+    if (!run) { console.log("no January 2027 run"); return; }
+    for (const step of ["submit", "approve"]) {
+      const r = await call(admin, "POST", `/payroll/runs/${run.id}/${step}`);
+      console.log(step + ":", r.status, r.status === 200 ? "ok" : JSON.stringify(r.data));
+    }
+  },
+  "payroll-approved-undo": async () => {
+    const admin = await demoAdmin();
+    const runs = (await call(admin, "GET", "/payroll/runs")).data ?? [];
+    const run = runs.find((r) => r.periodYear === 2027 && r.periodMonth === 1);
+    if (!run) return;
+    const r = await call(admin, "POST", `/payroll/runs/${run.id}/revert`, {});
+    console.log("revert:", r.status, r.status === 200 ? "ok" : JSON.stringify(r.data));
+  },
+
   // Put the demo back as it was: delete the January 2027 draft.
   "payroll-draft-remove": async () => {
     const admin = await demoAdmin();

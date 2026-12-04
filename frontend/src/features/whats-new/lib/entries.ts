@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 9799f98
+// whats-new-covered-up-to: fbd8d2b
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -31,16 +31,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-04",
     new: [
-      admins("In Payroll, a month with several runs now has a Combine files button on its all-runs row. Tick the approved runs you submit together, or a draft run for a summary."),
-      admins("Download them as one EPF, SOCSO + EIS, PCB file, all four in a zip, or a payroll summary (PDF or Excel) to check them against. Runs left unticked still file on their own."),
-      admins("In Settings → Projects, a project now has a Project name field, so you can rename a project you created. Save keeps the new name."),
-      admins("A project from Xero stays named by Xero. To rename it, change the name in Xero, then press Sync from Xero."),
+      admins("In Payroll, a month with several runs has a Combine files button. Tick the runs to get one EPF, SOCSO + EIS or PCB file, a zip of all four, or a summary."),
+      admins("In Settings → Projects, you can now rename a project you created in its Project name field. A project from Xero keeps Xero's name, so rename it in Xero and press Sync from Xero."),
       admins("After a rename, update the name in ABPay timesheet outlets and payroll journal split rules too. They find projects by name."),
+    ],
+    improved: [
+      admins("On an approved payroll run, press Release payslips to employees once you've downloaded and checked them. Until then, employees can't see its payslips, and emailing waits too."),
+      admins("Reverting a run to draft takes its release back. Runs approved before this update and imported months stay visible to employees."),
+      "Payslips for an approved month appear once your admin releases them. Your Form EA for a year appears once every approved month of that year is released.",
     ],
     fixed: [
       admins("Saving a project straight after opening it could clear its sites and allowed IPs. Save now waits until they've loaded."),
-      admins("The payroll summary PDF no longer fails to download when someone is paid at many outlets. Their long list of lines carries on to the next page."),
-      admins("On a payroll run's Payslips table, the frozen Total cell is now solid, so totals no longer show through it when you scroll sideways."),
+      admins("The payroll summary PDF no longer fails for someone paid at many outlets, and totals no longer show through the frozen Total cell on the Payslips table."),
     ],
   },
   {

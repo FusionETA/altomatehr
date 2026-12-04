@@ -459,7 +459,10 @@
         specific employee's payslips as an integrator, use the admin endpoints on the
         <a href="payroll-runs.html">Payroll runs</a> page; for one employee's Form EA, use the
         <code>EA</code> kind under
-        <a href="employees.html#lhdn-forms">Employees &rarr; LHDN forms</a>. These endpoints also need the
+        <a href="employees.html#lhdn-forms">Employees &rarr; LHDN forms</a>. For a real employee login these endpoints only show a run
+        once it is approved <em>and</em> released
+        (<a href="payroll-runs.html#release-payslips">release-payslips</a>; imported months count as released),
+        and the Form EA for a year waits until every approved month of that year is released. These endpoints also need the
         org's plan to include <strong>Payroll</strong>, like the rest of this page.
       </div>
 
