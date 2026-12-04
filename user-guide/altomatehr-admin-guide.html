@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 8b1fb36
+  user-guide-covered-up-to: 3126b3a
 -->
 <html lang="en">
 <head>
@@ -551,12 +551,17 @@
       <li><h4>Projects</h4>
         <p>Your work sites. Open a project with <span class="btn-name">Edit</span> to set:</p>
         <ul>
+          <li><strong>Project name</strong> — the field at the top. You can change it for projects created in
+            AltomateHR. A project that comes from Xero is locked, with a note to rename it in Xero and then press
+            <span class="btn-name">Sync from Xero</span>. After a rename, use the new name in ABPay timesheets
+            (the Outlet) and in payroll split rules too, because they find projects by name.</li>
           <li><strong>Geofenced sites</strong> — one or more locations; <span class="btn-name">Use my location</span>
             fills in where you're standing.</li>
           <li><strong>IP allowlist</strong> — office networks (<span class="btn-name">Use my IP</span>). Only checked for
             employees whose policy requires it.</li>
           <li><strong>Work schedule</strong> — hours and working days that override the company default for this site.</li>
         </ul>
+        <p>Press <span class="btn-name">Save</span> once: it saves the name, sites, allowlist and schedule together.</p>
         <p><strong>Active</strong> and <strong>Archived</strong> tabs keep old sites out of the way. With Xero connected, a site you archive stays archived after a sync. The
           <strong>Geofence radius</strong> card sets how close counts as on-site (200 m by default).</p></li>
       <li><h4>Work Schedule</h4>
