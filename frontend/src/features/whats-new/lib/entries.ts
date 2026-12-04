@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 3126b3a
+// whats-new-covered-up-to: 5e1c26b
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -31,8 +31,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-04",
     new: [
-      admins("In Payroll, a month with several runs now has a Combine files button on its all-runs row. Tick the approved runs you submit together."),
-      admins("Download them as one EPF, SOCSO + EIS, PCB file, or all four in a zip. Runs left unticked still file on their own."),
+      admins("In Payroll, a month with several runs now has a Combine files button on its all-runs row. Tick the approved runs you submit together, or a draft run for a summary."),
+      admins("Download them as one EPF, SOCSO + EIS, PCB file, all four in a zip, or a payroll summary (PDF or Excel) to check them against. Runs left unticked still file on their own."),
       admins("In Settings → Projects, a project now has a Project name field, so you can rename a project you created. Save keeps the new name."),
       admins("A project from Xero stays named by Xero. To rename it, change the name in Xero, then press Sync from Xero."),
       admins("After a rename, update the name in ABPay timesheet outlets and payroll journal split rules too. They find projects by name."),
