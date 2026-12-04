@@ -305,12 +305,20 @@
         </div>
         <p>
           Renames and/or updates a project. This is a full replace, not a merge: every
-          scalar field is overwritten with what's sent, and <code>geofencePoints</code> /
+          scalar field is overwritten with what's sent (except <code>name</code>, see below), and <code>geofencePoints</code> /
           <code>allowedIpEntries</code> are each replaced wholesale — what you send IS the
           list afterwards, so an empty array clears it.
         </p>
         <h3>Request</h3>
         <p>Same body as <a href="#create-project">create</a>, geofence sites and allowlist included.</p>
+        <div class="callout warn">
+          <strong><code>name</code> is not always overwritten.</strong> It is trimmed first.
+          If the trimmed value is blank (spaces pass the required check), the existing name is
+          kept. For a project that comes from Xero (it has a Xero project or tracking option
+          link), the existing name is always kept, whatever <code>name</code> you send, because
+          every Xero sync rewrites it. The request still returns <code>200</code>; check the
+          returned <code>name</code> to see what was saved.
+        </div>
         <div class="callout">
           <code>geofencePoints</code> order is behaviour, not presentation: the clock-in
           distance check walks the array in order and the first site inside its radius
