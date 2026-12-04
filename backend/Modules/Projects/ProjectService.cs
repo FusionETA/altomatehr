@@ -118,7 +118,9 @@ public class ProjectService : IProjectService
         var project = await _repo.GetByIdAsync(id);
         if (project is null) return null;
 
-        project.Name = dto.Name;
+        // A rename: trimmed, and never to nothing (spaces pass [Required]).
+        var previousName = project.Name;
+        if (dto.Name.Trim() is { Length: > 0 } name) project.Name = name;
         project.Location = dto.Location;
         project.Latitude = dto.Latitude;
         project.Longitude = dto.Longitude;
@@ -138,12 +140,13 @@ public class ProjectService : IProjectService
         // able to place on a timeline.
         await _audit.WriteAsync(new AuditEvent(
             AuditActions.ProjectUpdate,
-            project.Name,
+            previousName == project.Name ? project.Name : $"{previousName} → {project.Name}",
             TargetType: "Project",
             TargetId: project.Id,
             Metadata: new
             {
                 project.Name,
+                PreviousName = previousName == project.Name ? null : previousName,
                 project.Latitude,
                 project.Longitude,
                 project.AllowedIps,
