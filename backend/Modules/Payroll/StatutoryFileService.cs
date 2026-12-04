@@ -144,6 +144,139 @@ public class StatutoryFileService : IStatutoryFileService
                ?? Tagged(render(payload), payload.Run);
     }
 
+    // ─── Several runs as one submission ─────────────────────────────────
+    //
+    // A month split into runs (one per staff group) is still one employer's
+    // month to KWSP, PERKESO and LHDN, and a company may want some of its
+    // runs filed together — three runs, two of them in one upload. The rows
+    // are the runs' own rows, merged: each figure is still the approved
+    // payslip's, and a person is in at most one run a month, so nobody is
+    // filed twice.
+
+    // The files that can be combined, by their zip keys.
+    public static readonly string[] CombinableFiles = ["epf", "socso-eis", "socso-eis-skbbk", "pcb"];
+
+    private sealed record CombinedPayload(
+        StatutoryRunPayload Payload,
+        IReadOnlyDictionary<string, IReadOnlyList<Entities.PayslipLineItem>> LineItems,
+        IReadOnlyList<Entities.PayrollRun> Runs);
+
+    public async Task<StatutoryFileResult> RenderCombinedFileAsync(
+        int year, int month, IReadOnlyList<string> runIds, string file)
+    {
+        if (!CombinableFiles.Contains(file, StringComparer.Ordinal)) return NotFound();
+        var (combined, refused) = await LoadCombinedAsync(year, month, runIds);
+        return refused ?? RenderCombined(file, combined!);
+    }
+
+    public async Task<PayrollBundleResult> RenderCombinedStatutoryZipAsync(
+        int year, int month, IReadOnlyList<string> runIds)
+    {
+        var (combined, refused) = await LoadCombinedAsync(year, month, runIds);
+        if (refused is not null)
+            return new PayrollBundleResult(false, null, null, [], new Dictionary<string, string>(), refused.Error);
+
+        var (content, included, skipped) =
+            await ZipAsync(CombinableFiles, file => Task.FromResult(RenderCombined(file, combined!)));
+        if (included.Count == 0)
+        {
+            return new PayrollBundleResult(false, null, null, included, skipped,
+                "None of the statutory files could be produced for these runs. Each file's reason is listed with it.");
+        }
+        var name = $"Statutory_{MonthYear(combined!.Payload.Run)}_{CombinedTag(combined.Runs, "_")}.zip";
+        return new PayrollBundleResult(true, name, content, included, skipped, null);
+    }
+
+    private static StatutoryFileResult RenderCombined(string file, CombinedPayload combined)
+    {
+        var result = file switch
+        {
+            "epf" => EpfContributionCsv.Render(combined.Payload, DateOnly.FromDateTime(DateTime.UtcNow), combined.LineItems),
+            "socso-eis" => PerkesoContributionTxt.Render(combined.Payload, PerkesoLayout.SocsoEis, combined.LineItems),
+            "socso-eis-skbbk" => PerkesoContributionTxt.Render(combined.Payload, PerkesoLayout.SocsoEisSkbbk, combined.LineItems),
+            "pcb" => PcbCp39Txt.Render(combined.Payload),
+            _ => NotFound(),
+        };
+        return CombinedTagged(result, combined.Runs);
+    }
+
+    // The runs, checked and merged — or why not.
+    private async Task<(CombinedPayload? Combined, StatutoryFileResult? Refused)> LoadCombinedAsync(
+        int year, int month, IReadOnlyList<string> runIds)
+    {
+        var ids = runIds.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal).ToList();
+        if (ids.Count < 2)
+            return (null, StatutoryFileResult.Refused("Choose at least two of the month's runs to combine."));
+
+        var payloads = new List<StatutoryRunPayload>();
+        var lineItems = new Dictionary<string, IReadOnlyList<Entities.PayslipLineItem>>(StringComparer.Ordinal);
+        foreach (var id in ids)
+        {
+            var payload = await LoadAsync(id);
+            if (payload is null) return (null, NotFound());
+            var run = payload.Run;
+            if (run.PeriodYear != year || run.PeriodMonth != month)
+            {
+                return (null, StatutoryFileResult.Refused(
+                    $"{PayrollPeriodLabel.ForRun(run)} isn't a run of {PayrollPeriodLabel.For(year, month)} — "
+                    + "only runs of the same month can be filed together."));
+            }
+            if ((RefuseUnlessApproved(run) ?? RefuseIfImported(run)) is { Error: { } why })
+                return (null, StatutoryFileResult.Refused($"{PayrollPeriodLabel.ForRun(run)}: {why}"));
+
+            payloads.Add(payload);
+            foreach (var (payslipId, items) in await LineItemsByPayslipAsync(id)) lineItems[payslipId] = items;
+        }
+
+        var runs = payloads.Select(p => p.Run).OrderBy(r => r.RunNumber).ToList();
+        // The month, as the files print it — every run here is approved.
+        var month1 = new Entities.PayrollRun
+        {
+            Id = string.Empty,
+            OrganizationId = runs[0].OrganizationId,
+            PeriodYear = year,
+            PeriodMonth = month,
+            Status = Entities.PayrollRunStatus.SUBMITTED,
+            SubmittedAt = runs.Max(r => r.SubmittedAt),
+        };
+        var merged = new StatutoryRunPayload
+        {
+            Run = month1,
+            CompanyInfo = payloads[0].CompanyInfo,
+            Rows = InFilingOrder(payloads.SelectMany(p => p.Rows)),
+        };
+        return (new CombinedPayload(merged, lineItems, runs), null);
+    }
+
+    // Stable order so regenerating a file produces the same bytes.
+    // Culture-aware like the previous system's localeCompare, so the rows come
+    // out in the order it filed them ("emp2" beside "EMP1"). Ties fall back to
+    // the snapshot employee number — the order the previous system loaded
+    // payslips in before its stable sort.
+    private static List<StatutoryEmployeeRow> InFilingOrder(IEnumerable<StatutoryEmployeeRow> rows) =>
+        rows.OrderBy(r => r.EmployeeCode, StringComparer.InvariantCulture)
+            .ThenBy(r => r.Payslip.SnapshotEmployeeNumber, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(r => r.EmployeeName, StringComparer.Ordinal)
+            .ToList();
+
+    // Every combined run's name, so the file can't be mistaken for one run's
+    // ("…_Run1_Workers.csv"); an unnamed first run is "Run1".
+    private static string CombinedTag(IEnumerable<Entities.PayrollRun> runs, string separator) =>
+        string.Join(separator, runs.Select(r =>
+            PayrollPeriodLabel.FileTag(r) is { Length: > 0 } tag ? tag : $"Run{r.RunNumber}"));
+
+    // As Tagged, with the combined runs' names. A letters-and-digits name
+    // (CP39 — LHDN's e-PCB refuses anything else) gets them run together.
+    private static StatutoryFileResult CombinedTagged(StatutoryFileResult result, IReadOnlyList<Entities.PayrollRun> runs)
+    {
+        if (!result.Ok || result.FileName is not { } name) return result;
+        var dot = name.LastIndexOf('.');
+        var (stem, ext) = dot < 0 ? (name, "") : (name[..dot], name[dot..]);
+        var alnum = stem.All(char.IsAsciiLetterOrDigit);
+        return result with { FileName = $"{stem}{(alnum ? "" : "_")}{CombinedTag(runs, alnum ? "" : "_")}{ext}" };
+    }
+
     // ─── Documents ──────────────────────────────────────────────────────
 
     public async Task<StatutoryFileResult> RenderPayslipPdfAsync(
@@ -921,21 +1054,13 @@ public class StatutoryFileService : IStatutoryFileService
             {
                 HadMtdThisYear = ytd.GetValueOrDefault(p.EmployeeProfileId)?.Pcb > 0m,
             })
-            // Stable order so regenerating a file produces the same bytes.
-            // Culture-aware like the previous system's localeCompare, so the
-            // rows come out in the order it filed them ("emp2" beside "EMP1").
-            // Ties fall back to the snapshot employee number — the order the
-            // previous system loaded payslips in before its stable sort.
-            .OrderBy(r => r.EmployeeCode, StringComparer.InvariantCulture)
-            .ThenBy(r => r.Payslip.SnapshotEmployeeNumber, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.EmployeeName, StringComparer.Ordinal)
             .ToList();
 
         return new StatutoryRunPayload
         {
             Run = run,
             CompanyInfo = companyInfo,
-            Rows = rows,
+            Rows = InFilingOrder(rows),
         };
     }
 

@@ -839,6 +839,27 @@ export const downloadStatutoryZip = async (runId: string) => {
   return { file, skipped };
 };
 
+// Several of a month's approved runs filed as ONE statutory file — for a
+// company that submits some of its runs together. "statutory" is all four in
+// a zip (with any that couldn't be made listed in `skipped`).
+export type CombinableFile = "statutory" | "epf" | "socso-eis" | "socso-eis-skbbk" | "pcb";
+
+export const downloadCombinedFile = async (
+  year: number,
+  month: number,
+  runIds: string[],
+  file: CombinableFile,
+) => {
+  const result = await download(
+    `/payroll/runs/month/${year}/${month}/files/${file}?runs=${encodeURIComponent(runIds.join(","))}`,
+    file === "statutory" ? "Statutory.zip" : file === "epf" ? "EPF_iAkaun.csv" : `${file}.txt`,
+  );
+  const skipped = (result.headers?.get("X-Bundle-Skipped") ?? "")
+    .split(",")
+    .filter((key) => key.length > 0);
+  return { file: result, skipped };
+};
+
 // ─── The payroll roster ───────────────────────────────────────────────
 
 export type PaymentMethod = "BANK_TRANSFER" | "OTHER_TRANSFER" | "CASH" | "CHEQUE";
