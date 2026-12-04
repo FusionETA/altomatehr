@@ -736,6 +736,18 @@ const admin = {
     await settle(page, 800);
     await shoot(page, "admin", "loans");
   },
+  // An approved run whose payslips aren't released yet (node setup.mjs payroll-draft
+  // then payroll-approved first; payroll-approved-undo, payroll-draft-remove afterwards).
+  "payroll-release-payslips": async (page) => {
+    await inDemoCo(page);
+    await go(page, "payroll");
+    await clickText(page, "Payroll runs");
+    await clickText(page, "January 2027");
+    await page.getByText("employees can't see these payslips yet").first().waitFor({ timeout: 20000 });
+    await settle(page);
+    await scrollTo(page, "employees can't see these payslips yet", 200);
+    await shoot(page, "admin", "payroll-release-payslips");
+  },
   "payroll-downloads": async (page) => {
     await inDemoCo(page);
     await go(page, "payroll");

@@ -110,7 +110,15 @@ public static class DemoPayrollSeeder
                 return;
             }
 
-            logger.LogInformation("Demo payroll: seeded and approved {Period}", label);
+            // Demo months are ones the employee should see on their Payslips page.
+            var released = await runs.ReleasePayslipsAsync(created.Run.Id);
+            if (!released.Ok)
+            {
+                logger.LogWarning("Demo payroll: could not release {Period}: {Error}", label, released.Error);
+                return;
+            }
+
+            logger.LogInformation("Demo payroll: seeded, approved and released {Period}", label);
         }
     }
 

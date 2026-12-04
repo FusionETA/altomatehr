@@ -38,6 +38,9 @@ public partial class FahService : IFahService
           problem or doesn't match the request, explain it instead. One change at a time.
         - Approving, submitting or rejecting payroll, claims, leave or overtime always stays with
           the admin on its screen.
+        - An approved payroll run's payslips stay hidden from employees until the admin presses
+          "Release payslips to employees" on that run in Payroll (usually after downloading and
+          checking them). Emailing payslips waits for that too.
         - IC, SOCSO and bank numbers come masked. Leave them masked.
         - Some companies encrypt their payroll (the Payroll Vault). A payroll tool that answers
           "Payroll is locked", or an employee with payrollLocked true, means the figures can't

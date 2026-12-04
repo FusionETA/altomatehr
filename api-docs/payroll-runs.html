@@ -100,6 +100,13 @@
           (see <a href="#revert">Revert</a>). An <code>IMPORTED</code> month (seeded by the
           <a href="payroll.html#ytd-import">YTD import</a>) is never part of that cascade and cannot be reverted
           or generated itself &mdash; import it again to correct it.</li>
+        <li><strong>Approved is not released.</strong> Approving a run makes its figures final but does not
+          show the payslips to employees. An admin calls
+          <a href="#release-payslips"><code>POST /{id}/release-payslips</code></a> once the payslips have
+          been checked; until then the employee <code>/payslips</code> endpoints (Payslips, PDF, TP1) treat the
+          run as absent, the two <a href="#emailing">payslip email</a> routes answer <code>409</code>, and the
+          employee's Form EA for that year waits (see <a href="#release-payslips">Release</a>). An
+          <code>IMPORTED</code> month counts as released without a date. Reverting a run clears its release.</li>
         <li><strong>Statutory files, the bank file, the run reports and payslip emails all require
           SUBMITTED.</strong> Two exceptions: the single payslip PDF and the
           <a href="#doc-summary">run summary</a> (PDF or Excel) can be downloaded before approval, as
@@ -474,6 +481,8 @@ curl -X PATCH https://&lt;api-host&gt;/payroll/runs/run_123 \
             <tr><td><code>label</code></td><td>string</td><td>The label to show when a month has several runs: <code>"October 2026 &ndash; Workers"</code> (an en dash), or just the month when the run is unnamed. Also what <code>alsoReverted</code>, <code>attachedToRunPeriod</code> and the run's own documents use.</td></tr>
             <tr><td><code>runNumber</code></td><td>number</td><td>1 for the month's first run, 2 for the next, and so on. Not reused while a later run exists. Used for a bank file's batch id or sequence number (Maybank, Public Bank) and the file-name tag of an unnamed later run.</td></tr>
             <tr><td><code>status</code></td><td>string</td><td><code>"DRAFT"</code> · <code>"PENDING_APPROVAL"</code> · <code>"SUBMITTED"</code>.</td></tr>
+            <tr><td><code>payslipsReleasedAt</code> / <code>payslipsReleasedById</code></td><td>string or null</td><td>When the approved payslips were released to employees (ISO 8601) and the user id of who released them. <code>null</code> until released, and again after a <a href="#revert">revert</a>. An imported month has no date.</td></tr>
+            <tr><td><code>payslipsReleased</code></td><td>boolean</td><td>Whether employees can see this run's payslips: the run is <code>SUBMITTED</code> and either released or <code>IMPORTED</code>. Use this rather than testing the date.</td></tr>
             <tr><td><code>source</code></td><td>string</td><td><code>"COMPUTED"</code> (the normal path) or <code>"IMPORTED"</code> (seeded from a migration — its statutory files, bank file and run reports are refused; its payslips are still downloadable).</td></tr>
             <tr><td><code>skipProration</code></td><td>boolean</td><td>True when the pay figures are final and joiners/leavers are not prorated. See <a href="#update">PATCH</a>.</td></tr>
             <tr><td><code>hasPeopleOutsideYourAccess</code></td><td>boolean</td><td>True when the caller is an admin limited to some policies and the run holds anyone outside them (or has no roster, i.e. the whole company): they may view it but not change it &mdash; see <a href="#limited-admins">Callers limited to some policies</a>. Always <code>false</code> for an API key. Filled in on the list and on the run inside run detail; any other response that returns a run leaves it <code>false</code>.</td></tr>
@@ -789,6 +798,43 @@ curl -X PATCH https://&lt;api-host&gt;/payroll/runs/run_123 \
   -H "Authorization: Bearer wp_live_xxx"</code></pre>
       </section>
 
+      <section class="endpoint" id="release-payslips">
+        <div class="endpoint-head">
+          <span class="method post">POST</span>
+          <span class="path">/payroll/runs/{id}/release-payslips</span>
+          <span class="tag scope">payroll:write</span>
+        </div>
+        <p>
+          Let employees see an approved run's payslips. Approval alone does not, so the payslips can be
+          downloaded and checked first. No request body.
+        </p>
+        <div class="callout warn">
+          <strong>What release unlocks.</strong> Until a run is released, the employee
+          <code>/payslips</code> endpoints (list, detail, PDF, TP1) leave it out, and
+          <a href="#email-payslip"><code>POST …/documents/payslip/{employeeProfileId}/email</code></a> and
+          <a href="#email-run-payslips"><code>POST …/email-payslips</code></a> answer <code>409</code>. An
+          employee's Form EA for a year adds up every approved month, so it is not offered
+          (<code>available: false</code> in the list, refused when rendered) while <em>any</em> approved
+          month of that year is unreleased, and a year with no released payslip is not listed at all.
+          Release the whole year's months to let it through.
+        </div>
+        <p>
+          <strong>Idempotent:</strong> releasing an already released run (or an <code>IMPORTED</code> one)
+          returns <code>200</code> with the run unchanged, keeping the first release date and user. It is
+          audited once. <a href="#revert">Reverting</a> the run clears the release, so release it again after
+          re-approving.
+        </p>
+        <h3>Response <code>200</code></h3>
+        <p>The updated <a href="#run-object">run object</a>, with <code>payslipsReleased: true</code> and <code>payslipsReleasedAt</code> set.</p>
+        <h3>Errors</h3>
+        <ul>
+          <li><code>404</code> — no such run, or one outside a limited admin's scope.</li>
+          <li><code>409</code> <code>{ "error": "Approve this run before releasing its payslips to employees." }</code> — the run is not <code>SUBMITTED</code>.</li>
+        </ul>
+<pre><code>curl -X POST https://&lt;api-host&gt;/payroll/runs/run_123/release-payslips \
+  -H "Authorization: Bearer wp_live_xxx"</code></pre>
+      </section>
+
       <section class="endpoint" id="reject">
         <div class="endpoint-head">
           <span class="method post">POST</span>
@@ -825,7 +871,7 @@ curl -X PATCH https://&lt;api-host&gt;/payroll/runs/run_123 \
           <span class="tag scope">payroll:write</span>
         </div>
         <p>
-          SUBMITTED → DRAFT. <strong>Cascades</strong>: every later SUBMITTED run (a later month, same year)
+          SUBMITTED → DRAFT, and clears <code>payslipsReleasedAt</code>/<code>payslipsReleasedById</code>. <strong>Cascades</strong>: every later SUBMITTED run (a later month, same year)
           that shares a person with this one is reverted too, because their year-to-date figures were computed
           off this one. The reach is <strong>transitive</strong>: runs are walked in month order, and once a run
           is caught, its people count too. A September run for Ali reaches an October run for Ali and Ben, which
@@ -2043,7 +2089,7 @@ curl "https://&lt;api-host&gt;/payroll/runs/run_123/documents/bank-file?paymentD
         <h3>Errors</h3>
         <ul>
           <li><code>404</code> <code>{ "error": "…" }</code> — no such run, or no payslip for that employee on this run.</li>
-          <li><code>409</code> <code>{ "error": "…" }</code> — the run exists but can't be emailed yet: not <code>SUBMITTED</code>, or no email address on file for that employee.</li>
+          <li><code>409</code> <code>{ "error": "…" }</code> — the run exists but can't be emailed yet: not <code>SUBMITTED</code>, not yet <a href="#release-payslips">released</a> (<code>"These payslips haven't been released to employees yet. Release them on the run first, then email them."</code>), or no email address on file for that employee.</li>
         </ul>
 <pre><code>curl -X POST https://&lt;api-host&gt;/payroll/runs/run_123/documents/payslip/emp_123/email \
   -H "Authorization: Bearer wp_live_xxx"</code></pre>
@@ -2070,7 +2116,7 @@ curl "https://&lt;api-host&gt;/payroll/runs/run_123/documents/bank-file?paymentD
         <h3>Errors</h3>
         <ul>
           <li><code>404</code> <code>{ "error": "…" }</code> — no such run.</li>
-          <li><code>409</code> <code>{ "error": "…" }</code> — the run exists but isn't <code>SUBMITTED</code> yet.</li>
+          <li><code>409</code> <code>{ "error": "…" }</code> — the run exists but isn't <code>SUBMITTED</code> yet, or its payslips aren't <a href="#release-payslips">released</a> yet (same message as the single email above).</li>
         </ul>
 <pre><code>curl -X POST https://&lt;api-host&gt;/payroll/runs/run_123/email-payslips \
   -H "Authorization: Bearer wp_live_xxx"</code></pre>

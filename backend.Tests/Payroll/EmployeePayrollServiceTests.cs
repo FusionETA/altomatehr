@@ -53,7 +53,8 @@ public class EmployeePayrollServiceTests : IDisposable
                 new StubPayrollOrganizations(),
                 _currentUser,
                 new PayrollSettingsService(new PayrollSettingsRepository(_db), new FakeAuditService())),
-            _currentUser);
+            _currentUser,
+            new PayrollRunRepository(_db));
 
         Seed();
     }
@@ -85,7 +86,8 @@ public class EmployeePayrollServiceTests : IDisposable
         int year, int month,
         PayrollRunStatus status = PayrollRunStatus.SUBMITTED,
         string employeeProfileId = "emp-1",
-        decimal net = 4300m)
+        decimal net = 4300m,
+        bool released = true)
     {
         var runId = $"run-{year}-{month}";
 
@@ -99,6 +101,9 @@ public class EmployeePayrollServiceTests : IDisposable
                 PeriodMonth = month,
                 Status = status,
                 SubmittedAt = status == PayrollRunStatus.SUBMITTED
+                    ? new DateTime(year, month, 28)
+                    : null,
+                PayslipsReleasedAt = status == PayrollRunStatus.SUBMITTED && released
                     ? new DateTime(year, month, 28)
                     : null,
             });
@@ -150,6 +155,29 @@ public class EmployeePayrollServiceTests : IDisposable
         SeedPayslip(2026, 1, status);
 
         Assert.Empty(await _service.GetMyPayslipsAsync());
+    }
+
+    // Approved but not released: the admin is still checking the payslips,
+    // so the employee sees nothing yet — not the list, the payslip or its PDF.
+    [Fact]
+    public async Task AnApprovedRun_StaysHidden_UntilReleased()
+    {
+        var id = SeedPayslip(2026, 1, released: false);
+
+        Assert.Empty(await _service.GetMyPayslipsAsync());
+        Assert.Null(await _service.GetMyPayslipAsync(id));
+        Assert.False((await _service.RenderMyPayslipPdfAsync(id)).Ok);
+    }
+
+    // A month imported from the previous system needs no release.
+    [Fact]
+    public async Task AnImportedMonth_IsVisibleWithoutARelease()
+    {
+        SeedPayslip(2026, 1, released: false);
+        _db.PayrollRuns.Single().Source = PayrollRunSource.IMPORTED;
+        _db.SaveChanges();
+
+        Assert.Single(await _service.GetMyPayslipsAsync());
     }
 
     // Once they have a payslip password, every row says since when it's been
@@ -250,6 +278,31 @@ public class EmployeePayrollServiceTests : IDisposable
     }
 
     // ─── Form EA ────────────────────────────────────────────────────────
+
+    // The EA adds up the year, so an approved-but-unreleased month would show
+    // through it. It waits until every approved month is released.
+    [Fact]
+    public async Task EaForm_WaitsForEveryApprovedMonthToBeReleased()
+    {
+        for (var month = 1; month <= 11; month++) SeedPayslip(2025, month);
+        SeedPayslip(2025, 12, released: false);
+
+        var row = Assert.Single(await _service.GetMyEaFormsAsync());
+        Assert.False(row.Available);
+        Assert.Contains("released", row.NotReadyReason);
+
+        var refused = await _service.RenderMyEaFormAsync(2025);
+        Assert.False(refused.Ok);
+        Assert.Contains("released", refused.Error);
+    }
+
+    [Fact]
+    public async Task EaForms_DontListAYearWithNothingReleased()
+    {
+        SeedPayslip(2025, 1, released: false);
+
+        Assert.Empty(await _service.GetMyEaFormsAsync());
+    }
 
     private void SeedFullYear(int year, string employeeProfileId = "emp-1")
     {

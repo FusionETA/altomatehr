@@ -1150,6 +1150,35 @@ public class PayrollRunService : IPayrollRunService
         return new PayrollRunSaveResult(true, ToDto(run), null);
     }
 
+    // Lets the employees see an approved run's payslips. Approval doesn't, so
+    // the admin can download and check them first. Once only: releasing again
+    // keeps the first date and who did it.
+    public async Task<PayrollRunSaveResult> ReleasePayslipsAsync(string id)
+    {
+        var run = await _runs.GetByIdAsync(id);
+        if (run is null) return NotFound();
+
+        if (run.Status != PayrollRunStatus.SUBMITTED)
+        {
+            return Refused("Approve this run before releasing its payslips to employees.");
+        }
+
+        if (PayslipRelease.IsReleased(run)) return new PayrollRunSaveResult(true, ToDto(run), null);
+
+        run.PayslipsReleasedAt = DateTime.UtcNow;
+        run.PayslipsReleasedById = _currentUser.UserId;
+        await _runs.UpdateAsync(run);
+
+        await _audit.WriteAsync(new AuditEvent(
+            AuditActions.PayrollRunReleasePayslips,
+            $"Released the {RunLabel(run)} payslips to employees",
+            TargetType: "PayrollRun",
+            TargetId: run.Id,
+            Metadata: new { run.PeriodYear, run.PeriodMonth, run.EmployeeCount }));
+
+        return new PayrollRunSaveResult(true, ToDto(run), null);
+    }
+
     // The LHDN receipts are paperwork about a payment already made, so only a
     // SUBMITTED month takes them. They change no figure: no staleness, no
     // regeneration, and a status change never clears them.
@@ -1333,6 +1362,8 @@ public class PayrollRunService : IPayrollRunService
         run.Status = PayrollRunStatus.DRAFT;
         run.SubmittedAt = null;
         run.SubmittedById = null;
+        run.PayslipsReleasedAt = null;
+        run.PayslipsReleasedById = null;
         run.SubmittedForApprovalAt = null;
         run.SubmittedForApprovalById = null;
         run.ApprovalRejectionReason = null;
@@ -2155,6 +2186,9 @@ public class PayrollRunService : IPayrollRunService
         SubmittedForApprovalById = r.SubmittedForApprovalById,
         SubmittedAt = r.SubmittedAt,
         SubmittedById = r.SubmittedById,
+        PayslipsReleasedAt = r.PayslipsReleasedAt,
+        PayslipsReleasedById = r.PayslipsReleasedById,
+        PayslipsReleased = PayslipRelease.IsReleased(r),
         ApprovalRejectionReason = r.ApprovalRejectionReason,
         // Stale = the inputs moved after the payslips were built. DRAFT only: a
         // run awaiting approval or filed can carry the stamp (see

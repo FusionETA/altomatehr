@@ -63,6 +63,7 @@ export function PayrollPayslipsTable({
   categories = [],
   onAdjust,
   canEmail = false,
+  approved = false,
 }: {
   runId: string;
   payslips: Payslip[];
@@ -73,8 +74,11 @@ export function PayrollPayslipsTable({
   onAdjust?: (employeeProfileId: string) => void;
   // Emailing a payslip needs the SAME figures a bank file trusts — a run
   // that can still be regenerated has none of those yet. Mirrors the
-  // backend's own SUBMITTED gate (see PayslipEmailService).
+  // backend's own gate (see PayslipEmailService): approved AND released to
+  // employees, since an email puts the payslip in their hands.
   canEmail?: boolean;
+  // The run is approved: its figures are final (TP1 needs that).
+  approved?: boolean;
 }) {
   const [open, setOpen] = useState<Payslip | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -306,9 +310,9 @@ export function PayrollPayslipsTable({
                 emailBusy={emailing === payslip.id}
                 emailErrorMessage={emailError?.id === payslip.id ? emailError.message : null}
                 onEmail={canEmail ? () => void sendEmail(payslip) : undefined}
-                // Same gate as emailing: an approved month only.
+                // An approved month only.
                 tp1Busy={downloading === `tp1-${payslip.id}`}
-                onTp1={canEmail ? () => void getTp1(payslip) : undefined}
+                onTp1={approved ? () => void getTp1(payslip) : undefined}
                 password={passwordFor(payslip)}
               />
             ))}

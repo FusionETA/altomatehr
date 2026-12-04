@@ -150,6 +150,17 @@ public class PayrollRunsController : ControllerBase
         return result.Error is null ? NotFound() : Conflict(new { error = result.Error });
     }
 
+    // Approved payslips stay hidden from employees until this.
+    [RequireScope("payroll:write")]
+    [HttpPost("{id}/release-payslips")]
+    public async Task<IActionResult> ReleasePayslips(string id)
+    {
+        var result = await _runs.ReleasePayslipsAsync(id);
+
+        if (result.Ok) return Ok(result.Run);
+        return result.Error is null ? NotFound() : Conflict(new { error = result.Error });
+    }
+
     [RequireScope("payroll:write")]
     [HttpPost("{id}/reject")]
     public async Task<IActionResult> Reject(string id, RejectPayrollRunDto dto)

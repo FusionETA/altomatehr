@@ -228,6 +228,12 @@ export type PayrollRun = {
   submittedForApprovalById: string | null;
   submittedAt: string | null;
   submittedById: string | null;
+  // When the approved payslips were released to employees, and by whom.
+  // Approval alone doesn't show them on anyone's Payslips page.
+  payslipsReleasedAt: string | null;
+  payslipsReleasedById: string | null;
+  // Can the employees see this run's payslips? True for an imported month.
+  payslipsReleased: boolean;
   approvalRejectionReason: string | null;
   // The run's inputs have changed since its payslips were generated, so what
   // is on screen is behind what it would produce. Blocks submission.
@@ -465,6 +471,10 @@ export const submitPayrollRun = (id: string) =>
 
 export const approvePayrollRun = (id: string) =>
   apiPost<PayrollRun>(`/payroll/runs/${id}/approve`);
+
+// Shows an approved run's payslips to its employees.
+export const releasePayslips = (id: string) =>
+  apiPost<PayrollRun>(`/payroll/runs/${id}/release-payslips`);
 
 export const rejectPayrollRun = (id: string, reason: string | null) =>
   apiPost<PayrollRun>(`/payroll/runs/${id}/reject`, { reason });

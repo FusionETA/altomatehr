@@ -14,6 +14,7 @@ public class EmployeePayrollService : IEmployeePayrollService
     private readonly IPayrollAnnualReportService _annual;
     private readonly IStatutoryFileService _statutory;
     private readonly ICurrentUser _currentUser;
+    private readonly IPayrollRunRepository _runs;
     private readonly ITp1FormService? _tp1;
     private readonly IPayrollSettingsService? _settings;
 
@@ -23,6 +24,7 @@ public class EmployeePayrollService : IEmployeePayrollService
         IPayrollAnnualReportService annual,
         IStatutoryFileService statutory,
         ICurrentUser currentUser,
+        IPayrollRunRepository runs,
         ITp1FormService? tp1 = null,
         IPayrollSettingsService? settings = null)
     {
@@ -33,6 +35,7 @@ public class EmployeePayrollService : IEmployeePayrollService
         _annual = annual;
         _statutory = statutory;
         _currentUser = currentUser;
+        _runs = runs;
     }
 
     public async Task<IReadOnlyList<EmployeePayslipSummaryDto>> GetMyPayslipsAsync()
@@ -40,7 +43,10 @@ public class EmployeePayrollService : IEmployeePayrollService
         var profile = await MyProfileAsync();
         if (profile is null) return [];
 
-        var rows = await _payslips.GetForEmployeeAsync(profile.Id);
+        // Approved isn't enough: the admin releases a run once they've checked it.
+        var rows = (await _payslips.GetForEmployeeAsync(profile.Id))
+            .Where(row => PayslipRelease.IsReleased(row.Run))
+            .ToList();
         RefuseIfSealedForMe(rows.Select(r => (object)r.Payslip));
 
         // Locked now, or locked before (they have a password, so copies they
@@ -118,8 +124,36 @@ public class EmployeePayrollService : IEmployeePayrollService
         if (profile is null) return [];
 
         await RefuseIfMyYearSealedAsync(profile.Id, year: null);
-        return await AsEmployee(() => _annual.GetEmployeeEaYearsAsync(profile.Id));
+        var years = await AsEmployee(() => _annual.GetEmployeeEaYearsAsync(profile.Id));
+
+        // The EA adds up every approved month, so a month approved but not yet
+        // released would show through it: the year waits for its release, and
+        // a year with nothing released yet isn't listed.
+        var unreleased = await YearsWithUnreleasedRunsAsync();
+        var releasedYears = (await _payslips.GetForEmployeeAsync(profile.Id))
+            .Where(row => PayslipRelease.IsReleased(row.Run))
+            .Select(row => row.Run.PeriodYear)
+            .ToHashSet();
+
+        return [.. years
+            .Where(ea => releasedYears.Contains(ea.Year))
+            .Select(ea =>
+            {
+                if (!unreleased.Contains(ea.Year)) return ea;
+                ea.Available = false;
+                ea.NotReadyReason = NotReleasedReason(ea.Year);
+                return ea;
+            })];
     }
+
+    private async Task<HashSet<int>> YearsWithUnreleasedRunsAsync() =>
+        (await _runs.GetAllAsync())
+            .Where(r => r.Status == PayrollRunStatus.SUBMITTED && !PayslipRelease.IsReleased(r))
+            .Select(r => r.PeriodYear)
+            .ToHashSet();
+
+    private static string NotReleasedReason(int year) =>
+        $"Your {year} Form EA will be ready once all of {year}'s payslips are released to you.";
 
     public async Task<StatutoryFileResult> RenderMyEaFormAsync(int year)
     {
@@ -127,13 +161,15 @@ public class EmployeePayrollService : IEmployeePayrollService
         if (profileId is null) return new StatutoryFileResult(false, null, null, null, null);
 
         await RefuseIfMyYearSealedAsync(profileId, year);
+        if ((await YearsWithUnreleasedRunsAsync()).Contains(year))
+            return StatutoryFileResult.Refused(NotReleasedReason(year));
         return await AsEmployee(() => _annual.RenderEmployeeEaAsync(profileId, year));
     }
 
     // ─── Scoping ────────────────────────────────────────────────────────
 
     // The three ways this can fail — no such payslip, not the caller's, run
-    // not submitted — all return null on purpose. Distinguishing them would
+    // not approved and released — all return null on purpose. Distinguishing them would
     // tell someone probing ids that a payslip exists, which is already more
     // than they should learn.
     private async Task<Payslip?> MineAsync(string payslipId)
@@ -151,7 +187,7 @@ public class EmployeePayrollService : IEmployeePayrollService
             return null;
         }
 
-        if (run.Status != PayrollRunStatus.SUBMITTED) return null;
+        if (!PayslipRelease.IsReleased(run)) return null;
 
         // Theirs, and filed — but sealed by the Payroll Vault without a copy
         // they can open right now: say how to open it, never show its 0s.

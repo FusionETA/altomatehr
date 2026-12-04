@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 9799f98
+  user-guide-covered-up-to: fbd8d2b
 -->
 <html lang="en">
 <head>
@@ -1855,7 +1855,7 @@
           marked <strong>NOT APPROVED</strong> and carries a <strong>DRAFT</strong> or <strong>FOR APPROVAL</strong>
           watermark on every page, and the file name ends in <em>_DRAFT</em> or <em>_FOR_APPROVAL</em>, so a copy sitting in
           someone's inbox can't pass for the final one. The figures can still change if you re-run payroll. The statutory
-          files, bank file and payslips only appear after approval. A month you imported from earlier payroll has no summary to download.</p></li>
+          files, bank file and payslips only appear after approval, and employees only see their payslips once you release them (see <a href="#files">Files &amp; payslips</a>). A month you imported from earlier payroll has no summary to download.</p></li>
     </ol>
     <p><strong>Finding someone in the run.</strong> Above the <strong>Payslips</strong> list is a search box,
       <strong>Search name, employee ID, or job title</strong>. Type part of a name, an employee ID or a job title and the
@@ -2029,6 +2029,10 @@
         <div class="shot-item">
           <img src="shots/admin/payroll-adjustments-overtime.png" alt="The adjustments drawer's Overtime box with one hours box per type: Normal day (1.5×), Rest day (2×), Public holiday (3×) and Night shift (1.5×)" loading="lazy">
           <p class="shot-cap">Overtime hours, one box per type</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/admin/payroll-release-payslips.png" alt="An approved run with the amber note Approved, but employees can't see these payslips yet, the Revert to draft button and the Release payslips to employees button" loading="lazy">
+          <p class="shot-cap">An approved run waiting to be released</p>
         </div>
         <div class="shot-item">
           <img src="shots/admin/payroll-payslips-search.png" alt="A run's Payslips list narrowed by the search box to one person, with the Total row still showing all 9 employees" loading="lazy">
@@ -2298,7 +2302,14 @@
     </div>
     <p>You only see this file when your company is connected to ABPay. If you use ABPay and don't see it, ask your
       AltomateHR contact to check the connection — it can't be switched on from the admin portal.</p>
-    <p>Individual payslips can be downloaded or emailed from each person's row once the run is filed. Each row also has
+    <p><strong>Releasing payslips.</strong> Approving a run doesn't show its payslips to your employees. Until you release them, the run
+      shows an amber note, <em>Approved, but employees can't see these payslips yet</em>, so you can download and check them first.
+      When you're happy, press <span class="btn-name">Release payslips to employees</span> on the approved run and confirm. The note
+      then changes to <em>Released to employees on</em> the date and time, and everyone in the run can see and download their payslip
+      on their Payslips page. <span class="btn-name">Email all</span> stays greyed out, with a note to release first, until then.
+      <span class="btn-name">Revert to draft</span> takes the release back, so release again after you re-approve. A month you
+      imported from earlier payroll is already visible to employees and has nothing to release.</p>
+    <p>Individual payslips can be downloaded from each person's row once the run is approved, and emailed once it is released. Each row also has
       a button for that person's <strong>Borang PCB/TP1</strong> (the reliefs they claimed, this month and year to date).
       <span class="btn-name">Email all</span> asks you to confirm first — payslips can't be recalled once sent.</p>
     <p>When <a href="#payroll-settings">payslip passwords</a> are on, a note above the Payslips table says the PDFs are

@@ -209,6 +209,41 @@ public class PayrollRunStateMachineTests : IDisposable
     }
 
 
+    // ─── Releasing payslips to employees ────────────────────────────────
+
+    // Approval doesn't show the payslips to anyone; release does, once, and
+    // only on an approved run. A revert takes it back.
+    [Fact]
+    public async Task Release_OnlyAfterApproval_AndARevertTakesItBack()
+    {
+        AddEmployee("usr-1", "Aisyah");
+        var run = await GeneratedRunAsync();
+
+        var early = await _service.ReleasePayslipsAsync(run.Id);
+        Assert.False(early.Ok);
+        Assert.Contains("Approve", early.Error);
+
+        Assert.True((await _service.SubmitForApprovalAsync(run.Id)).Ok);
+        var approved = await _service.ApproveAsync(run.Id);
+        Assert.False(approved.Run!.PayslipsReleased);
+        Assert.Null(approved.Run.PayslipsReleasedAt);
+
+        var released = await _service.ReleasePayslipsAsync(run.Id);
+        Assert.True(released.Ok);
+        Assert.True(released.Run!.PayslipsReleased);
+        var firstAt = released.Run.PayslipsReleasedAt;
+        Assert.NotNull(firstAt);
+
+        // Again: nothing changes, the first date stands.
+        var again = await _service.ReleasePayslipsAsync(run.Id);
+        Assert.Equal(firstAt, again.Run!.PayslipsReleasedAt);
+
+        Assert.True((await _service.RevertToDraftAsync(run.Id)).Ok);
+        var stored = await _runs.GetByIdAsync(run.Id);
+        Assert.Null(stored!.PayslipsReleasedAt);
+        Assert.Null(stored.PayslipsReleasedById);
+    }
+
     // ─── Files come only from an approved run ───────────────────────────
 
     // Every one of these is filed with a regulator or used to move money,
