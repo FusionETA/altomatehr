@@ -1308,6 +1308,13 @@ public class PayrollRunStateMachineTests : IDisposable
         Assert.DoesNotContain("LIM", text, StringComparison.OrdinalIgnoreCase);
 
         Assert.False((await _statutory.RenderCombinedSummaryAsync(2026, 1, [first.Id], xlsx: false)).Ok);
+
+        // A chosen run with nothing in it yet is refused by name, never
+        // quietly left out of a file named after it.
+        var empty = await _runs.AddAsync(new PayrollRun { PeriodYear = 2026, PeriodMonth = 1, Name = "Casual", RunNumber = 4 });
+        var refused = await _statutory.RenderCombinedSummaryAsync(2026, 1, [first.Id, empty.Id], xlsx: false);
+        Assert.False(refused.Ok);
+        Assert.Contains("Casual", refused.Error);
         // The whole month's summary is unchanged.
         Assert.Equal("Payroll_Summary_January_2026_All_Runs_DRAFT.pdf",
             (await _statutory.RenderMonthSummaryAsync(2026, 1, xlsx: false)).FileName);

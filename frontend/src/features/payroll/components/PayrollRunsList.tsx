@@ -765,9 +765,15 @@ const COMBINABLE: { file: CombinableFile; title: string; hint: string }[] = [
 // file. Approved runs only — a draft's figures can still change.
 function CombineFilesDialog({ runs, onClose }: { runs: PayrollRun[]; onClose: () => void }) {
   const { periodYear: year, periodMonth: month, periodLabel } = runs[0];
-  const can = (run: PayrollRun) => run.status === "SUBMITTED" && run.source !== "IMPORTED";
-  const [chosen, setChosen] = useState<string[]>(() => runs.filter(can).map((r) => r.id));
   const [file, setFile] = useState<CombinableFile>("statutory");
+  // A summary is for checking, so a draft can be in it (watermarked); the
+  // files submitted to KWSP / PERKESO / LHDN need approved runs.
+  const forSummary = file === "summary" || file === "summary-xlsx";
+  const can = (run: PayrollRun) =>
+    run.source !== "IMPORTED" && (forSummary || run.status === "SUBMITTED");
+  const [chosen, setChosen] = useState<string[]>(() =>
+    runs.filter((r) => r.source !== "IMPORTED" && r.status === "SUBMITTED").map((r) => r.id),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -780,8 +786,9 @@ function CombineFilesDialog({ runs, onClose }: { runs: PayrollRun[]; onClose: ()
     setError(null);
     setNote(null);
     try {
-      // In the order the runs are listed, so the file name reads the same way.
-      const ids = runs.filter((r) => chosen.includes(r.id)).map((r) => r.id);
+      // In the order the runs are listed, so the file name reads the same way;
+      // a draft ticked for a summary doesn't ride along into a statutory file.
+      const ids = runs.filter((r) => chosen.includes(r.id) && can(r)).map((r) => r.id);
       const { file: result, skipped } = await downloadCombinedFile(year, month, ids, file);
       saveFile(result);
       if (skipped.length > 0) {
@@ -828,7 +835,7 @@ function CombineFilesDialog({ runs, onClose }: { runs: PayrollRun[]; onClose: ()
                 className={`flex items-center gap-3 rounded-2xl border border-border/60 px-3 py-2 ${can(run) ? "" : "opacity-60"}`}
               >
                 <CheckBox
-                  checked={chosen.includes(run.id)}
+                  checked={chosen.includes(run.id) && can(run)}
                   onChange={() => toggle(run.id)}
                   disabled={!can(run) || busy}
                   ariaLabel={`Include ${run.label}`}
@@ -840,7 +847,9 @@ function CombineFilesDialog({ runs, onClose }: { runs: PayrollRun[]; onClose: ()
                     {run.source === "IMPORTED"
                       ? " · imported — filed by your previous system"
                       : run.status !== "SUBMITTED"
-                        ? ` · ${statusLabels[run.status].toLowerCase()} — approve it first`
+                        ? forSummary
+                          ? ` · ${statusLabels[run.status].toLowerCase()} — the summary is marked as not approved`
+                          : ` · ${statusLabels[run.status].toLowerCase()} — approve it first`
                         : ""}
                   </div>
                 </div>
@@ -886,8 +895,8 @@ function CombineFilesDialog({ runs, onClose }: { runs: PayrollRun[]; onClose: ()
           type="button"
           className={BUTTON}
           onClick={() => void download()}
-          disabled={busy || chosen.length < 2}
-          title={chosen.length < 2 ? "Choose at least two runs" : undefined}
+          disabled={busy || runs.filter((r) => chosen.includes(r.id) && can(r)).length < 2}
+          title={runs.filter((r) => chosen.includes(r.id) && can(r)).length < 2 ? "Choose at least two runs" : undefined}
         >
           {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
           Download

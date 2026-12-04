@@ -571,7 +571,10 @@ public class StatutoryFileService : IStatutoryFileService
         return await RenderSummaryOfRunsAsync(year, month, runs, xlsx,
             $"{PayrollPeriodLabel.For(year, month)} – {string.Join(" + ", runs.Select(RunName))}",
             CombinedTag(runs, "_"),
-            "Run payroll on these runs before downloading their summary.");
+            "Run payroll on these runs before downloading their summary.",
+            // Each was chosen by name, and the file is named after them all:
+            // one with nothing in it is refused, never quietly left out.
+            strict: true);
     }
 
     // "Run 1" for the unnamed first run, else its name — for a summary's title.
@@ -582,13 +585,16 @@ public class StatutoryFileService : IStatutoryFileService
     // as the least-approved run, so one with a draft in it is watermarked.
     private async Task<StatutoryFileResult> RenderSummaryOfRunsAsync(
         int year, int month, IReadOnlyList<Entities.PayrollRun> runs, bool xlsx,
-        string periodLabel, string fileTag, string nothingRun)
+        string periodLabel, string fileTag, string nothingRun, bool strict = false)
     {
         var summaries = new List<PayrollDocumentModel>();
         foreach (var run in runs)
         {
-            var (summary, _) = await LoadSummaryAsync(run.Id);
-            if (summary is not null) summaries.Add(summary);   // a run not yet run adds nothing
+            var (summary, refused) = await LoadSummaryAsync(run.Id);
+            if (summary is not null) summaries.Add(summary);   // a run not yet run adds nothing…
+            else if (strict)                                    // …unless it was asked for by name
+                return StatutoryFileResult.Refused(
+                    $"{PayrollPeriodLabel.ForRun(run)}: {refused?.Error ?? "has nothing to summarise yet."}");
         }
         if (summaries.Count == 0) return StatutoryFileResult.Refused(nothingRun);
 
