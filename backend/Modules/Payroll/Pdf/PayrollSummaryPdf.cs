@@ -215,9 +215,10 @@ public static class PayrollSummaryPdf
                         // lines in Ayu's November 2026). ShowEntire threw for
                         // that and failed the whole summary; such a block
                         // starts where it is, its name with a few lines, and
-                        // runs on — no blank page in front of it.
+                        // runs on — no blank page in front of it. Counted in
+                        // printed rows, so long wrapping labels count more.
                         var block = body.Item();
-                        var kept = Breakdown(p, items).Count <= LinesKeptTogether
+                        var kept = EstimatedRows(Breakdown(p, items)) <= LinesKeptTogether
                             ? block.PreventPageBreak()
                             : block.EnsureSpace(120);
                         kept.Element(c => EmployeeRow(c, p, items, borne));
@@ -300,9 +301,16 @@ public static class PayrollSummaryPdf
             col.Item().PaddingTop(1.5f).AlignRight().Text(Fmt(total)).FontSize(8.5f).Bold();
         });
 
-    // Comfortably less than an A3-landscape page of breakdown lines, so a
-    // block this long is always kept whole and anything longer may split.
+    // Comfortably less than an A3-landscape page of breakdown rows, so a
+    // block this tall is always kept whole and anything taller may split.
     private const int LinesKeptTogether = 40;
+
+    // Rows the breakdown takes printed: a long label wraps in the narrow name
+    // column (about 60 characters a row), so it counts for more than one —
+    // else forty long labels pass as "short", don't fit, and leave a blank
+    // page in front of themselves.
+    private static int EstimatedRows(IEnumerable<BreakdownLine> lines) =>
+        lines.Sum(l => Math.Max(1, (int)Math.Ceiling(l.Label.Length / 60.0)));
 
     private static void EmployeeRow(
         IContainer container, Payslip p, IReadOnlyList<PayslipLineItem> items, bool borne) =>
