@@ -157,6 +157,77 @@
   -H "Authorization: Bearer wp_live_xxx"</code></pre>
       </section>
 
+      <section class="endpoint" id="employee-year-payslips">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/payroll/employees/{employeeProfileId}/payslips</span>
+          <span class="tag scope">payroll:read</span>
+        </div>
+        <p>Which months of one employee's payslips are approved in a year, so you know what the ZIP below will hold.</p>
+        <h3>Request</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Param</th><th>In</th><th>Type</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>employeeProfileId</code></td><td>path</td><td>string</td><td>The payroll profile id from <code>GET /payroll/employees</code>, not the user id.</td></tr>
+              <tr><td><code>year</code></td><td>query</td><td>integer?</td><td>Optional. Omitted: the person's latest year that has an approved payslip, or the current year (Malaysian time) if they have none.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Response <code>200</code></h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>year</code></td><td>integer</td><td>The year the <code>months</code> are for.</td></tr>
+              <tr><td><code>years</code></td><td>integer[]</td><td>Every year the person has an approved payslip in, newest first.</td></tr>
+              <tr><td><code>months</code></td><td>object[]</td><td>January first, one per month. Empty when the year has none (still <code>200</code>). Each is <code>{ "month": number, "periodLabel": string, "imported": boolean }</code>: <code>month</code> is 1&ndash;12, <code>periodLabel</code> is <code>"January 2026"</code> or <code>"January 2026 &ndash; Workers"</code> for a named run, <code>imported</code> is <code>true</code> for a month brought in from a previous payroll system.</td></tr>
+              <tr><td><code>passwordProtected</code></td><td>boolean</td><td><code>true</code> when the company locks payslips: each PDF in the ZIP opens with the person's own payslip password.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Errors</h3>
+        <ul>
+          <li><code>403</code> missing <code>payroll:read</code> or no Payroll module in the plan.</li>
+          <li><code>404</code> (empty body) the person is outside the key's employee scope (a policy-limited admin).</li>
+          <li><code>423</code> the company uses Payroll Vault; see <a href="index.html#errors">Errors</a>.</li>
+        </ul>
+        <div class="callout">
+          Only payslips from approved (submitted) runs count. Drafts and runs awaiting approval are left out. Whether the payslips have been released to employees does not matter here.
+        </div>
+<pre><code>curl "https://&lt;api-host&gt;/payroll/employees/emp_123/payslips?year=2026" \
+  -H "Authorization: Bearer wp_live_xxx"</code></pre>
+      </section>
+
+      <section class="endpoint" id="employee-year-payslips-download">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/payroll/employees/{employeeProfileId}/payslips/{year}/download</span>
+          <span class="tag scope">payroll:read</span>
+        </div>
+        <p>One employee's approved payslips for a year, as a ZIP of one PDF per month.</p>
+        <h3>Request</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Param</th><th>In</th><th>Type</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>employeeProfileId</code></td><td>path</td><td>string</td><td>The payroll profile id, as above.</td></tr>
+              <tr><td><code>year</code></td><td>path</td><td>integer</td><td>Required, e.g. <code>2026</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Response <code>200</code></h3>
+        <p><code>Content-Type: application/zip</code>, filename <code>Payslips_{year}_{employeeNumber}_{Name}.zip</code> (the person as their latest payslip names them). Each PDF is named like the run's own payslip downloads, <code>{employeeNumber}_{Name}_{MM}-{YYYY}.pdf</code>. When the company locks payslips, every PDF opens with the person's own payslip password, the same one for all months.</p>
+        <h3>Errors</h3>
+        <ul>
+          <li><code>409</code> <code>{ "error": "There are no approved payslips for this person in 2026." }</code>: no ZIP is made for an empty year.</li>
+          <li><code>409</code> <code>{ "error": "…" }</code>: the company locks payslips and the person's payslip password can't be read. The whole ZIP is refused rather than handing out unlocked copies.</li>
+          <li><code>403</code>, <code>404</code> and <code>423</code> as for the list above.</li>
+        </ul>
+<pre><code>curl "https://&lt;api-host&gt;/payroll/employees/emp_123/payslips/2026/download" \
+  -H "Authorization: Bearer wp_live_xxx" -o payslips-2026.zip</code></pre>
+      </section>
+
       <section class="endpoint">
         <div class="endpoint-head">
           <span class="method get">GET</span>
