@@ -282,26 +282,40 @@ public class BankFileFormatsTests
     {
         var detail = Lines(Cimb(Model([Row(bankName: "CIMB Bank", accountNumber: "7076-926751")])).Content!)[1];
 
+        // As BizChannel's spec has it — the 7-digit BNM code was split into
+        // "35" + 5 blanks once, and every line was rejected "Invalid BNM Code".
         Assert.Equal("02", detail[..2]);
-        Assert.Equal("35", detail[2..4]);
-        Assert.Equal("7076926751".PadRight(16), detail[4..20]);
-        Assert.Equal(new string(' ', 5), detail[20..25]);
+        Assert.Equal("3500000", detail[2..9]);
+        Assert.Equal("7076926751".PadRight(16), detail[9..25]);
         Assert.Equal("Aisyah Binti Rahman", detail[25..65].TrimEnd());
         Assert.Equal("SALARY MAR 2026", detail[76..106].TrimEnd());
+        Assert.Equal(new string(' ', 20), detail[106..126]);
+        Assert.Equal('2', detail[126]);
     }
 
     // Routed by BNM code, not BIC — a wrong two digits sends the money to a
-    // different institution entirely.
+    // different institution entirely. Seven wide: the code then zeros.
     [Theory]
-    [InlineData("Maybank", "27")]
-    [InlineData("CIMB", "35")]
-    [InlineData("Public Bank", "33")]
-    [InlineData("Hong Leong", "24")]
+    [InlineData("Maybank", "2700000")]
+    [InlineData("CIMB", "3500000")]
+    [InlineData("Public Bank", "3300000")]
+    [InlineData("Hong Leong", "2400000")]
+    [InlineData("Bank Rakyat", "0200000")]
     public void Cimb_RoutesByBnmCode(string bank, string expected)
     {
         var detail = Lines(Cimb(Model([Row(bankName: bank)])).Content!)[1];
 
-        Assert.Equal(expected, detail[2..4]);
+        Assert.Equal(expected, detail[2..9]);
+    }
+
+    // "Transaction Type is mandatory" — position 127, always 2, on every line.
+    [Fact]
+    public void Cimb_MarksEveryLineWithTransactionTypeTwo()
+    {
+        var lines = Lines(Cimb(Model([Row(), Row(name: "Bala", idNumber: null, idType: null)])).Content!);
+
+        Assert.Equal('2', lines[1][126]);
+        Assert.Equal('2', lines[2][126]);
     }
 
     // Sen, zero-padded, no decimal point. 3108.10 must not arrive as 310810
@@ -331,8 +345,8 @@ public class BankFileFormatsTests
         ])).Content!);
 
         Assert.Equal("Saw Zin Mu Htoo", lines[2][25..65].TrimEnd());
-        Assert.Equal(new string(' ', 21), lines[1][106..127]);
-        Assert.Equal(new string(' ', 21), lines[2][106..127]);
+        Assert.Equal(new string(' ', 20), lines[1][106..126]);
+        Assert.Equal(new string(' ', 20), lines[2][106..126]);
         Assert.Equal("000002", lines[3][2..8]);
     }
 
