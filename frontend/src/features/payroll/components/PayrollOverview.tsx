@@ -20,6 +20,7 @@ import { SkeletonPanels, SkeletonStats } from "@/shared/components/Skeleton";
 import { rm, statusLabels, statusTone } from "../lib/payroll-format";
 import { BADGE, CARD, ERROR_PANEL, HINT, LINK_BUTTON } from "../lib/ui";
 import { CardHead, EmptyState } from "@/features/admin/components/DashboardCard";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 
 // The payroll dashboard.
 //
@@ -73,12 +74,16 @@ export function PayrollOverview({
 
   // Anyone a statutory file would reject, plus anyone who would be paid
   // nothing — both stop a run being submitted, so they are one number.
+  // Support viewing a Payroll Vault company is sent no salaries at all (they
+  // are sealed), so only the missing statutory numbers count for them.
+  const supportView = usePayrollSupportView();
   const blocked = employees.filter(
     (employee) =>
       employee.notPayableReason === null &&
       (employee.missing.length > 0 ||
-        (employee.salaryType === "MONTHLY" ? employee.monthlySalary : employee.hourlyRate) ===
-          null),
+        (!supportView &&
+          (employee.salaryType === "MONTHLY" ? employee.monthlySalary : employee.hourlyRate) ===
+            null)),
   );
 
   // Newest period first, regardless of when rows were created.

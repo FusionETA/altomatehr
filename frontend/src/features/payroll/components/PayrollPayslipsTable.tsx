@@ -28,6 +28,7 @@ import { SearchInput } from "@/shared/components/SearchInput";
 import { rm, warningLabels } from "../lib/payroll-format";
 import { BADGE, CARD, HINT, NOTE_PANEL } from "../lib/ui";
 import { PayslipDrawer } from "./PayslipDrawer";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 
 // Every payslip on the run, in the three bands a payroll is reconciled in:
 // the hours behind the month, what the EMPLOYEE paid, and what the EMPLOYER
@@ -92,6 +93,10 @@ export function PayrollPayslipsTable({
 
   const totals = useMemo(() => sum(payslips), [payslips]);
 
+  // Support viewing a Payroll Vault company: the rows and who is in them,
+  // without any figure, file or password (lib/support-view.ts).
+  const supportView = usePayrollSupportView();
+
   // Payslip PDFs may be password-protected — with each employee's own
   // password — and the admin's own downloads are locked too, so each row can
   // show it. Same cache key as Payroll settings.
@@ -101,7 +106,7 @@ export function PayrollPayslipsTable({
   // password, so whoever has one keeps a Show button (no Reset).
   const unlocked = settingsQuery.data?.lockPayslips === false;
   const holdersQuery = useCachedQuery(
-    unlocked ? `/payroll/runs/${runId}/payslip-passwords` : null,
+    unlocked && !supportView ? `/payroll/runs/${runId}/payslip-passwords` : null,
     () => getPayslipPasswordHolders(runId),
   );
   const holders = useMemo(
@@ -113,7 +118,9 @@ export function PayrollPayslipsTable({
     loadPrevious: (entryId: string) => getPreviousPayslipPdfPassword(runId, employeeProfileId, entryId),
   });
   const passwordFor = (payslip: Payslip): PasswordActions | undefined =>
-    locked
+    supportView
+      ? undefined
+      : locked
       ? {
           load: () => getPayslipPdfPassword(runId, payslip.employeeProfileId),
           reset: () => resetPayslipPdfPassword(runId, payslip.employeeProfileId),
@@ -209,7 +216,7 @@ export function PayrollPayslipsTable({
           {payslips.length} employee(s). Select a row for the full breakdown. Scroll
           sideways for the employer's side.
         </p>
-        {locked ? (
+        {locked && !supportView ? (
           <p className={`${HINT} flex items-start gap-1.5`}>
             <LockKeyhole aria-hidden className="mt-px h-3.5 w-3.5 shrink-0" />
             <span>
@@ -305,14 +312,14 @@ export function PayrollPayslipsTable({
                 nonCash={nonCash}
                 busy={downloading === payslip.id}
                 onOpen={() => setOpen(payslip)}
-                onPdf={() => void getPdf(payslip)}
-                onAdjust={onAdjust}
+                onPdf={supportView ? undefined : () => void getPdf(payslip)}
+                onAdjust={supportView ? undefined : onAdjust}
                 emailBusy={emailing === payslip.id}
                 emailErrorMessage={emailError?.id === payslip.id ? emailError.message : null}
-                onEmail={canEmail ? () => void sendEmail(payslip) : undefined}
+                onEmail={canEmail && !supportView ? () => void sendEmail(payslip) : undefined}
                 // An approved month only.
                 tp1Busy={downloading === `tp1-${payslip.id}`}
-                onTp1={approved ? () => void getTp1(payslip) : undefined}
+                onTp1={approved && !supportView ? () => void getTp1(payslip) : undefined}
                 password={passwordFor(payslip)}
               />
             ))}
@@ -413,7 +420,7 @@ function Row({
   nonCash: Set<string>;
   busy: boolean;
   onOpen: () => void;
-  onPdf: () => void;
+  onPdf?: () => void;
   onAdjust?: (employeeProfileId: string) => void;
   // Absent on a run that isn't SUBMITTED yet.
   onEmail?: () => void;
@@ -499,6 +506,7 @@ function Row({
             </button>
           ) : null}
 
+          {onPdf ? (
           <button
             type="button"
             aria-label={`Download ${payslip.snapshotName}'s payslip`}
@@ -519,6 +527,7 @@ function Row({
               <Download className="size-3" aria-hidden />
             )}
           </button>
+          ) : null}
 
           {onTp1 ? (
             <button

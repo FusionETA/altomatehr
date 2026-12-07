@@ -16,6 +16,7 @@ import {
 import { BUTTON, BUTTON_DANGER, BUTTON_GHOST, HINT, LABEL, LINK_BUTTON, TEXTAREA, WARN_PANEL } from "../lib/ui";
 import { CheckBox } from "./PayrollCheckbox";
 import { useMyAccess } from "@/features/settings/lib/module-access";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 import { useConfirm } from "@/shared/components/ConfirmDialog";
 
 // WARN_PANEL's colours at a single line's weight — a reason next to a button,
@@ -68,7 +69,8 @@ export function PayrollRunActions({
   // only their people. Anyone else sees the run, not its buttons (the server
   // refuses too).
   const access = useMyAccess();
-  const canRun = access.canManage("payroll") && !run.hasPeopleOutsideYourAccess;
+  const supportView = usePayrollSupportView();
+  const canRun = access.canManage("payroll") && !run.hasPeopleOutsideYourAccess && !supportView;
 
   // The cascade a revert will cause, fetched before it happens so the admin
   // sees which later months go back to draft with it.
@@ -153,7 +155,9 @@ export function PayrollRunActions({
   if (!canRun) {
     return (
       <p className={HINT}>
-        {access.canManage("payroll")
+        {supportView
+          ? "Support view: this run can only be run, approved or changed by the company's own admins."
+          : access.canManage("payroll")
           ? "This run includes people outside the policies your access covers, so you can view it and your people's payslips but not run, submit or change it."
           : "Your payroll access is view only, so this run can't be changed from your account."}
       </p>

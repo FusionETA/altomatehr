@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Check, LoaderCircle, Pencil, X } from "lucide-react";
 import { useMyAccess } from "@/features/settings/lib/module-access";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 import { renamePayrollRun, type PayrollRun } from "../api";
 import { BUTTON_GHOST_SM, BUTTON_SM, INPUT_SM } from "../lib/ui";
 
@@ -9,7 +10,8 @@ import { BUTTON_GHOST_SM, BUTTON_SM, INPUT_SM } from "../lib/ui";
 // of a split month (and their files) apart.
 export function PayrollRunName({ run, onRenamed }: { run: PayrollRun; onRenamed: () => void }) {
   const access = useMyAccess();
-  const canRename = access.canManage("payroll") && !run.hasPeopleOutsideYourAccess;
+  const supportView = usePayrollSupportView();
+  const canRename = access.canManage("payroll") && !run.hasPeopleOutsideYourAccess && !supportView;
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(run.name ?? "");
   const [saving, setSaving] = useState(false);

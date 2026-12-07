@@ -63,6 +63,7 @@ public class PayrollRunsController : ControllerBase
     }
 
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet]
     public async Task<IActionResult> GetAll() => Ok(await _runs.GetAllAsync());
 
@@ -71,12 +72,14 @@ public class PayrollRunsController : ControllerBase
     // with that run (exceptRunId leaves one run out of that). Literal segment,
     // so it wins over the {id} route below.
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("picker")]
     public async Task<IActionResult> GetPicker(
         [FromQuery] int? year, [FromQuery] int? month, [FromQuery] string? exceptRunId) =>
         Ok(await _runs.GetPickerAsync(year, month, exceptRunId));
 
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("{id}")]
     public async Task<IActionResult> Get(string id)
     {
@@ -636,6 +639,7 @@ public class PayrollRunsController : ControllerBase
     }
 
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("{id}/adjustments")]
     public async Task<IActionResult> GetAdjustments(string id)
     {
@@ -700,6 +704,7 @@ public class PayrollRunsController : ControllerBase
     // ─── Attached claims ────────────────────────────────────────────────
 
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("{id}/claims")]
     public async Task<IActionResult> GetClaims(string id)
     {
@@ -711,6 +716,7 @@ public class PayrollRunsController : ControllerBase
     // whichever run an admin chooses to put it on. Rows already attached come
     // back flagged rather than omitted, so the picker can say where they are.
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("{id}/claims/attachable")]
     public async Task<IActionResult> GetAttachableClaims(string id)
     {

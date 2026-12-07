@@ -32,6 +32,7 @@ public class PayrollEmployeesController : ControllerBase
     // same gaps a run's readiness check reports, so they can be cleared
     // before a run exists rather than when one refuses to submit.
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] bool includeArchived = false) =>
         Ok(await _roster.GetAllAsync(includeArchived));

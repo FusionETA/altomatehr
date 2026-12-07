@@ -30,6 +30,7 @@ import {
 } from "../lib/ui";
 import { LoanChangeForm, type LoanChangeKind } from "./LoanChangeForm";
 import { LoanForm } from "./LoanForm";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 import { TableSkeleton } from "./TableSkeleton";
 import { Skeleton } from "@/shared/components/Skeleton";
 import { useCachedQuery } from "@/shared/lib/use-cached-query";
@@ -47,6 +48,9 @@ export function PayrollLoansTab() {
     null,
   );
   const [adding, setAdding] = useState(false);
+  // Support viewing a Payroll Vault company: the loans, amounts hidden, and
+  // no way to record or change one (lib/support-view.ts).
+  const supportView = usePayrollSupportView();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -139,10 +143,12 @@ export function PayrollLoansTab() {
             )}
           </div>
 
-          <button type="button" className={BUTTON} onClick={() => setAdding(true)}>
-            <Plus className="size-4" aria-hidden />
-            Record a loan
-          </button>
+          {supportView ? null : (
+            <button type="button" className={BUTTON} onClick={() => setAdding(true)}>
+              <Plus className="size-4" aria-hidden />
+              Record a loan
+            </button>
+          )}
         </div>
       </section>
 
@@ -188,6 +194,7 @@ export function PayrollLoansTab() {
                     void act(`reactivate-${loan.id}`, () => reactivateEmployeeLoan(loan.id))
                   }
                   onDelete={() => void act(`delete-${loan.id}`, () => deleteEmployeeLoan(loan.id))}
+                  readOnly={supportView}
                 />
               ))}
             </tbody>
@@ -222,6 +229,7 @@ function Row({
   onCancel,
   onReactivate,
   onDelete,
+  readOnly = false,
 }: {
   loan: EmployeeLoan;
   expanded: boolean;
@@ -232,6 +240,7 @@ function Row({
   onCancel: () => void;
   onReactivate: () => void;
   onDelete: () => void;
+  readOnly?: boolean;
 }) {
   const spinner = (key: string) =>
     busy === key ? <LoaderCircle className="size-3.5 animate-spin" aria-hidden /> : null;
@@ -328,7 +337,7 @@ function Row({
         </td>
 
         <td className={`${TD} ${PINNED} text-right`}>
-          <div className="flex justify-end gap-2">
+          <div className={`flex justify-end gap-2 ${readOnly ? "hidden" : ""}`}>
             {loan.status === "ACTIVE" ? (
               <>
                 {started ? (

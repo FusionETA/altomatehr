@@ -42,6 +42,7 @@ import { PortalCredentialsSection } from "./settings/PortalCredentialsSection";
 import { PayslipPasswordSection } from "./settings/PayslipPasswordSection";
 import { PayrollVaultSection } from "@/features/payroll-vault/components/PayrollVaultSection";
 import { XeroSyncSection } from "./settings/XeroSyncSection";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 
 // How payroll runs, and who the employer is for filing purposes.
 //
@@ -82,7 +83,10 @@ const ID_TYPE_LABELS: Record<IdType, string> = {
 };
 
 export function PayrollSettingsForm() {
-  const { canChangeSettings } = useMyAccess();
+  // Support viewing a Payroll Vault company reads the settings, read-only,
+  // and not the portal logins or Xero (refused for support there).
+  const supportView = usePayrollSupportView();
+  const canChangeSettings = useMyAccess().canChangeSettings && !supportView;
   const [section, setSection] = useState<SettingsSection>("general");
   // Seeded straight from the cache so a revisit renders the form on the first
   // frame. These are a WORKING COPY — patchSettings/patchInfo edit them and
@@ -121,7 +125,10 @@ export function PayrollSettingsForm() {
   // it. Read through the SAME cache key the credentials section uses, so the
   // count and the section it summarises can't disagree and the page doesn't
   // fetch the list twice.
-  const credentialsQuery = useCachedQuery("/payroll/portal-credentials", getPortalCredentials);
+  const credentialsQuery = useCachedQuery(
+    supportView ? null : "/payroll/portal-credentials",
+    getPortalCredentials,
+  );
   const credentialCount = (credentialsQuery.data ?? []).filter((row) => row.hasPassword).length;
   const countCredentials = credentialsQuery.refresh;
 
@@ -327,8 +334,7 @@ export function PayrollSettingsForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 pb-24">
-      <fieldset disabled={!canChangeSettings} className="min-w-0 space-y-6">
-      {!canChangeSettings ? <SettingsReadOnlyNote /> : null}
+      {!canChangeSettings && !supportView ? <SettingsReadOnlyNote /> : null}
       {!settings.isConfigured ? (
         <section className={NOTE_PANEL}>
           Payroll has not been set up for this organisation yet. Nothing is missing on the
@@ -341,8 +347,13 @@ export function PayrollSettingsForm() {
         value={section}
         onChange={setSection}
         status={status}
-        xeroConnected={xeroConnected}
+        xeroConnected={xeroConnected && !supportView}
+        hideCredentials={supportView}
       />
+
+      {/* Below the section picker, not around it: someone who can only read
+          the settings still has to move between the sections to read them. */}
+      <fieldset disabled={!canChangeSettings} className="min-w-0 space-y-6">
 
       {section === "general" ? (
         <>
@@ -968,7 +979,7 @@ export function PayrollSettingsForm() {
           `countCredentials` is passed by identity rather than wrapped in an
           arrow: the section re-runs its load effect when this prop changes,
           and a fresh closure each render would make it refetch in a loop. */}
-      {section === "credentials" ? (
+      {section === "credentials" && !supportView ? (
         <PortalCredentialsSection onChanged={countCredentials} />
       ) : null}
 
@@ -981,7 +992,7 @@ export function PayrollSettingsForm() {
         </>
       ) : null}
 
-      {section === "xero" && xeroConnected ? (
+      {section === "xero" && xeroConnected && !supportView ? (
         <XeroSyncSection mapping={xeroMapping} onChange={setXeroMapping} />
       ) : null}
 
@@ -1176,6 +1187,7 @@ function SectionPicker({
   onChange,
   status,
   xeroConnected,
+  hideCredentials = false,
 }: {
   value: SettingsSection;
   onChange: (next: SettingsSection) => void;
@@ -1183,6 +1195,8 @@ function SectionPicker({
   // Xero is hidden outright until connected, as the reference does — a
   // mapping that could never post is worse than no tab at all.
   xeroConnected: boolean;
+  // Support viewing a Payroll Vault company: the portal logins aren't theirs to see.
+  hideCredentials?: boolean;
 }) {
   return (
     <nav
@@ -1190,7 +1204,10 @@ function SectionPicker({
       className="flex flex-wrap gap-2"
       aria-label="Payroll settings sections"
     >
-      {SECTIONS.filter((entry) => entry.id !== "xero" || xeroConnected).map((entry) => {
+      {SECTIONS.filter(
+        (entry) =>
+          (entry.id !== "xero" || xeroConnected) && (entry.id !== "credentials" || !hideCredentials),
+      ).map((entry) => {
         const active = entry.id === value;
         const state = status[entry.id];
 

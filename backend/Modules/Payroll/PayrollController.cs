@@ -42,6 +42,7 @@ public class PayrollController : ControllerBase
     // employee form), so it is held to the plan only. See ModuleGrantExempt.
     [ModuleGrantExempt]
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("banks")]
     public IActionResult Banks() =>
         Ok(MalaysianBanks.All.Select(b => new { name = b.Name, aliases = b.Aliases }));
@@ -53,6 +54,7 @@ public class PayrollController : ControllerBase
     // and a second copy that drifted would describe a row's statutory
     // treatment wrongly or offer a code generation silently skips.
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("adjustment-categories")]
     public IActionResult AdjustmentCategories() =>
         Ok(PayrollAdjustmentCategories.All.Values.Select(meta => new PayrollAdjustmentCategoryDto
@@ -88,6 +90,7 @@ public class PayrollController : ControllerBase
         }));
 
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("settings")]
     public async Task<IActionResult> GetSettings() => Ok(await _settings.GetAsync());
 
@@ -137,6 +140,7 @@ public class PayrollController : ControllerBase
         Ok(await _xero.GetPeopleNeedingMainProjectAsync());
 
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("company-info")]
     public async Task<IActionResult> GetCompanyInfo() => Ok(await _companyInfo.GetAsync());
 
