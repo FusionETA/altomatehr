@@ -16,6 +16,7 @@ namespace AltomateHR.Api.Modules.Organizations;
 // (passed in by the controller), so a user can only read/update their OWN org.
 public class OrganizationService : IOrganizationService
 {
+    private readonly Employees.IEmployeeScopeResolver? _scopes;
     private readonly IOrganizationRepository _repo;
     private readonly IXeroService _xero;
     private readonly IAuditService _audit;
@@ -45,8 +46,10 @@ public class OrganizationService : IOrganizationService
         AltomateHR.Api.Common.ICurrentUser? currentUser = null,
         Auth.IUserRepository? users = null,
         TeamChat.ITeamChatAlerts? teamChat = null,
-        Teams.IApproverPositions? approverPositions = null)
+        Teams.IApproverPositions? approverPositions = null,
+        Employees.IEmployeeScopeResolver? scopes = null)
     {
+        _scopes = scopes;
         _approverPositions = approverPositions;
         _teamChat = teamChat;
         _users = users;
@@ -202,7 +205,7 @@ public class OrganizationService : IOrganizationService
             if (await _users.GetByEmailAsync(email) is { } taken && taken.Id != userId)
                 return (false, "That email is already used by another account.", null);
 
-            if (await Employees.LoginEmailRule.RefusalAsync(_memberships, _currentUser, userId) is { } refusal)
+            if (await Employees.LoginEmailRule.RefusalAsync(_memberships, _currentUser, userId, _scopes) is { } refusal)
                 return (false, refusal, null);
         }
 
