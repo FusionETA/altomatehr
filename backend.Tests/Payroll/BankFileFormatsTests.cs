@@ -233,59 +233,107 @@ public class BankFileFormatsTests
         Assert.Contains("debiting account", result.Error!);
     }
 
-    // ─── CIMB BizChannel (Excel template) ───────────────────────────────
+    // ─── CIMB BizChannel (Autopay TXT) ──────────────────────────────────
 
-    private static ClosedXML.Excel.IXLWorksheet CimbSheet(PayrollDocumentModel? model = null)
+    private static StatutoryFileResult Cimb(
+        PayrollDocumentModel? model = null, string? orgCode = "12345") =>
+        PayrollBankFileCimbTxt.Render(model ?? Model(), ValueDate, orgCode);
+
+    // BizChannel's upload screen takes "Autopay TXT" — the Excel template was
+    // refused as the wrong file extension (APR-1110038).
+    [Fact]
+    public void Cimb_IsATxtFile()
     {
-        var result = PayrollBankFileCimbXlsx.Render(model ?? Model());
+        var result = Cimb();
+
         Assert.True(result.Ok, result.Error);
-        return new ClosedXML.Excel.XLWorkbook(new MemoryStream(result.Content!)).Worksheet(1);
+        Assert.Equal("CIMB_Payroll_032026.txt", result.FileName);
+        Assert.Equal("text/plain", result.ContentType);
     }
 
-    // The customer's own template: row 1 the field rules, row 2 the headers,
-    // payees from row 3.
+    // Fixed-width: every record is exactly its stated length or the columns
+    // after the first short one are read from the wrong offsets.
     [Fact]
-    public void Cimb_KeepsTheTemplatesTwoHeaderRows()
+    public void Cimb_EmitsExactlyTheStatedRecordWidths()
     {
-        var sheet = CimbSheet();
+        var lines = Lines(Cimb(Model([Row(), Row(name: "Bala", idType: IdType.PASSPORT, idNumber: "A1")])).Content!);
 
-        Assert.Equal("Length : 40 (Char without '-' or '/')", sheet.Cell(1, 1).GetString());
-        Assert.Equal(
-            ["*Beneficiary Name", "Beneficiary ID", "*BNM Code", "*Account Number", "*Payment Amount", "Reference Number"],
-            Enumerable.Range(1, 6).Select(c => sheet.Cell(2, c).GetString()).ToArray());
+        Assert.Equal(4, lines.Length);
+        Assert.Equal(73, lines[0].Length);
+        Assert.All(lines[1..3], l => Assert.Equal(127, l.Length));
+        Assert.Equal(21, lines[3].Length);
+    }
+
+    [Fact]
+    public void Cimb_WritesTheHeaderFieldsAtTheirDocumentedOffsets()
+    {
+        var header = Lines(Cimb().Content!)[0];
+
+        Assert.Equal("01", header[..2]);
+        Assert.Equal("12345", header[2..7]);
+        Assert.Equal("Globe Engineering Sdn Bhd", header[7..47].TrimEnd());
+        Assert.Equal("31032026", header[47..55]);
+        Assert.Equal(new string('0', 16), header[55..71]);
+        Assert.Equal("  ", header[71..73]);
+    }
+
+    [Fact]
+    public void Cimb_WritesTheDetailFieldsAtTheirDocumentedOffsets()
+    {
+        var detail = Lines(Cimb(Model([Row(bankName: "CIMB Bank", accountNumber: "7076-926751")])).Content!)[1];
+
+        Assert.Equal("02", detail[..2]);
+        Assert.Equal("35", detail[2..4]);
+        Assert.Equal("7076926751".PadRight(16), detail[4..20]);
+        Assert.Equal(new string(' ', 5), detail[20..25]);
+        Assert.Equal("Aisyah Binti Rahman", detail[25..65].TrimEnd());
+        Assert.Equal("SALARY MAR 2026", detail[76..106].TrimEnd());
+    }
+
+    // Routed by BNM code, not BIC — a wrong two digits sends the money to a
+    // different institution entirely.
+    [Theory]
+    [InlineData("Maybank", "27")]
+    [InlineData("CIMB", "35")]
+    [InlineData("Public Bank", "33")]
+    [InlineData("Hong Leong", "24")]
+    public void Cimb_RoutesByBnmCode(string bank, string expected)
+    {
+        var detail = Lines(Cimb(Model([Row(bankName: bank)])).Content!)[1];
+
+        Assert.Equal(expected, detail[2..4]);
+    }
+
+    // Sen, zero-padded, no decimal point. 3108.10 must not arrive as 310810
+    // in the wrong width or as 3108.1.
+    [Fact]
+    public void Cimb_WritesAmountsInSenAndTotalsThemInTheTrailer()
+    {
+        var model = Model([Row(net: 3108.10m), Row(name: "Bala", net: 1576.60m)]);
+        var lines = Lines(Cimb(model).Content!);
+
+        Assert.Equal("00000310810", lines[1][65..76]);
+        Assert.Equal("00000157660", lines[2][65..76]);
+
+        Assert.Equal("000002", lines[3][2..8]);
+        Assert.Equal("0000000468470", lines[3][8..21]);
     }
 
     // An NRIC holder and a passport holder go in the same way — Beneficiary
-    // ID blank, as in the customer's working file. The .txt couldn't carry a
-    // passport at all.
+    // ID and its type blank, as in the customer's working template. Nobody is
+    // left out to be paid by hand.
     [Fact]
     public void Cimb_PaysIcAndPassportHoldersAlike()
     {
-        var sheet = CimbSheet(Model([
+        var lines = Lines(Cimb(Model([
             Row(name: "Aisyah Binti Rahman", net: 1800m),
-            Row(name: "Saw Zin Mu Htoo", idType: IdType.PASSPORT, idNumber: "MH441016", net: 1925.15m,
-                bankName: "CIMB Bank", accountNumber: "7076-926751"),
-        ]));
+            Row(name: "Saw Zin Mu Htoo", idType: IdType.PASSPORT, idNumber: "MH441016", net: 1925.15m),
+        ])).Content!);
 
-        Assert.Equal("AISYAH BINTI RAHMAN", sheet.Cell(3, 1).GetString().ToUpperInvariant());
-        Assert.Equal("Saw Zin Mu Htoo", sheet.Cell(4, 1).GetString());
-        Assert.True(sheet.Cell(3, 2).IsEmpty());
-        Assert.True(sheet.Cell(4, 2).IsEmpty());
-        Assert.Equal("35-CIMB Bank Berhad", sheet.Cell(4, 3).GetString());
-        Assert.Equal("7076926751", sheet.Cell(4, 4).GetString());     // text, digits only
-        Assert.Equal(1925.15m, (decimal)sheet.Cell(4, 5).GetDouble());
-        Assert.True(sheet.Cell(5, 1).IsEmpty());
-    }
-
-    // The dropdown labels from CIMB's template where they differ from the
-    // register, the code + register name otherwise.
-    [Theory]
-    [InlineData("CIMB Bank", "35-CIMB Bank Berhad")]
-    [InlineData("Public Bank", "33-Public Bank Berhad/ Public Finance Berhad")]
-    [InlineData("Maybank", "27-Malayan Banking Berhad")]
-    public void Cimb_WritesTheBnmCodeAsTheTemplatesLabel(string bank, string expected)
-    {
-        Assert.Equal(expected, CimbSheet(Model([Row(bankName: bank)])).Cell(3, 3).GetString());
+        Assert.Equal("Saw Zin Mu Htoo", lines[2][25..65].TrimEnd());
+        Assert.Equal(new string(' ', 21), lines[1][106..127]);
+        Assert.Equal(new string(' ', 21), lines[2][106..127]);
+        Assert.Equal("000002", lines[3][2..8]);
     }
 
     // Never cut an account to fit: a 17-digit number would become a different
@@ -293,7 +341,7 @@ public class BankFileFormatsTests
     [Fact]
     public void Cimb_RefusesAnAccountLongerThanSixteenDigits()
     {
-        var result = PayrollBankFileCimbXlsx.Render(Model([Row(name: "Bala", accountNumber: "12345678901234567")]));
+        var result = Cimb(Model([Row(name: "Bala", accountNumber: "12345678901234567")]));
 
         Assert.False(result.Ok);
         Assert.Contains("Bala (17 digits)", result.Error!);
@@ -303,10 +351,21 @@ public class BankFileFormatsTests
     [Fact]
     public void Cimb_DropsTheSeparatorsTheTemplateForbids()
     {
-        var sheet = CimbSheet(Model([Row(accountHolderName: "AISYAH A/P RAHMAN-ALI")]));
+        var detail = Lines(Cimb(Model([Row(accountHolderName: "AISYAH A/P RAHMAN-ALI")])).Content!)[1];
 
-        Assert.Equal("AISYAH A P RAHMAN ALI", sheet.Cell(3, 1).GetString());
-        Assert.DoesNotContain("-", sheet.Cell(3, 6).GetString());
+        Assert.Equal("AISYAH A P RAHMAN ALI", detail[25..65].TrimEnd());
+    }
+
+    [Theory]
+    [InlineData(null, "Organisation Code")]
+    [InlineData("", "Organisation Code")]
+    [InlineData("123456", "at most 5 digits")]
+    public void Cimb_RefusesAnOrganisationCodeItCannotWrite(string? orgCode, string expected)
+    {
+        var result = Cimb(orgCode: orgCode);
+
+        Assert.False(result.Ok);
+        Assert.Contains(expected, result.Error!);
     }
 
     // ─── Hong Leong ─────────────────────────────────────────────────────
@@ -583,7 +642,7 @@ public class BankFileFormatsTests
         which switch
         {
             "mbb" => PayrollBankFileMbbTxt.Render(model, ValueDate, "514012345678", "MBB0099"),
-            "cimb" => PayrollBankFileCimbXlsx.Render(model),
+            "cimb" => PayrollBankFileCimbTxt.Render(model, ValueDate, "12345"),
             "hlb-txt" => PayrollBankFileHlb.RenderConnectFirstTxt(model, "SALARY"),
             "ocbc" => PayrollBankFileOcbc.RenderGiroTxt(model, ValueDate, "7011234256", "1", false, null),
             _ => PayrollBankFileHlb.RenderConnectBizXlsx(model, "SALARY"),
