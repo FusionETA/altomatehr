@@ -16,7 +16,9 @@ namespace AltomateHR.Api.Modules.Employees;
 //     the person (a staff member only — an Admin's login is the Owner's to
 //     change, and an Owner's only support's, as on the edit form).
 //
-// Your own login is yours to change. Altomate support may always.
+// No exception for your own login: for an admin of several companies, a
+// stolen session (or an acting key) changing it would take over all of them.
+// Altomate support may always.
 public static class LoginEmailRule
 {
     public const string SharedLoginRefusal =
@@ -34,7 +36,6 @@ public static class LoginEmailRule
 
         var callerId = caller?.UserId;
         if (callerId is null || caller!.OrganizationId is null) return SharedLoginRefusal;
-        if (string.Equals(callerId, userId, StringComparison.Ordinal)) return null;
 
         var mine = (await memberships.GetByUserAsync(callerId))
             .GroupBy(m => m.OrganizationId, StringComparer.Ordinal)
