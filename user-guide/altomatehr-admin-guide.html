@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 1adf87c
+  user-guide-covered-up-to: f12b61d
 -->
 <html lang="en">
 <head>
@@ -2446,6 +2446,23 @@
       Change the year and the card updates. The file is named <em>EA_&lt;employee no&gt;_&lt;year&gt;.pdf</em>. To
       print everyone's EA at once, use <strong>Form EA (bulk)</strong> under <a href="#annual">Payroll → Annual
       forms</a>; that is unchanged.</p>
+    <p>Below the LHDN forms, the <strong>Payslips for the year</strong> card gives you one person's approved payslips as a
+      single ZIP, with one PDF per month. Pick the <strong>Year</strong> (only years with approved payslips are listed),
+      then click <span class="btn-name">Download N payslips (ZIP)</span>. The months in the ZIP are listed under the
+      button; months brought in with <a href="#ytd">Import earlier payroll</a> are tagged <em>· imported</em>. Months
+      still in draft or awaiting approval aren't included. If payslip passwords are on, a note tells you each PDF is
+      protected with that person's payslip password. When there's nothing approved that year, the button reads
+      <span class="btn-name">No approved payslips in &lt;year&gt;</span> and stays greyed out. The card only shows if
+      your company uses Payroll, and it is hidden while the Payroll Vault is locked for you. Employees don't see it.</p>
+
+    <figure class="shot" data-place="Per-employee LHDN forms">
+      <div class="shot-grid" data-orient="screen">
+        <div class="shot-item">
+          <img src="shots/admin/employee-year-payslips.png" alt="An employee's Documents section with the Payslips for the year card: the Year box set to 2026, the Download 10 payslips (ZIP) button and the list of months, most tagged imported" loading="lazy">
+          <p class="shot-cap">Payslips for the year</p>
+        </div>
+      </div>
+    </figure>
     </div>
   </details>
 

@@ -41,6 +41,9 @@ public partial class FahService : IFahService
         - An approved payroll run's payslips stay hidden from employees until the admin presses
           "Release payslips to employees" on that run in Payroll (usually after downloading and
           checking them). Emailing payslips waits for that too.
+        - One person's approved payslips for a year, as a ZIP: Company/User → Manage User, open
+          the person, Documents, "Payslips for the year" card. It needs the Payroll module and
+          an unlocked vault.
         - IC, SOCSO and bank numbers come masked. Leave them masked.
         - Some companies encrypt their payroll (the Payroll Vault). A payroll tool that answers
           "Payroll is locked", or an employee with payrollLocked true, means the figures can't

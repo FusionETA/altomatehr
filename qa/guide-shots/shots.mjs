@@ -543,6 +543,28 @@ const admin = {
     await page.getByText(/admin only/).first().waitFor({ timeout: 15000 });
     await shoot(page, "admin", "manage-employee");
   },
+  // Needs a demo company whose person has approved payslips (here "DT Test Co F",
+  // Fay Staff) and the Payroll Vault off. Documents tab, below LHDN Forms.
+  "employee-year-payslips": async (page) => {
+    await go(page, "company/manage-employee");
+    const switcher = page.getByRole("button", { name: "Switch company" });
+    if (!(await switcher.innerText()).includes("DT Test Co F")) {
+      await switcher.click();
+      await page.getByRole("button", { name: /DT Test Co F/ }).first().click();
+      await settle(page, 2500);
+    }
+    await go(page, "company/manage-employee");
+    await clickText(page, "Fay Staff");
+    // The sidebar also has "Documents": the profile tab is the last one on screen.
+    await page.getByText("Admin access", { exact: true }).locator("xpath=ancestor::*[.//text()[normalize-space()='Documents']][1]")
+      .getByText("Documents", { exact: true }).first().click();
+    await settle(page);
+    await page.getByText("Payslips for the year").first().waitFor({ timeout: 15000 });
+    await page.getByText(/Download \d+ payslips? \(ZIP\)/).first().waitFor({ timeout: 15000 });
+    await scrollTo(page, "Payslips for the year", 120, true);
+    await page.mouse.move(5, 5);
+    await shoot(page, "admin", "employee-year-payslips");
+  },
   "add-user-kind": async (page) => {
     await go(page, "company/manage-employee");
     await inDemoCo(page);
