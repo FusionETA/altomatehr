@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, LoaderCircle } from "lucide-react";
-import { saveFile } from "@/shared/lib/api-client";
+import { ApiError, saveFile } from "@/shared/lib/api-client";
 import { Skeleton } from "@/shared/components/Skeleton";
 import { useEnabledModules } from "@/features/settings/lib/module-access";
 import {
@@ -22,8 +22,12 @@ function message(err: unknown, fallback: string) {
 // this is the admin's copy.
 //
 // Hidden without the Payroll module, for someone with no payroll profile, and
-// while the Payroll Vault is locked for this admin (the server refuses then,
-// and support in a vault company can never download payroll files).
+// while the Payroll Vault is locked for this admin. The profile's own
+// `payrollLocked` only says that row couldn't be read — an admin's own record
+// (opened with their employee copy) or a row not sealed yet reads fine while
+// payroll is still locked for them — so the server's answer decides too:
+// 423 (vault locked) or 403 (support in a vault company, or no payroll
+// access) hides the card rather than showing a dead one.
 export function YearPayslipsCard({
   employeeProfileId,
   payrollLocked,
@@ -38,12 +42,18 @@ export function YearPayslipsCard({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [refused, setRefused] = useState(false);
+  // Bumped by picking a year, so picking the same year again after a failed
+  // load retries it (setYear alone would be a no-op).
+  const [attempt, setAttempt] = useState(0);
 
-  const hidden = (enabled !== null && !enabled.has("payroll")) || !employeeProfileId || payrollLocked;
+  const hidden =
+    (enabled !== null && !enabled.has("payroll")) || !employeeProfileId || payrollLocked || refused;
 
   useEffect(() => {
     setYear(null);
     setData(null);
+    setRefused(false);
   }, [employeeProfileId]);
 
   useEffect(() => {
@@ -56,7 +66,9 @@ export function YearPayslipsCard({
         if (!cancelled) setData(d);
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(message(e, "Could not load their payslips."));
+        if (cancelled) return;
+        if (e instanceof ApiError && (e.status === 423 || e.status === 403)) setRefused(true);
+        else setError(message(e, "Could not load their payslips."));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -64,7 +76,7 @@ export function YearPayslipsCard({
     return () => {
       cancelled = true;
     };
-  }, [employeeProfileId, year, hidden]);
+  }, [employeeProfileId, year, attempt, hidden]);
 
   if (hidden || !employeeProfileId) return null;
 
@@ -98,7 +110,11 @@ export function YearPayslipsCard({
             {data ? (
               <Picker
                 value={String(data.year)}
-                onChange={(v) => v && setYear(Number(v))}
+                onChange={(v) => {
+                  if (!v) return;
+                  setYear(Number(v));
+                  setAttempt((n) => n + 1);
+                }}
                 options={years.map((y) => ({ value: String(y), label: String(y) }))}
               />
             ) : (
