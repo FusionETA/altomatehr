@@ -126,10 +126,9 @@ export function PayrollOverview({
     { net: 0, epf: 0, socso: 0, eis: 0, pcb: 0, cost: 0 },
   );
 
-  const outstanding = loans
-    // Paused is still owed — it is only waiting to restart.
-    .filter((loan) => loan.status === "ACTIVE" || loan.status === "PAUSED")
-    .reduce((total, loan) => total + loan.remainingAmount, 0);
+  // Paused is still owed — it is only waiting to restart.
+  const openLoans = loans.filter((loan) => loan.status === "ACTIVE" || loan.status === "PAUSED");
+  const outstanding = openLoans.reduce((total, loan) => total + loan.remainingAmount, 0);
 
   if (error) return <section className={ERROR_PANEL}>Error: {error}</section>;
   // First visit only — a return to the dashboard renders the cached figures.
@@ -266,9 +265,14 @@ export function PayrollOverview({
             icon={HandCoins}
             title="Loans"
             detail={
-              outstanding > 0
-                ? `RM ${rm(outstanding)} still to repay`
-                : "No loans outstanding"
+              // Support view gets every amount as 0, so count the loans instead.
+              supportView
+                ? openLoans.length > 0
+                  ? `${openLoans.length} open loan${openLoans.length === 1 ? "" : "s"}, amounts hidden`
+                  : "No loans outstanding"
+                : outstanding > 0
+                  ? `RM ${rm(outstanding)} still to repay`
+                  : "No loans outstanding"
             }
             onClick={() => onGo("loans")}
           />

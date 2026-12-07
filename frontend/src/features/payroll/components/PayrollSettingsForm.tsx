@@ -42,7 +42,7 @@ import { PortalCredentialsSection } from "./settings/PortalCredentialsSection";
 import { PayslipPasswordSection } from "./settings/PayslipPasswordSection";
 import { PayrollVaultSection } from "@/features/payroll-vault/components/PayrollVaultSection";
 import { XeroSyncSection } from "./settings/XeroSyncSection";
-import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
+import { HIDDEN_FIGURE, usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 
 // How payroll runs, and who the employer is for filing purposes.
 //
@@ -601,7 +601,7 @@ export function PayrollSettingsForm() {
                 label="Account number"
                 value={settings.ecpPayorAccountNo}
                 onChange={(ecpPayorAccountNo) => patchSettings({ ecpPayorAccountNo })}
-                placeholder="Company payroll account no."
+                placeholder={supportView ? HIDDEN_FIGURE : "Company payroll account no."}
                 hint="The account salaries are debited from. Public Bank needs exactly 10 digits — the file is refused otherwise rather than rejected later by the portal. For OCBC, its first 3 digits are the branch code."
               />
               <Field

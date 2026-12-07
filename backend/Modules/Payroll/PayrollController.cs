@@ -22,11 +22,14 @@ public class PayrollController : ControllerBase
     private readonly IPayrollCompanyInfoService _companyInfo;
     private readonly IPayrollJournalSplitService _split;
     private readonly IPayrollXeroSyncService _xero;
+    private readonly IPayrollSupportView _supportView;
 
     public PayrollController(
         IPayrollSettingsService settings, IPayrollCompanyInfoService companyInfo,
-        IPayrollJournalSplitService split, IPayrollXeroSyncService xero)
+        IPayrollJournalSplitService split, IPayrollXeroSyncService xero,
+        IPayrollSupportView supportView)
     {
+        _supportView = supportView;
         _settings = settings;
         _companyInfo = companyInfo;
         _split = split;
@@ -92,7 +95,7 @@ public class PayrollController : ControllerBase
     [RequireScope("payroll:read")]
     [SupportCanView]
     [HttpGet("settings")]
-    public async Task<IActionResult> GetSettings() => Ok(await _settings.GetAsync());
+    public async Task<IActionResult> GetSettings() => Ok(await _supportView.GetSettingsAsync());
 
     [RequireScope("payroll:write")]
     [RequireSettings]

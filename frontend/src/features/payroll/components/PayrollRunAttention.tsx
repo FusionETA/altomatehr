@@ -2,6 +2,7 @@ import { CircleSlash, ExternalLink, Info, TriangleAlert, UserX } from "lucide-re
 import { employeeFieldUrl } from "@/features/employees/lib/profile-link";
 import type { PayrollReadiness, Payslip, SkippedEmployee } from "../api";
 import { rm } from "../lib/payroll-format";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 import { CARD, HINT, TD, TH } from "../lib/ui";
 
 // Everything standing between this run and a filing, in one place.
@@ -22,8 +23,12 @@ export function PayrollRunAttention({
 }) {
   // Generation produces a payslip either way, so a negative net is only
   // visible here — and it is the one that blocks submission outright.
-  const negativeNet = payslips.filter((payslip) => payslip.netPay < 0);
-  const zeroNet = payslips.filter((payslip) => payslip.netPay === 0);
+  //
+  // Support view: every figure arrives as 0, so both lists would name
+  // everyone. Neither can be judged without the amounts.
+  const supportView = usePayrollSupportView();
+  const negativeNet = supportView ? [] : payslips.filter((payslip) => payslip.netPay < 0);
+  const zeroNet = supportView ? [] : payslips.filter((payslip) => payslip.netPay === 0);
 
   return (
     <div className="space-y-4">

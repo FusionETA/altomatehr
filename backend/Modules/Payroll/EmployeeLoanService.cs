@@ -25,6 +25,10 @@ public class EmployeeLoanService : IEmployeeLoanService
     // change their own from the admin portal.
     private readonly IOwnRecordRule? _ownRecord;
 
+    // Loan amounts are not vault-sealed, so support viewing a locked vault
+    // company gets them blanked here. Optional for hand-built test instances.
+    private readonly PayrollVault.IPayrollSupportView? _supportView;
+
     private async Task RequireNotOwnAsync(string employeeProfileId)
     {
         if (_ownRecord is not null && await _ownRecord.IsCallersOwnAsync(null, employeeProfileId))
@@ -38,8 +42,10 @@ public class EmployeeLoanService : IEmployeeLoanService
         IAuditService audit,
         IPayrollDraftStaleness? drafts = null,
         IPayslipRepository? payslips = null,
-        IOwnRecordRule? ownRecord = null)
+        IOwnRecordRule? ownRecord = null,
+        PayrollVault.IPayrollSupportView? supportView = null)
     {
+        _supportView = supportView;
         _ownRecord = ownRecord;
         _drafts = drafts;
         _payslips = payslips;
@@ -55,7 +61,26 @@ public class EmployeeLoanService : IEmployeeLoanService
         if (loans.Count == 0) return [];
 
         var context = await LoadContextAsync();
-        return [.. loans.Select(l => ToDto(l, context))];
+        var hide = await HideFiguresAsync();
+        return [.. loans.Select(l => ToScreenDto(ToDto(l, context), hide))];
+    }
+
+    private async Task<bool> HideFiguresAsync() =>
+        _supportView is not null && await _supportView.IsActiveAsync();
+
+    // Support view: every amount 0 (shown as dots) and the warnings — which
+    // quote amounts — dropped. Months, status and who borrowed stay.
+    private static EmployeeLoanDto ToScreenDto(EmployeeLoanDto dto, bool hide)
+    {
+        if (!hide) return dto;
+        dto.PrincipalAmount = 0;
+        dto.InstallmentAmount = 0;
+        dto.PaidAmount = 0;
+        dto.RemainingAmount = 0;
+        dto.RemainingToPlan = 0;
+        dto.Warnings = [];
+        foreach (var i in dto.Schedule) i.Amount = 0;
+        return dto;
     }
 
     public async Task<EmployeeLoanDto?> GetAsync(string id)
@@ -63,7 +88,7 @@ public class EmployeeLoanService : IEmployeeLoanService
         var loan = await _loans.GetByIdAsync(id);
         if (loan is null) return null;
 
-        return ToDto(loan, await LoadContextAsync());
+        return ToScreenDto(ToDto(loan, await LoadContextAsync()), await HideFiguresAsync());
     }
 
     public async Task<EmployeeLoanDto> CreateAsync(SaveEmployeeLoanDto dto)

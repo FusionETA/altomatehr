@@ -449,6 +449,7 @@ builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IVaultSessionKeyR
     AltomateHR.Api.Modules.PayrollVault.VaultSessionKeyRepository>();
 builder.Services.AddHostedService<AltomateHR.Api.Modules.PayrollVault.VaultKeyBackupWriter>();
 builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IPayrollVaultService, AltomateHR.Api.Modules.PayrollVault.PayrollVaultService>();
+builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IPayrollSupportView, AltomateHR.Api.Modules.PayrollVault.PayrollSupportView>();
 // Public payroll calculator (altomate.io) — prices a hypothetical employee with
 // the payroll engine; no database.
 builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollCalculator.IPayrollCalculatorService,

@@ -17,6 +17,7 @@ production `appsettings.json` until it is launched). Design and decisions:
 | `VaultJobRunner` | Background: seal a company's existing rows (turn on), unseal them (turn off), make employees' own copies. Resumes on the next unlock. |
 | `[RequiresUnlockedVault]` | On payroll controllers: 423 `payroll_vault_locked` while the caller hasn't unlocked. Support gets 403 `payroll_support_view_only` instead — except on reads marked `[SupportCanView]`. |
 | `[SupportCanView]` | On the payroll READS support may see in a vault company: they run with the figures still sealed (0s / nulls), and the frontend's support view (`payroll-vault/lib/support-view.ts`) shows every amount as hidden and offers no buttons. |
+| `IPayrollSupportView` | `IsActiveAsync()` — support, vault on and locked, not turning off. For the few money/bank fields that are NOT sealed: loan amounts and warnings (`EmployeeLoanService`) and the payroll debit account (`GetSettingsAsync`) are blanked through it. |
 
 ## Rules for code elsewhere
 
@@ -67,7 +68,9 @@ production `appsettings.json` until it is launched). Design and decisions:
 - **A new payroll read** support should see → `[SupportCanView]` it, and only
   if it returns screen data: never a file (it would be built from 0s), a
   password, a portal login, or anything that works figures out (readiness,
-  salary-change hints — they'd call every salary missing). On the frontend,
+  salary-change hints — they'd call every salary missing). If it returns a
+  money or bank field that isn't `[VaultSealed]`, blank it when
+  `IPayrollSupportView.IsActiveAsync()`. On the frontend,
   money goes through `rm()` (hidden automatically); a new button that
   changes or downloads checks `usePayrollSupportView()`.
 - **Can't** restore anyone's access or recover a lost key. Only an owner
