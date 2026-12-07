@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: ae3c952
+// whats-new-covered-up-to: 5533346
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -39,6 +39,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
     fixed: [
       admins("CIMB refused the Excel bank file as the wrong file type. The Autopay TXT file is what BizChannel accepts, so upload that one."),
+      admins("BizChannel rejected the first CIMB Autopay TXT files line by line (\"Invalid BNM Code\"). The file now follows CIMB's layout, so download it again and upload the new one."),
     ],
   },
   {
