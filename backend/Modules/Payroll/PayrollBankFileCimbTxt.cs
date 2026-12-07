@@ -85,8 +85,8 @@ public static class PayrollBankFileCimbTxt
         if (orgCode.Length == 0)
         {
             return StatutoryFileResult.Refused(
-                "No CIMB Autopay Organisation Code is set. Add it in Payroll Settings → Company "
-                + "Info → Organisation code before generating the CIMB file. CIMB issues it when "
+                "No CIMB Autopay Organisation Code is set. Add it in Payroll Settings → Payroll "
+                + "disbursement bank → Organisation code before generating the CIMB file. CIMB issues it when "
                 + "bulk payroll is set up on BizChannel.");
         }
 
@@ -94,7 +94,7 @@ public static class PayrollBankFileCimbTxt
         {
             return StatutoryFileResult.Refused(
                 $"The CIMB Autopay Organisation Code is at most {HeaderOrgCode} digits (it "
-                + $"currently has {orgCode.Length}). Correct it in Payroll Settings → Company Info.");
+                + $"currently has {orgCode.Length}). Correct it in Payroll Settings → Payroll disbursement bank.");
         }
 
         var (rows, refusal) = PayrollBankRows.Select(model);

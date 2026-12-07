@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: fbd8d2b
+// whats-new-covered-up-to: 3539a7d
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,17 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-07",
+    improved: [
+      admins("The CIMB bank file in Payroll → Run downloads is the Autopay TXT file again, not Excel. IC and passport holders are both in it."),
+      admins("CIMB needs its Autopay Organisation Code again. Add it in Payroll settings → Payroll disbursement bank → Organisation code, up to 5 digits."),
+      admins("The downloads panel asks for a payment date for the CIMB bank file again, as it does for the other banks."),
+    ],
+    fixed: [
+      admins("CIMB refused the Excel bank file as the wrong file type. The Autopay TXT file is what BizChannel accepts, so upload that one."),
+    ],
+  },
   {
     date: "2026-12-04",
     new: [
