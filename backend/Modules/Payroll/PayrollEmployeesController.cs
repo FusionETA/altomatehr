@@ -20,12 +20,16 @@ public class PayrollEmployeesController : ControllerBase
 {
     private readonly IPayrollEmployeeImportService _import;
     private readonly IPayrollEmployeeDirectoryService _roster;
+    private readonly IStatutoryFileService _documents;
 
     public PayrollEmployeesController(
-        IPayrollEmployeeImportService import, IPayrollEmployeeDirectoryService roster)
+        IPayrollEmployeeImportService import,
+        IPayrollEmployeeDirectoryService roster,
+        IStatutoryFileService documents)
     {
         _import = import;
         _roster = roster;
+        _documents = documents;
     }
 
     // The roster, with each person's statutory gaps already worked out — the
@@ -76,5 +80,31 @@ public class PayrollEmployeesController : ControllerBase
         await file.CopyToAsync(buffer);
 
         return Ok(await _import.ImportAsync(buffer.ToArray(), format));
+    }
+
+    // ─── One employee's payslips for a year ─────────────────────────────
+    //
+    // From their profile: the year's approved months, then those payslips as
+    // one ZIP. Gated like the run's payslip downloads — Admin/Owner, the
+    // Payroll module, payroll:read, an unlocked vault (and never support in a
+    // vault company: no [SupportCanView]) — and the person must be in the
+    // caller's employee scope (a policy-limited admin gets 404 for anyone
+    // else; the global EmployeeScopeRouteFilter checks the same route key).
+
+    [RequireScope("payroll:read")]
+    [EmployeeInScope("employeeProfileId")]
+    [HttpGet("{employeeProfileId}/payslips")]
+    public async Task<IActionResult> YearPayslips(string employeeProfileId, [FromQuery] int? year) =>
+        Ok(await _documents.GetEmployeeYearPayslipsAsync(employeeProfileId, year));
+
+    // No approved payslips that year → 409 with the reason, not an empty ZIP.
+    [RequireScope("payroll:read")]
+    [EmployeeInScope("employeeProfileId")]
+    [HttpGet("{employeeProfileId}/payslips/{year:int}/download")]
+    public async Task<IActionResult> DownloadYearPayslips(string employeeProfileId, int year)
+    {
+        var result = await _documents.RenderEmployeeYearPayslipsZipAsync(employeeProfileId, year);
+        if (result.Ok) return File(result.Content!, result.ContentType!, result.FileName);
+        return result.Error is null ? NotFound() : Conflict(new { error = result.Error });
     }
 }

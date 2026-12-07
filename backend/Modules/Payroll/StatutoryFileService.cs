@@ -384,6 +384,137 @@ public class StatutoryFileService : IStatutoryFileService
         return new StatutoryFileResult(true, fileName, buffer.ToArray(), "application/zip", null);
     }
 
+    // ─── One employee's year ────────────────────────────────────────────
+    //
+    // Their payslips across the year's APPROVED runs, whichever run held them
+    // each month (a person is in at most one run a month, so a month with
+    // several runs still gives one payslip). Drafts and runs awaiting approval
+    // are left out, as from the run's own ZIP. Imported months are in: a
+    // payslip is a faithful render of what was stored (RefuseIfImported).
+    // Release to employees doesn't gate this — it's the admin's copy.
+
+    public async Task<Dtos.EmployeeYearPayslipsDto> GetEmployeeYearPayslipsAsync(
+        string employeeProfileId, int? year)
+    {
+        var approved = await ApprovedPayslipsOfAsync(employeeProfileId);
+        var years = approved.Select(x => x.Run.PeriodYear).Distinct().OrderDescending().ToList();
+        // With no year asked for: their latest year with payslips, else this
+        // year (Malaysian time).
+        var chosen = year ?? (years.Count > 0 ? years[0] : DateTime.UtcNow.AddHours(8).Year);
+
+        return new Dtos.EmployeeYearPayslipsDto
+        {
+            Year = chosen,
+            Years = years,
+            Months = InYear(approved, chosen)
+                .Select(x => new Dtos.EmployeeYearPayslipMonthDto
+                {
+                    Month = x.Run.PeriodMonth,
+                    PeriodLabel = PayrollPeriodLabel.ForRun(x.Run),
+                    Imported = x.Run.Source == Entities.PayrollRunSource.IMPORTED,
+                })
+                .ToList(),
+            PasswordProtected = (await _settings.GetEffectiveAsync()).LockPayslips,
+        };
+    }
+
+    public async Task<StatutoryFileResult> RenderEmployeeYearPayslipsZipAsync(
+        string employeeProfileId, int year)
+    {
+        var payslips = InYear(await ApprovedPayslipsOfAsync(employeeProfileId), year);
+        if (payslips.Count == 0)
+        {
+            // A ZIP with nothing in it would read as a download that worked.
+            return StatutoryFileResult.Refused($"There are no approved payslips for this person in {year}.");
+        }
+
+        // Read once for the whole year: the person's live identity (as each
+        // run's own download reads it), the employer name, the layout setting.
+        var profile = (await _directory.GetProfilesForCurrentOrgAsync())
+            .FirstOrDefault(p => string.Equals(p.Id, employeeProfileId, StringComparison.Ordinal));
+        var users = new Dictionary<string, Auth.Entities.User>(StringComparer.Ordinal);
+        var memberships = new Dictionary<string, Employees.Entities.OrganizationMembership>(StringComparer.Ordinal);
+        if (profile is not null)
+        {
+            if (await _directory.GetUserAsync(profile.UserId) is { } user) users[user.Id] = user;
+            if (await _directory.GetMembershipForUserAsync(profile.UserId) is { } membership)
+                memberships[membership.UserId] = membership;
+        }
+
+        var companyInfo = await _companyInfo.GetAsync();
+        var org = await _organizations.GetByIdAsync(_currentUser.OrganizationId ?? string.Empty);
+        var organizationName = FirstNonBlank(companyInfo?.EmployerName, org?.Name) ?? string.Empty;
+        var settings = await _settings.GetEffectiveAsync();
+
+        // Locked exactly as a single payslip download is: the person's own
+        // payslip password, the same on every month. Unreadable refuses the
+        // whole ZIP rather than handing out unlocked copies.
+        string? password = null;
+        if (settings.LockPayslips)
+        {
+            password = await (_passwords?.ForLockingAsync(employeeProfileId) ?? Task.FromResult<string?>(null));
+            if (password is null) return StatutoryFileResult.Refused(PayslipPasswordService.Unreadable);
+        }
+
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        using var buffer = new MemoryStream();
+        using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (payslip, run) in payslips)
+            {
+                var row = ToRow(payslip, profile, users, memberships);
+                var model = new PayrollDocumentModel
+                {
+                    Run = run,
+                    OrganizationName = organizationName,
+                    PeriodLabel = PayrollPeriodLabel.ForRun(run),
+                    StatusLabel = StatusLabel(run.Status),
+                    IssueDate = LastDayOfPeriod(run),
+                    Rows = [row],
+                    PayslipEarningsByType = settings.PayslipEarningsByType,
+                };
+                var lineItems = new Dictionary<string, IReadOnlyList<Entities.PayslipLineItem>>(StringComparer.Ordinal)
+                {
+                    [payslip.Id] = await _payslips.GetLineItemsAsync(payslip.Id),
+                };
+
+                var baseName = PayslipFileName(model, row);
+                var name = baseName;
+                for (var n = 2; !used.Add(name); n++)
+                    name = baseName[..^".pdf".Length] + $"_{n}.pdf";
+
+                var pdf = PayslipPdf.Render(BuildPayslipModel(model, row, lineItems));
+                if (password is not null) pdf = PayslipLock.Lock(pdf, password);
+
+                var entry = archive.CreateEntry(name, CompressionLevel.Optimal);
+                await using var stream = entry.Open();
+                await stream.WriteAsync(pdf);
+            }
+        }
+
+        // "Payslips_2026_00027_Rubiah_Binti_Katim.zip" — the year, then the
+        // person as their latest payslip names them.
+        var fileName = $"Payslips_{year}_{PersonStem(payslips[^1].Payslip)}.zip";
+        return new StatutoryFileResult(true, fileName, buffer.ToArray(), "application/zip", null)
+        {
+            PasswordHint = password is not null ? PayslipLock.Hint : null,
+        };
+    }
+
+    private async Task<List<(Payslip Payslip, Entities.PayrollRun Run)>> ApprovedPayslipsOfAsync(
+        string employeeProfileId) =>
+        (await _payslips.GetForEmployeeAsync(employeeProfileId))
+        .Where(x => x.Run.Status == Entities.PayrollRunStatus.SUBMITTED)
+        .ToList();
+
+    // January first; RunNumber only orders the impossible case of two in a month.
+    private static List<(Payslip Payslip, Entities.PayrollRun Run)> InYear(
+        IEnumerable<(Payslip Payslip, Entities.PayrollRun Run)> payslips, int year) =>
+        payslips.Where(x => x.Run.PeriodYear == year)
+            .OrderBy(x => x.Run.PeriodMonth)
+            .ThenBy(x => x.Run.RunNumber)
+            .ToList();
+
     // What goes in the bundle, in the order an admin works through them: pay
     // the people, then file the returns. The bank file leads because it is the
     // one with a deadline attached.
@@ -975,14 +1106,19 @@ public class StatutoryFileService : IStatutoryFileService
     private static string PayslipFileName(
         PayrollDocumentModel model, StatutoryEmployeeRow row, bool preview = false)
     {
-        var id = SanitiseFileName(row.Payslip.SnapshotEmployeeNumber ?? string.Empty);
-        var name = SanitiseFileName(row.Payslip.SnapshotName);
         var period = $"{model.Run.PeriodMonth:D2}-{model.Run.PeriodYear}";
 
         // A preview is named as one, so it cannot be mistaken for the filed
         // payslip in someone's downloads folder.
-        return $"{(id.Length == 0 ? "Employee" : id)}_{(name.Length == 0 ? "Unnamed" : name)}_{period}"
-               + (preview ? "_DRAFT" : "") + ".pdf";
+        return $"{PersonStem(row.Payslip)}_{period}" + (preview ? "_DRAFT" : "") + ".pdf";
+    }
+
+    // "{employeeId}_{name}", sanitised, off the payslip's snapshot.
+    private static string PersonStem(Payslip payslip)
+    {
+        var id = SanitiseFileName(payslip.SnapshotEmployeeNumber ?? string.Empty);
+        var name = SanitiseFileName(payslip.SnapshotName);
+        return $"{(id.Length == 0 ? "Employee" : id)}_{(name.Length == 0 ? "Unnamed" : name)}";
     }
 
     private static bool IsPreview(Entities.PayrollRun run) => run.Status != Entities.PayrollRunStatus.SUBMITTED;

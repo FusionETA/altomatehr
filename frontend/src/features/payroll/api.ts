@@ -711,6 +711,26 @@ export const downloadTp1Claims = (runId: string) =>
 export const downloadAllPayslips = (runId: string) =>
   download(`/payroll/runs/${runId}/documents/payslips`, "payslips.zip");
 
+// One employee's approved payslips for a year (from their profile): which
+// months there are, then those payslips as one ZIP of the run's per-month PDFs.
+// With no year, the server picks their latest year with payslips.
+export type EmployeeYearPayslips = {
+  year: number;
+  /** Years with approved payslips, newest first. */
+  years: number[];
+  months: { month: number; periodLabel: string; imported: boolean }[];
+  passwordProtected: boolean;
+};
+
+export const employeeYearPayslipsPath = (employeeProfileId: string, year: number | null) =>
+  `/payroll/employees/${employeeProfileId}/payslips${year === null ? "" : `?year=${year}`}`;
+
+export const getEmployeeYearPayslips = (employeeProfileId: string, year: number | null) =>
+  apiGet<EmployeeYearPayslips>(employeeYearPayslipsPath(employeeProfileId, year));
+
+export const downloadEmployeeYearPayslips = (employeeProfileId: string, year: number) =>
+  download(`/payroll/employees/${employeeProfileId}/payslips/${year}/download`, `Payslips_${year}.zip`);
+
 export const downloadPayrollSummary = (runId: string) =>
   download(`/payroll/runs/${runId}/documents/summary`, "payroll-summary.pdf");
 

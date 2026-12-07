@@ -32,6 +32,17 @@ public interface IStatutoryFileService
     // have to be split before it was usable.
     Task<StatutoryFileResult> RenderAllPayslipsZipAsync(string runId);
 
+    // One employee's approved payslips in a year: which months there are
+    // (each from whichever run held them that month), for the profile's
+    // download button. Defaults keep hand-written test doubles compiling.
+    Task<Dtos.EmployeeYearPayslipsDto> GetEmployeeYearPayslipsAsync(string employeeProfileId, int? year) =>
+        Task.FromResult(new Dtos.EmployeeYearPayslipsDto());
+
+    // ...and those payslips as a ZIP of the same per-month PDFs, with the same
+    // names and the same password lock as the run's own payslip downloads.
+    Task<StatutoryFileResult> RenderEmployeeYearPayslipsZipAsync(string employeeProfileId, int year) =>
+        Task.FromResult(new StatutoryFileResult(false, null, null, null, null));
+
     // The run on one sheet: gross, deductions and net per employee, totalled.
     Task<StatutoryFileResult> RenderSummaryPdfAsync(string runId);
 

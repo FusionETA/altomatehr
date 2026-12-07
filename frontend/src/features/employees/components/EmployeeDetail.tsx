@@ -127,6 +127,7 @@ import {
 import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import { Skeleton, SkeletonPanel } from "@/shared/components/Skeleton";
 import { EmployeeLettersCard } from "@/features/documents/components/EmployeeLettersCard";
+import { YearPayslipsCard } from "./YearPayslipsCard";
 
 const CARD =
   "rounded-[28px] border border-border/70 bg-card/90 shadow-ambient backdrop-blur-sm";
@@ -2745,6 +2746,13 @@ export function EmployeeDetail({
                     )}
                   </div>
                 </div>
+
+                {/* One person's approved payslips for a year, as a ZIP.
+                    Hidden without Payroll or while the vault is locked. */}
+                <YearPayslipsCard
+                  employeeProfileId={employeeProfileId}
+                  payrollLocked={profile.payrollLocked === true}
+                />
 
                 <Stack
                 title="Documents"
