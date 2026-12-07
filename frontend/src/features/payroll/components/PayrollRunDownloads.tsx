@@ -254,14 +254,14 @@ function bankItems(bankName: string | null | undefined): Item[] {
         },
       ];
 
-    case "CimbBizChannelXlsx":
+    case "CimbAutopayTxt":
       return [
         {
           key: "bank",
           group: "BANK",
-          title: "BizChannel@CIMB Bulk Payroll (Excel)",
-          description: `CIMB's own bulk-payroll Excel template — name, BNM code, account and amount for everyone paid by bank transfer, IC and passport holders alike. ${refusedByServer}`,
-          portal: "BizChannel@CIMB → Bulk Payments",
+          title: "BizChannel@CIMB Bulk Payroll (Autopay TXT)",
+          description: `Fixed-width Autopay file, routed by BNM bank code — everyone paid by bank transfer, IC and passport holders alike. Needs the CIMB Autopay Organisation Code in Payroll settings. ${refusedByServer}`,
+          portal: "BizChannel@CIMB → Bulk Payments → Payroll (File Format: Autopay TXT)",
           download: (runId, ctx) => downloadBankFile(runId, ctx.paymentDate),
         },
       ];
@@ -491,8 +491,6 @@ function DownloadsModal({ run, onClose }: { run: PayrollRun; onClose: () => void
   const isOcbc = formatFor(bankName) === "OcbcVelocityGiroTxt";
   // Whether this company's payroll bank produces an upload file at all.
   const hasBankFile = bankItems(bankName).length > 0;
-  // CIMB's Excel template has no value date — it's set in BizChannel at upload.
-  const asksPaymentDate = hasBankFile && formatFor(bankName) !== "CimbBizChannelXlsx";
 
   const grouped = useMemo(
     () =>
@@ -720,7 +718,7 @@ function DownloadsModal({ run, onClose }: { run: PayrollRun; onClose: () => void
               {/* The bank file writes this date into the sheet and into the
                   filename the portal parses, so it is chosen here rather than
                   silently defaulted. */}
-              {group === "BANK" && asksPaymentDate ? (
+              {group === "BANK" && hasBankFile ? (
                 <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border/60 bg-muted/30 px-3 py-2">
                   <div className="w-44">
                     <label className={`${LABEL} text-xs`} htmlFor="paymentDate">
