@@ -419,6 +419,78 @@ public class EmployeeServiceTests
         Assert.Equal("renamed@altomate.com", users.Single(u => u.Id == "usr-emp").Email);
     }
 
+    // An admin of BOTH companies who can manage the person in each may change
+    // a shared login's email — owning them isn't required.
+    [Fact]
+    public async Task An_admin_who_manages_the_person_in_every_company_can_change_a_shared_login_s_email()
+    {
+        var service = MakeService(out var memberships, out _, out var users);
+        memberships.Add(new OrganizationMembership { OrganizationId = "org-2", UserId = "usr-emp", Role = "Employee" });
+        memberships.Add(new OrganizationMembership { OrganizationId = "org-2", UserId = "usr-admin", Role = "Admin" });
+
+        var result = await service.UpdateAsync("usr-emp", new UpdateEmployeeDto
+        {
+            Role = "Employee", Email = "renamed@altomate.com",
+        });
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal("renamed@altomate.com", users.Single(u => u.Id == "usr-emp").Email);
+    }
+
+    // ...but not where they can't manage them: Employees only at View, the
+    // person is an admin or the owner there, or they're merely staff there.
+    [Theory]
+    [InlineData("Admin", "employees:View", "Employee")]
+    [InlineData("Admin", null, "Admin")]
+    [InlineData("Admin", null, "Owner")]
+    [InlineData("Employee", null, "Employee")]
+    public async Task A_shared_login_s_email_stays_where_the_caller_can_t_manage_the_person_there(
+        string callerRole, string? callerModules, string theirRole)
+    {
+        var service = MakeService(out var memberships, out _, out var users);
+        memberships.Add(new OrganizationMembership { OrganizationId = "org-2", UserId = "usr-emp", Role = theirRole });
+        memberships.Add(new OrganizationMembership
+        {
+            OrganizationId = "org-2", UserId = "usr-admin", Role = callerRole, Modules = callerModules,
+        });
+
+        var refused = await service.UpdateAsync("usr-emp", new UpdateEmployeeDto
+        {
+            Role = "Employee", Email = "mine@attacker.com",
+        });
+
+        Assert.False(refused.Ok);
+        Assert.Equal(LoginEmailRule.SharedLoginRefusal, refused.Error);
+        Assert.Equal("employee@altomate.com", users.Single(u => u.Id == "usr-emp").Email);
+    }
+
+    // A policy-limited admin there passes only when their scope covers the person.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_policy_limited_admin_elsewhere_needs_the_person_in_scope(bool covered)
+    {
+        var service = MakeService(out var memberships, out _, out var users, new FakeApproverPositions(), scopes: new FixedScope(covered ? ["usr-emp"] : []));
+        memberships.Add(new OrganizationMembership { OrganizationId = "org-2", UserId = "usr-emp", Role = "Employee", PolicyId = "pol" });
+        memberships.Add(new OrganizationMembership
+        {
+            OrganizationId = "org-2", UserId = "usr-admin", Role = "Admin", PolicyScope = "pol",
+        });
+
+        var result = await service.UpdateAsync("usr-emp", new UpdateEmployeeDto
+        {
+            Role = "Employee", Email = "renamed@altomate.com",
+        });
+
+        Assert.Equal(covered, result.Ok);
+    }
+
+    private sealed class FixedScope(string[] people) : IEmployeeScopeResolver
+    {
+        public Task<ScopedEmployees> ResolveAsync(string organizationId, string adminUserId, IReadOnlyList<string> policyIds) =>
+            Task.FromResult(new ScopedEmployees(people.Select(p => new ScopedEmployee(p, null)).ToList()));
+    }
+
     // Setting an admin's password is signing in as them — only the Owner may.
     [Fact]
     public async Task An_admin_cannot_set_another_admin_s_password()
@@ -666,7 +738,8 @@ public class EmployeeServiceTests
         AltomateHR.Api.Modules.Organizations.IModuleAccessService? access = null,
         CapturingEmailSender? email = null,
         StubCurrentUser? caller = null,
-        AltomateHR.Api.Modules.Payroll.IPayrollDraftStaleness? drafts = null)
+        AltomateHR.Api.Modules.Payroll.IPayrollDraftStaleness? drafts = null,
+        IEmployeeScopeResolver? scopes = null)
     {
         users = new List<User>
         {
@@ -693,7 +766,8 @@ public class EmployeeServiceTests
             positions,
             Options.Create(new PortalOptions()),
             access,
-            drafts: drafts);
+            drafts: drafts,
+            scopes: scopes);
     }
 
     private static User User(string id, string email) => new()

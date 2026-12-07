@@ -23,6 +23,8 @@ public class EmployeeService : IEmployeeService
     // Canonical role names. Validated case-insensitively, stored canonically.
     private static readonly string[] AllowedRoles = ["Employee", "Supervisor", "Admin", "Owner"];
 
+    // For the login-email rule: who a policy-limited admin covers in another company.
+    private readonly IEmployeeScopeResolver? _scopes;
     private readonly IOrganizationMembershipRepository _memberships;
     private readonly IEmployeeProfileRepository _profiles;
     private readonly IUserRepository _users;
@@ -58,8 +60,10 @@ public class EmployeeService : IEmployeeService
         Policies.IEmployeePolicyRepository? policies = null,
         IEmployeeScope? scope = null,
         Payroll.IPayrollDraftStaleness? drafts = null,
-        IEnumerable<Auth.IPasswordSignInHook>? signInHooks = null)
+        IEnumerable<Auth.IPasswordSignInHook>? signInHooks = null,
+        IEmployeeScopeResolver? scopes = null)
     {
+        _scopes = scopes;
         _signInHooks = signInHooks?.ToList() ?? [];
         _drafts = drafts;
         _scope = scope;
@@ -363,7 +367,7 @@ public class EmployeeService : IEmployeeService
                             "Only the organization's owner can change an admin's login email.");
                 }
 
-                if (await LoginEmailRule.RefusalAsync(_memberships, _currentUser, id) is { } refusal)
+                if (await LoginEmailRule.RefusalAsync(_memberships, _currentUser, id, _scopes) is { } refusal)
                     return new EmployeeSaveResult(false, null, refusal);
             }
         }
