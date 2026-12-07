@@ -2115,6 +2115,23 @@
     <p>If you approve or revert a month that has PCB the company paid for someone, any draft for the next year is marked
       <strong>Stale</strong>, since it may be missing that line. Press <span class="btn-name">Re-run payroll</span> on it.</p>
 
+    <h3 id="payroll-epf-rate">Employer EPF: 13% or 12%</h3>
+    <p>For staff under 60 who are Malaysian, permanent residents, or non-Malaysians who joined EPF before 1 August 1998, the company
+      pays <strong>13%</strong> EPF on monthly wages of RM 5,000 and below, and <strong>12%</strong> above that. AltomateHR
+      reads both shares from KWSP's Third Schedule table.</p>
+    <ul>
+      <li><strong>Commission and incentives</strong> are wages like salary, so they count toward the RM 5,000. Someone on
+        RM 4,000 salary who earns RM 1,500 commission has RM 5,500 of wages that month, so the company pays 12%.</li>
+      <li><strong>A bonus is the one exception.</strong> If someone's wages are RM 5,000 or below and a bonus takes the
+        month over RM 5,000, the company still pays 13% — of the whole month's wages, bonus included. This is KWSP's own
+        rule, in the note under Part A of the Third Schedule. Someone on RM 4,000 salary with a RM 1,500 bonus: 13% of
+        RM 5,500. Someone already above RM 5,000 without the bonus stays at 12%.</li>
+      <li>The same applies at <strong>6.5% / 6%</strong> for permanent residents and pre-1998 non-Malaysian members aged
+        60 and over (Part C).</li>
+    </ul>
+    <p>Only the <em>Annual Bonus</em> and <em>Non-Annual Bonus</em> pay types count as a bonus here. A bonus line with
+      <em>Paid every month at about this amount</em> ticked is treated as ordinary wages.</p>
+
     <h3>Cost to employer</h3>
     <p>The <strong>Cost to employer</strong> column on <strong>Payroll runs</strong> (and the <em>Cost</em> figure on the
       Overview, and on each person's payslip detail) is what the company actually pays out for the month: gross pay plus
