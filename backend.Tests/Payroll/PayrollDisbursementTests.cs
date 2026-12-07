@@ -10,7 +10,7 @@ public class PayrollDisbursementTests
     [Theory]
     [InlineData("Public Bank Berhad", PayrollFileFormat.PbEcpXlsx)]
     [InlineData("Malayan Banking Berhad", PayrollFileFormat.MbbM2eTxt)]
-    [InlineData("CIMB Bank Berhad", PayrollFileFormat.CimbBizChannelXlsx)]
+    [InlineData("CIMB Bank Berhad", PayrollFileFormat.CimbAutopayTxt)]
     [InlineData("Hong Leong Bank Berhad", PayrollFileFormat.HlbConnect)]
     [InlineData("OCBC Bank (Malaysia) Berhad", PayrollFileFormat.OcbcVelocityGiroTxt)]
     public void EachSupportedBankResolvesToItsOwnFormat(string bank, PayrollFileFormat expected) =>

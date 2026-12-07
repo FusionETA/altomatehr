@@ -617,7 +617,7 @@ export function PayrollSettingsForm() {
                 value={settings.payorOrganisationCode}
                 onChange={(payorOrganisationCode) => patchSettings({ payorOrganisationCode })}
                 placeholder="Issued by your bank"
-                hint="Required by Maybank (Corporate ID). CIMB, Public Bank, Hong Leong and OCBC do not use it."
+                hint="Required by Maybank (Corporate ID) and CIMB (Autopay Organisation Code, up to 5 digits). Public Bank, Hong Leong and OCBC do not use it."
               />
             </div>
           </section>

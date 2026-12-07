@@ -904,10 +904,11 @@ public class StatutoryFileService : IStatutoryFileService
                 PayrollBankFileMbbTxt.Render(
                     model, valueDate, settings.EcpPayorAccountNo, settings.PayorOrganisationCode),
 
-            // CIMB's own Excel template, which carries NRIC and passport
-            // holders alike (Beneficiary ID left blank). No value date or
-            // organisation code: both are set in BizChannel at upload.
-            PayrollFileFormat.CimbBizChannelXlsx => PayrollBankFileCimbXlsx.Render(model),
+            // BizChannel's "Autopay TXT" — the upload screen takes nothing
+            // else (CIMB's Excel template was refused as the wrong extension).
+            // NRIC and passport holders alike: Beneficiary ID is left blank.
+            PayrollFileFormat.CimbAutopayTxt =>
+                PayrollBankFileCimbTxt.Render(model, valueDate, settings.PayorOrganisationCode),
 
             // The only bank with two portals. Guessing one would hand over a
             // file the other rejects, so an unspecified channel is refused

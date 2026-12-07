@@ -8,7 +8,7 @@
 export type PayrollFileFormat =
   | "PbEcpXlsx"
   | "MbbM2eTxt"
-  | "CimbBizChannelXlsx"
+  | "CimbAutopayTxt"
   | "HlbConnect"
   | "OcbcVelocityGiroTxt";
 
@@ -33,7 +33,7 @@ export const DISBURSEMENT_BANKS: {
   {
     value: "CIMB Bank Berhad",
     label: "CIMB (incl. CIMB Islamic)",
-    format: "CimbBizChannelXlsx",
+    format: "CimbAutopayTxt",
   },
   {
     value: "Public Bank Berhad",
