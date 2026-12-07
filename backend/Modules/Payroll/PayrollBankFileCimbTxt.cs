@@ -19,60 +19,62 @@ namespace AltomateHR.Api.Modules.Payroll;
 //   03 trailer — record count + total amount
 //
 // ── Field layout ────────────────────────────────────────────────────────
+// From the CIMB Autopay bulk payment (payroll) file specification — the
+// record table with the BNM code list "as of 28-April-2014", as published by
+// payroll vendors (UBS Software). Before December 2026 this file followed a
+// layout guessed from one BizConverter sample, which split the 7-digit BNM
+// code into "35" + 5 blanks and left the Transaction Type blank; BizChannel
+// rejected every detail line: "Invalid BNM Code" and "Transaction Type is
+// mandatory". The header and trailer were accepted.
+//
 // Header (73 chars)
 //   1-2     2  Record type "01"
-//   3-7     5  Autopay Organisation Code (issued by CIMB)
-//   8-47   40  Company name
-//   48-55   8  Payment date DDMMYYYY
-//   56-71  16  Zero-filled (see UNVERIFIED)
-//   72-73   2  Blank
+//   3-7     5  Organisation Code (allocated by CIMB)
+//   8-47   40  Organisation name, left-justified, space-filled
+//   48-55   8  Crediting date DDMMYYYY (payday)
+//   56-71  16  Security Code — all zeros
+//   72-73   2  Filler — spaces
 //
 // Detail (127 chars)
 //   1-2     2  Record type "02"
-//   3-4     2  BNM bank code
-//   5-20   16  Beneficiary account number
-//   21-25   5  Blank (see UNVERIFIED)
-//   26-65  40  Beneficiary name
-//   66-76  11  Payment amount in SEN (no decimal point)
-//   77-106 30  Reference number
-//   107-126 20 Beneficiary ID — left blank (see below)
-//   127     1  ID type — blank with it
+//   3-9     7  BNM Code — the 2-digit IBG bank code, left-justified and
+//              zero-filled ("3500000" for CIMB)
+//   10-25  16  Account number, left-justified, space-filled, no '-' or '/'
+//   26-65  40  Beneficiary name, left-justified, no '-' or '/'
+//   66-76  11  Payment amount in SEN, leading zeros (RM 500 → 00000050000)
+//   77-106 30  Reference number (optional), no '-' or '/'
+//   107-126 20 Beneficiary ID (optional) — left blank (see below)
+//   127     1  Transaction Type — always "2"
+//   (128-147 20  Payment Description, optional — not written, as in CIMB's
+//              own BizConverter output, which ends at 127.)
 //
 // Trailer (21 chars)
 //   1-2     2  Record type "03"
-//   3-8     6  Record count
-//   9-21   13  Total amount in SEN
+//   3-8     6  Number of detail records, leading zeros
+//   9-21   13  Total amount in SEN, leading zeros
 //
 // ── Beneficiary ID is blank for everyone ────────────────────────────────
-// It is optional in CIMB's template, and the customer's working template
-// leaves it blank — so what BizConverter makes from it has a blank ID too.
-// That is what lets an NRIC holder and a passport holder go in the same file:
-// the template's ID column takes an NRIC or business registration number and
-// has no passport option, so filling it for some and not others would either
-// invent a passport type the format doesn't have or leave foreign workers out
-// to be paid by hand (both of which this file did before October 2026).
-//
-// ── UNVERIFIED ──────────────────────────────────────────────────────────
-// The layout was reverse-engineered from a BizConverter-produced sample plus
-// the template's column widths; CIMB doesn't publish the fixed-width spec.
-// Two positions are emitted exactly as the sample had them and only a real
-// upload confirms them:
-//   • Header 56-71 — sixteen '0's in the sample.
-//   • Detail 21-25 — blank in the sample.
+// It is optional, and the customer's working template leaves it blank. That
+// keeps NRIC and passport holders in the same file, the same way, with no
+// identity check for a passport number to fail on.
 public static class PayrollBankFileCimbTxt
 {
     public const string ContentType = "text/plain";
 
     private const int HeaderOrgCode = 5;
     private const int HeaderCompanyName = 40;
+    private const int DetailBnmCode = 7;
     private const int DetailAccount = 16;
-    private const int DetailGap = 5;
     private const int DetailName = 40;
     private const int DetailAmount = 11;
     private const int DetailReference = 30;
     private const int DetailBeneId = 20;
     private const int TrailerCount = 6;
     private const int TrailerTotal = 13;
+
+    // Detail position 127. The spec allows only "2" — it is what CIMB's own
+    // sample output had on every row.
+    private const string TransactionType = "2";
 
     public static StatutoryFileResult Render(
         PayrollDocumentModel model, DateTime paymentDate, string? organisationCode)
@@ -137,14 +139,13 @@ public static class PayrollBankFileCimbTxt
 
             lines.Add(string.Concat(
                 "02",
-                row.Bank.BnmCode,
+                row.Bank.BnmCode.PadRight(DetailBnmCode, '0'),   // "35" → "3500000"
                 row.Account.PadRight(DetailAccount),   // digits only, checked ≤ 16 above
-                new string(' ', DetailGap),
                 TextNoSeparators(PayrollBankRows.PayeeName(row.Source), DetailName),
                 ZeroPad(sen, DetailAmount),
                 TextNoSeparators(reference, DetailReference),
                 new string(' ', DetailBeneId),          // Beneficiary ID: blank (see above)
-                " "));                                  // ID type: blank with it
+                TransactionType));
         }
 
         lines.Add(string.Concat(
