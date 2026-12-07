@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useMyAccess } from "@/features/settings/lib/module-access";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 import {
   ChevronDown,
   ChevronRight,
@@ -74,7 +75,8 @@ export function PayrollRunsList({
   const access = useMyAccess();
   // An admin limited to some policies starts runs too; the picker only offers
   // their people, so a run they make is theirs.
-  const canRun = access.canManage("payroll");
+  const supportView = usePayrollSupportView();
+  const canRun = access.canManage("payroll") && !supportView;
 
   // Newest month first; within a month, in the order the runs were started.
   const months = useMemo(() => {
@@ -116,7 +118,7 @@ export function PayrollRunsList({
             </button>
           ) : (
             <p className="max-w-xs text-xs text-muted-foreground">
-              Your payroll access is view only.
+              {supportView ? "Support view: only the company's own admins can start runs." : "Your payroll access is view only."}
             </p>
           )}
         </header>
@@ -222,7 +224,7 @@ export function PayrollRunsList({
           migration seeds the months before this system took over), so it lives
           on this screen — but at the FOOT, below the runs, since day-to-day it
           is the rarest action here. */}
-      <YtdImportPanel year={new Date().getFullYear()} onImported={onCreated} />
+      {canRun ? <YtdImportPanel year={new Date().getFullYear()} onImported={onCreated} /> : null}
 
       {pickerOpen ? (
         <NewRunPicker
@@ -676,7 +678,10 @@ function MemberRow({
 function MonthRow({ runs }: { runs: PayrollRun[] }) {
   // The combined summary holds every run's people, so it needs access to all
   // employees; an admin limited to some policies doesn't get the buttons.
-  const allEmployees = useMyAccess().allEmployees;
+  // Support viewing a vault company gets no files: they'd be built from a
+  // locked month's 0s (lib/support-view.ts).
+  const supportView = usePayrollSupportView();
+  const allEmployees = useMyAccess().allEmployees && !supportView;
   const [busy, setBusy] = useState<"pdf" | "xlsx" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const sum = (pick: (run: PayrollRun) => number) => runs.reduce((t, run) => t + pick(run), 0);

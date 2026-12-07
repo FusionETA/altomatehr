@@ -15,6 +15,7 @@ import { SkeletonRows } from "@/shared/components/Skeleton";
 import { Cp8dConverterModal } from "./Cp8dConverterModal";
 import { PayrollSelect } from "./PayrollSelect";
 import { rm } from "../lib/payroll-format";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 import {
   BUTTON_GHOST,
   CARD,
@@ -41,6 +42,9 @@ export function PayrollAnnualTab() {
   // so the year being filed is almost always the last one.
   const [year, setYear] = useState(now.getFullYear() - 1);
   const [converterOpen, setConverterOpen] = useState(false);
+  // Support viewing a Payroll Vault company: the year's totals, hidden, and
+  // no forms — they'd be built from a locked year's 0s (lib/support-view.ts).
+  const supportView = usePayrollSupportView();
 
   const [busy, setBusy] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -246,7 +250,7 @@ export function PayrollAnnualTab() {
         </section>
       )}
 
-      {kinds.length > 0 ? (
+      {kinds.length > 0 && !supportView ? (
         <section className={`${CARD} space-y-6`}>
           <Group
             title="Forms"
@@ -340,6 +344,7 @@ function PayrollStartSetting({
   onSaved: () => void;
 }) {
   const access = useMyAccess();
+  const supportView = usePayrollSupportView();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -374,7 +379,7 @@ function PayrollStartSetting({
           <PayrollSelect
             id="payrollStartMonth"
             value={String(value)}
-            disabled={saving || !access.canChangeSettings}
+            disabled={saving || !access.canChangeSettings || supportView}
             onChange={(next) => next && void change(Number(next))}
             options={Array.from({ length: 12 }, (_, i) => ({
               value: String(i + 1),

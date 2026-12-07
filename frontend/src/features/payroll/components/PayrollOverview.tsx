@@ -20,6 +20,7 @@ import { SkeletonPanels, SkeletonStats } from "@/shared/components/Skeleton";
 import { rm, statusLabels, statusTone } from "../lib/payroll-format";
 import { BADGE, CARD, ERROR_PANEL, HINT, LINK_BUTTON } from "../lib/ui";
 import { CardHead, EmptyState } from "@/features/admin/components/DashboardCard";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 
 // The payroll dashboard.
 //
@@ -73,12 +74,16 @@ export function PayrollOverview({
 
   // Anyone a statutory file would reject, plus anyone who would be paid
   // nothing — both stop a run being submitted, so they are one number.
+  // Support viewing a Payroll Vault company is sent no salaries at all (they
+  // are sealed), so only the missing statutory numbers count for them.
+  const supportView = usePayrollSupportView();
   const blocked = employees.filter(
     (employee) =>
       employee.notPayableReason === null &&
       (employee.missing.length > 0 ||
-        (employee.salaryType === "MONTHLY" ? employee.monthlySalary : employee.hourlyRate) ===
-          null),
+        (!supportView &&
+          (employee.salaryType === "MONTHLY" ? employee.monthlySalary : employee.hourlyRate) ===
+            null)),
   );
 
   // Newest period first, regardless of when rows were created.
@@ -121,10 +126,9 @@ export function PayrollOverview({
     { net: 0, epf: 0, socso: 0, eis: 0, pcb: 0, cost: 0 },
   );
 
-  const outstanding = loans
-    // Paused is still owed — it is only waiting to restart.
-    .filter((loan) => loan.status === "ACTIVE" || loan.status === "PAUSED")
-    .reduce((total, loan) => total + loan.remainingAmount, 0);
+  // Paused is still owed — it is only waiting to restart.
+  const openLoans = loans.filter((loan) => loan.status === "ACTIVE" || loan.status === "PAUSED");
+  const outstanding = openLoans.reduce((total, loan) => total + loan.remainingAmount, 0);
 
   if (error) return <section className={ERROR_PANEL}>Error: {error}</section>;
   // First visit only — a return to the dashboard renders the cached figures.
@@ -261,9 +265,14 @@ export function PayrollOverview({
             icon={HandCoins}
             title="Loans"
             detail={
-              outstanding > 0
-                ? `RM ${rm(outstanding)} still to repay`
-                : "No loans outstanding"
+              // Support view gets every amount as 0, so count the loans instead.
+              supportView
+                ? openLoans.length > 0
+                  ? `${openLoans.length} open loan${openLoans.length === 1 ? "" : "s"}, amounts hidden`
+                  : "No loans outstanding"
+                : outstanding > 0
+                  ? `RM ${rm(outstanding)} still to repay`
+                  : "No loans outstanding"
             }
             onClick={() => onGo("loans")}
           />

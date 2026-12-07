@@ -32,11 +32,13 @@ public class PayrollAnnualController : ControllerBase
     // What can be produced. Independent of the year, so the page can render
     // its list before picking one.
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("reports")]
     public IActionResult Available() => Ok(_annual.GetAvailable());
 
     // The aggregated year — what the forms will say, before downloading them.
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("{year:int}")]
     public async Task<IActionResult> Get(int year) => Ok(await _annual.LoadAsync(year));
 

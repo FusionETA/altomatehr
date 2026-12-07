@@ -67,6 +67,10 @@ public interface IPayrollVaultService
     // in this session — what makes payroll endpoints answer 423.
     Task<bool> IsLockedForCallerAsync();
 
+    // True while the vault is being turned off (its decrypt job running or
+    // paused) — when everyone, support included, waits for it.
+    Task<bool> IsTurningOffAsync();
+
     // The caller's unlocked company key (a copy — wipe it after use), or null.
     // For reading and writing encrypted figures (Step 3).
     byte[]? CompanyKeyForCaller();

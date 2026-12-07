@@ -1,4 +1,5 @@
 import type { LoanStatus, PayrollRunStatus, PayrollRunSource } from "../api";
+import { HIDDEN_FIGURE, payrollFiguresHidden } from "@/features/payroll-vault/lib/support-view";
 
 // How payroll money and status are spelled on screen.
 //
@@ -10,7 +11,11 @@ import type { LoanStatus, PayrollRunStatus, PayrollRunSource } from "../api";
 // Always both decimals, always grouped. An amount reaching someone's bank
 // account is never "RM 4,300" — the sen matter, and a missing one reads as
 // a different figure.
+//
+// Support viewing a Payroll Vault company sees every amount hidden: what they
+// were sent are a locked row's 0s, not the figures (lib/support-view.ts).
 export function rm(value: number | null | undefined): string {
+  if (payrollFiguresHidden()) return HIDDEN_FIGURE;
   if (value === null || value === undefined || Number.isNaN(value)) return "—";
 
   return value.toLocaleString("en-MY", {
@@ -22,7 +27,7 @@ export function rm(value: number | null | undefined): string {
 // With the currency, for headline figures where the unit is not obvious from
 // a neighbouring column.
 export const rmWithUnit = (value: number | null | undefined): string =>
-  value === null || value === undefined ? "—" : `RM ${rm(value)}`;
+  payrollFiguresHidden() || (value !== null && value !== undefined) ? `RM ${rm(value)}` : "—";
 
 export function shortDate(value: string | null | undefined): string {
   if (!value) return "—";

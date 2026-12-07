@@ -430,6 +430,12 @@ public sealed class PayrollVaultService(
         return effective.PayrollVaultEnabled && (effective.PayrollVaultTurningOff || !HasUnlockedKey());
     }
 
+    public async Task<bool> IsTurningOffAsync()
+    {
+        var effective = await settings.GetEffectiveAsync();
+        return effective.PayrollVaultEnabled && effective.PayrollVaultTurningOff;
+    }
+
     // ─── Turning it off ─────────────────────────────────────────────────
 
     public async Task<VaultOutcome<VaultStatusDto>> TurnOffAsync(string password)

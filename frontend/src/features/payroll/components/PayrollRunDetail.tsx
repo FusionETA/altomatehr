@@ -31,6 +31,7 @@ import { PayrollRunLhdnReceipts } from "./PayrollRunLhdnReceipts";
 import { PayrollRunName } from "./PayrollRunName";
 import { PayrollPayslipsTable } from "./PayrollPayslipsTable";
 import { SalaryChangeHints } from "./SalaryChangeHints";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 
 // One month: its totals, what stands in the way of filing it, its payslips,
 // and everything it produces.
@@ -60,6 +61,11 @@ export function PayrollRunDetailView({
   // Lifted out of PayrollRunTabs so Send for approval, below it, can jump an
   // admin straight to Needs attention when that is why it is disabled.
   const [runTab, setRunTab] = useState<"payslips" | "attention">("payslips");
+  // Support viewing a Payroll Vault company: the run, read-only, figures
+  // hidden. Readiness and the salary hints are worked out from figures the
+  // locked rows don't have (they'd report every salary as missing), so they
+  // aren't read; the downloads, LHDN receipts and actions aren't offered.
+  const supportView = usePayrollSupportView();
 
   const load = useCallback(() => {
     setLoading(true);
@@ -70,8 +76,8 @@ export function PayrollRunDetailView({
     // absent rather than taking the screen down.
     return Promise.all([
       getPayrollRun(runId),
-      getPayrollReadiness(runId).catch(() => null),
-      getSalaryChangeHints(runId).catch(() => []),
+      supportView ? null : getPayrollReadiness(runId).catch(() => null),
+      supportView ? [] : getSalaryChangeHints(runId).catch(() => []),
       getAdjustmentCategories().catch(() => []),
     ])
       .then(([nextDetail, nextReadiness, nextHints, nextCategories]) => {
@@ -82,7 +88,7 @@ export function PayrollRunDetailView({
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
-  }, [runId]);
+  }, [runId, supportView]);
 
   useEffect(() => {
     void load();
@@ -95,7 +101,7 @@ export function PayrollRunDetailView({
   // run object. And a failed background read changes nothing on screen.
   const isDraft = detail?.run.status === "DRAFT";
   useEffect(() => {
-    if (!isDraft) return;
+    if (!isDraft || supportView) return;
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       Promise.all([getPayrollRun(runId), getPayrollReadiness(runId).catch(() => null)])
@@ -107,7 +113,7 @@ export function PayrollRunDetailView({
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [isDraft, runId]);
+  }, [isDraft, runId, supportView]);
 
   // First open of a run only — a re-open keeps the detail we already had.
   if (loading && !detail) {
@@ -254,7 +260,7 @@ export function PayrollRunDetailView({
         outsideAccess={run.hasPeopleOutsideYourAccess}
         // A run holding people outside the admin's access is view-only for
         // them (the server refuses changes), like Run and Rename above.
-        editable={run.status === "DRAFT" && !run.hasPeopleOutsideYourAccess}
+        editable={run.status === "DRAFT" && !run.hasPeopleOutsideYourAccess && !supportView}
         periodLabel={run.label}
         categories={categories}
         showRoster={payslips.length === 0}
@@ -269,13 +275,16 @@ export function PayrollRunDetailView({
           kind of thing you learn to scroll past. */}
       <PayrollRunClaims
         runId={run.id}
-        editable={run.status === "DRAFT"}
+        editable={run.status === "DRAFT" && !supportView}
         onChanged={() => void load()}
       />
 
-      <PayrollRunDownloads run={run} generated={generated} />
-
-      <PayrollRunLhdnReceipts run={run} onSaved={() => void load()} />
+      {supportView ? null : (
+        <>
+          <PayrollRunDownloads run={run} generated={generated} />
+          <PayrollRunLhdnReceipts run={run} onSaved={() => void load()} />
+        </>
+      )}
 
       {/* ── What happens next ────────────────────────────────────────── */}
       {/* At the foot, not the head. This page is a review — the warnings,

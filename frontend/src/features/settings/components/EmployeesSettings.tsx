@@ -3,6 +3,7 @@ import { Archive, ArrowLeft, ArrowRightLeft, ChevronRight, CircleAlert, CircleCh
 import { getEmployees, getOpenTransfers, type Employee, type EmployeeTransfer } from "@/features/employees/api";
 import { getPolicies } from "@/features/policies/api";
 import { getPayrollEmployees } from "@/features/payroll/api";
+import { getVaultStatus } from "@/features/payroll-vault/api";
 import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import { SkeletonRows } from "@/shared/components/Skeleton";
 import { personName } from "@/features/employee-portal/lib/employee-formatters";
@@ -163,6 +164,10 @@ export function EmployeesSettings({ isOwner = false }: { isOwner?: boolean }) {
     canPayroll ? "/payroll/employees?all" : null,
     () => getPayrollEmployees(true),
   );
+  // With the Payroll Vault locked for this viewer (support), salaries load
+  // empty, so "Employment" would read incomplete for everyone. Leave it out.
+  const vaultQuery = useCachedQuery(canPayroll ? "/payroll/vault/status" : null, getVaultStatus);
+  const salariesHidden = Boolean(vaultQuery.data?.enabled && !vaultQuery.data.unlocked);
 
   const readiness = useMemo(() => {
     const byUser = new Map<string, { archived: boolean; hasProfile: boolean; sections: string[] }>();
@@ -170,11 +175,13 @@ export function EmployeesSettings({ isOwner = false }: { isOwner?: boolean }) {
       byUser.set(row.userId, {
         archived: row.isArchived,
         hasProfile: row.hasPayrollProfile,
-        sections: row.profileIncompleteSections,
+        sections: salariesHidden
+          ? row.profileIncompleteSections.filter((section) => section !== "Employment")
+          : row.profileIncompleteSections,
       });
     }
     return byUser;
-  }, [payrollQuery.data]);
+  }, [payrollQuery.data, salariesHidden]);
 
   // What to warn about for one person, or null when there is nothing to say.
   //
@@ -311,7 +318,8 @@ export function EmployeesSettings({ isOwner = false }: { isOwner?: boolean }) {
 
   // Distinct from "needs setup": these pass every readiness check and would
   // simply be paid nothing, which blocks a submission just as hard.
-  const noSalary = (payrollQuery.data ?? []).filter(
+  // Salaries hidden by the vault can't be judged, so say nothing.
+  const noSalary = (salariesHidden ? [] : payrollQuery.data ?? []).filter(
     (row) =>
       row.notPayableReason === null &&
       (row.salaryType === "MONTHLY" ? row.monthlySalary : row.hourlyRate) === null,

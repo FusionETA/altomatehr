@@ -14,6 +14,7 @@ import {
 import { rm } from "../lib/payroll-format";
 import { BADGE, BUTTON_GHOST_SM, CARD, ERROR_PANEL, HINT, TD, TH } from "../lib/ui";
 import { AdjustmentEditor } from "./AdjustmentEditor";
+import { usePayrollSupportView } from "@/features/payroll-vault/lib/support-view";
 import { ImportAdjustmentsDialog } from "./ImportAdjustmentsDialog";
 import { TableSkeleton } from "./TableSkeleton";
 
@@ -58,6 +59,7 @@ export function PayrollRunAdjustments({
   onOpenHandled: () => void;
   onChanged: () => void;
 }) {
+  const supportView = usePayrollSupportView();
   const [employees, setEmployees] = useState<PayrollEmployee[]>([]);
   const [adjustments, setAdjustments] = useState<PayrollRunAdjustment[]>([]);
   const [open, setOpen] = useState<string | null>(null);
@@ -231,6 +233,10 @@ export function PayrollRunAdjustments({
                           </td>
 
                           <td className={`${TD} text-right`}>
+                            {/* Not for support viewing a vault company: the
+                                editor shows the inputs as numbers, and a
+                                locked row's are 0s. */}
+                            {supportView ? null : (
                             <button
                               type="button"
                               className={BUTTON_GHOST_SM}
@@ -242,6 +248,7 @@ export function PayrollRunAdjustments({
                                   needs to see the inputs, not be locked out. */}
                               {editable ? (adjustment ? "Edit" : "Adjust") : "View"}
                             </button>
+                            )}
                           </td>
                         </tr>
                       );

@@ -26,11 +26,13 @@ public class PayrollLoansController : ControllerBase
 
     // `employeeProfileId` narrows to one person — the employee detail page.
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] string? employeeProfileId) =>
         Ok(await _loans.GetAllAsync(employeeProfileId));
 
     [RequireScope("payroll:read")]
+    [SupportCanView]
     [HttpGet("{id}")]
     public async Task<IActionResult> Get(string id)
     {

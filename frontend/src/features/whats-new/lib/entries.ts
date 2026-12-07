@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 3539a7d
+// whats-new-covered-up-to: ae3c952
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -34,6 +34,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       admins("The CIMB bank file in Payroll → Run downloads is the Autopay TXT file again, not Excel. IC and passport holders are both in it."),
       admins("CIMB needs its Autopay Organisation Code again. Add it in Payroll settings → Payroll disbursement bank → Organisation code, up to 5 digits."),
       admins("The downloads panel asks for a payment date for the CIMB bank file again, as it does for the other banks."),
+      admins("With the Payroll Vault on, AltomateHR support can see your Payroll pages with every amount hidden. They can't change, download, or see bank accounts."),
+      admins("If you can read payroll settings but not change them, you can now switch between the settings sections in Payroll → Settings."),
     ],
     fixed: [
       admins("CIMB refused the Excel bank file as the wrong file type. The Autopay TXT file is what BizChannel accepts, so upload that one."),

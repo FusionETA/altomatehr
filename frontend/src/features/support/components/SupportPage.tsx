@@ -142,14 +142,14 @@ export function SupportPage({ onBack }: { onBack: () => void }) {
                           <td className="px-4 py-3">
                             <span className="flex flex-wrap items-center gap-2 font-semibold text-foreground">
                               {org.name}
-                              {/* Known before entering: support can't open this payroll. */}
+                              {/* Known before entering: support sees this payroll with no amounts. */}
                               {org.payrollVault ? (
                                 <span
                                   className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/5 px-2 py-0.5 text-[11px] font-semibold text-primary"
                                   title={
                                     org.payrollVaultTurningOff
                                       ? "Payroll Vault being turned off — payroll is locked until it finishes."
-                                      : "Payroll Vault on — payroll is encrypted. Support can't open it, even in support mode."
+                                      : "Payroll Vault on — payroll is encrypted. In support mode you see it read-only, with every amount hidden."
                                   }
                                 >
                                   <LockKeyhole aria-hidden className="h-3 w-3" />
