@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 5533346
+// whats-new-covered-up-to: 1adf87c
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -36,6 +36,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       admins("The downloads panel asks for a payment date for the CIMB bank file again, as it does for the other banks."),
       admins("With the Payroll Vault on, AltomateHR support can see your Payroll pages with every amount hidden. They can't change, download, or see bank accounts."),
       admins("If you can read payroll settings but not change them, you can now switch between the settings sections in Payroll → Settings."),
+      admins("You can now change someone's login email if you manage them in every other company their login opens. If not, ask that company's owner or Altomate support."),
     ],
     fixed: [
       admins("CIMB refused the Excel bank file as the wrong file type. The Autopay TXT file is what BizChannel accepts, so upload that one."),

@@ -277,16 +277,25 @@
             <tbody>
               <tr><td>The target's role in this company is <code>Owner</code></td><td><code>"An owner's login email can't be changed from here. Contact support."</code></td></tr>
               <tr><td>The target is an <code>Admin</code> and the caller is not the Owner</td><td><code>"Only the organization's owner can change an admin's login email."</code></td></tr>
-              <tr><td>The person's login is also a member of another company the caller does not own</td><td><code>"This person's login is also used in a company you don't own, so its email can't be changed from here. Ask Altomate support to change it."</code></td></tr>
+              <tr><td>The person's login is also a member of another company where the caller is not allowed to manage them (see below)</td><td><code>"This person's login also opens another company where you can't manage them, so its email can't be changed from here. Ask that company's owner or Altomate support to change it."</code></td></tr>
             </tbody>
           </table>
         </div>
+        <p>
+          For every <em>other</em> company the login opens, the caller must have a membership there and be
+          either its Owner, or an Admin there with <code>Employees</code> at Manage whose employee scope
+          covers the person. The person must be ordinary staff there: an Admin's or Owner's login is never
+          changeable this way (an Owner's only by Altomate support). There is no exception for the
+          caller's own login.
+        </p>
         <div class="callout warn">
-          <strong>For an API key this means:</strong> a key acts as an Admin and owns no company, so it can
+          <strong>For an API key this means:</strong> an ordinary key is not a member of any company, so it can
           change the email only of an <code>Employee</code> or <code>Supervisor</code> whose login belongs to
           this company alone. It can never change an Admin's or the Owner's email, nor the email of someone
-          who also belongs to another company. Everything else in the request (name, role, and so on) is
-          still applied normally when you leave <code>email</code> out or unchanged.
+          who also belongs to another company: a shared login is always refused. (A key that acts as a
+          named admin is checked as that admin, so it follows the rule above.) Everything else in the
+          request (name, role, and so on) is still applied normally when you leave <code>email</code> out
+          or unchanged.
         </div>
 <pre><code>curl -X PUT https://&lt;api-host&gt;/employees/usr_123 \
   -H "Authorization: Bearer wp_live_xxx" \
