@@ -34,6 +34,11 @@ public interface ITeamService
     // they're on no project — not that they're on all of them.
     Task<IReadOnlyList<string>> GetProjectIdsForMemberAsync(string employeeId);
 
+    // Where everyone in the company sits in Company Structure, by employee
+    // (user) id: their teams' names and those teams' projects' names. Someone
+    // on no team is absent. For files that print it (the ABPay pay breakdown).
+    Task<IReadOnlyDictionary<string, TeamPlacement>> GetPlacementsAsync();
+
     // Per-layer approver picker data for one employee's team membership: the
     // candidate pool, what's currently in effect, and whether it's a custom
     // override or the team's implicit default. Null → not a member of this team.
@@ -48,6 +53,10 @@ public interface ITeamService
     // Remove the override, reverting that layer to the team's implicit default.
     Task<ApproverOverrideResult> ClearApproverOverrideAsync(string teamId, string employeeId, int layer);
 }
+
+// One employee's teams and their projects, names in Company Structure order
+// (project, then team), each listed once.
+public record TeamPlacement(IReadOnlyList<string> Projects, IReadOnlyList<string> Teams);
 
 // Ok=false with Error → 400; Ok=false and Error null → not found (404).
 public record TeamSaveResult(bool Ok, TeamDto? Team, string? Error);

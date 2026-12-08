@@ -506,6 +506,15 @@ public class PayrollRunsController : ControllerBase
     public Task<IActionResult> AbPayTimesheet(string id) =>
         File(_statutory.RenderAbPayTimesheetXlsxAsync(id));
 
+    // One company's pay breakdown — who each person is (IC, nickname, team,
+    // bank, EPF no) and one column per pay item. For ABPay, which zips every
+    // company's for a month.
+    [RequireScope("payroll:read")]
+    [PayrollRunInScope(IncludeReads = true)]
+    [HttpGet("{id}/documents/pay-breakdown")]
+    public Task<IActionResult> PayBreakdown(string id) =>
+        File(_statutory.RenderPayBreakdownXlsxAsync(id));
+
     // Who received which allowance, and which non-statutory deductions came
     // off whom — one row per employee, one column per item, as Excel.
     [RequireScope("payroll:read")]

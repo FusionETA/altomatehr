@@ -4,6 +4,10 @@ using AltomateHR.Api.Modules.ApiKeys.Entities;
 using AltomateHR.Api.Modules.Employees;
 using AltomateHR.Api.Modules.Payroll;
 using AltomateHR.Api.Modules.Payroll.Entities;
+using AltomateHR.Api.Modules.Projects;
+using AltomateHR.Api.Modules.Projects.Entities;
+using AltomateHR.Api.Modules.Teams;
+using AltomateHR.Api.Modules.Teams.Entities;
 using AltomateHR.Api.Tests.Audit;
 using AltomateHR.Api.Tests.Common;
 using ClosedXML.Excel;
@@ -41,7 +45,11 @@ public class AbPayExportGateTests : IDisposable
             _organizations,
             _currentUser,
             new PayrollSettingsService(new PayrollSettingsRepository(_db), new FakeAuditService()),
-            new ApiKeyService(new ApiKeyRepository(_db)));
+            new ApiKeyService(new ApiKeyRepository(_db)),
+            teams: new TeamService(
+                new TeamRepository(_db), new TeamMembershipRepository(_db), null!, null!,
+                new TeamApprovalOverrideRepository(_db), new FakeAuditService(),
+                projects: new ProjectRepository(_db)));
     }
 
     public void Dispose() => _db.Dispose();
@@ -147,5 +155,47 @@ public class AbPayExportGateTests : IDisposable
         Assert.DoesNotContain("ab-pay-timesheet", names);
         using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(bundle.Content!));
         Assert.DoesNotContain(zip.Entries, e => e.Name.StartsWith("ABPay", StringComparison.OrdinalIgnoreCase));
+    }
+
+    // ─── The pay breakdown (once the payroll summary's third sheet) ─────
+
+    private const string BreakdownNotConnected =
+        "The pay breakdown is only available for companies connected to ABPay (an active API key named \"ABPay…\").";
+
+    [Fact]
+    public async Task PayBreakdown_WithoutAnAbPayKey_IsRefused()
+    {
+        var runId = await SeedApprovedRunAsync();
+
+        var result = await _service.RenderPayBreakdownXlsxAsync(runId);
+
+        Assert.False(result.Ok);
+        Assert.Equal(BreakdownNotConnected, result.Error);
+    }
+
+    // Branch and Department come from Company Structure: the person's team
+    // and that team's project.
+    [Fact]
+    public async Task PayBreakdown_WithAnAbPayKey_NamesTheTeamAndProject()
+    {
+        await AddKeyAsync("ABPay importer");
+        var runId = await SeedApprovedRunAsync();
+        var project = new Project { Name = "AP" };
+        _db.Projects.Add(project);
+        var team = new Team { ProjectId = project.Id, Name = "LM" };
+        _db.Teams.Add(team);
+        _db.TeamMemberships.Add(new TeamMembership { TeamId = team.Id, EmployeeId = "usr-1" });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.RenderPayBreakdownXlsxAsync(runId);
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal("Pay_Breakdown_August_2026.xlsx", result.FileName);
+        using var workbook = new XLWorkbook(new MemoryStream(result.Content!));
+        var sheet = workbook.Worksheet(PayBreakdownXlsx.SheetName);
+        var headers = PayBreakdownXlsx.IdentityHeaders.ToList();
+        var row = PayBreakdownXlsx.HeaderRow + 1;
+        Assert.Equal("AP", sheet.Cell(row, headers.IndexOf("Branch") + 1).GetString());
+        Assert.Equal("LM", sheet.Cell(row, headers.IndexOf("Department") + 1).GetString());
     }
 }

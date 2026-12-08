@@ -3,10 +3,11 @@ using AltomateHR.Api.Modules.Payroll.Pdf;
 
 namespace AltomateHR.Api.Modules.Payroll;
 
-// The payroll summary workbook's Breakdown sheet, as data: one row per
-// payslip, one column per pay item.
+// The ABPay pay breakdown (PayBreakdownXlsx), as data: one row per payslip,
+// one column per pay item. It used to be the payroll summary workbook's
+// Breakdown sheet; ABPay downloads it now.
 //
-//   Emp no. | Staff | Group | Outlet
+//   (who: Emp no., Name, Nickname, IC, Branch … — PayBreakdownXlsx)
 //   | Basic | U/L | Travelling | Meal | Parking | Hours | OT | Comm | Bonus | Deduction
 //   | one column per other EARNING on the run   (category label, e.g. "Phone Allowance (Fixed)")
 //   | one column per other DEDUCTION on the run (e.g. "Loan Repayment", "CP38 Arrears (LHDN Order)")
@@ -56,8 +57,9 @@ public static class PayrollSummaryBreakdown
     {
         public required string EmployeeNumber { get; init; }
         public required string Staff { get; init; }
-        public required string Group { get; init; }
-        public required string Outlet { get; init; }
+
+        // Who they are, read live (IC, nickname, bank …), for the identity columns.
+        public required StatutoryEmployeeRow Employee { get; init; }
 
         // One per Table.Columns, in the same order.
         public required decimal[] Values { get; init; }
@@ -73,7 +75,7 @@ public static class PayrollSummaryBreakdown
 
     public const string TotalGrossNote =
         "Total Gross = all the money columns on this row added up (deductions are shown as negative). "
-        + "It can differ from the payroll Gross on the Summary sheet, which takes off only the "
+        + "It can differ from the payroll Gross on the payroll summary, which takes off only the "
         + "deductions the company keeps (loans, miscellaneous) — not CP38 or other deductions taken "
         + "from net pay.";
 
@@ -119,8 +121,9 @@ public static class PayrollSummaryBreakdown
         var keyIndex = new Dictionary<string, int>(StringComparer.Ordinal);
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "Emp no.", "Staff", "Group", "Outlet", TotalGrossHeader,
+            TotalGrossHeader,
         };
+        used.UnionWith(PayBreakdownXlsx.IdentityHeaders);
 
         for (var i = 0; i < PayItemColumns.Headers.Count; i++)
         {
@@ -167,8 +170,7 @@ public static class PayrollSummaryBreakdown
             {
                 EmployeeNumber = p.SnapshotEmployeeNumber ?? string.Empty,
                 Staff = p.SnapshotName,
-                Group = PayItemColumns.GroupOf(r),
-                Outlet = PayItemColumns.OutletOf(r),
+                Employee = r,
                 Values = values,
             });
         }

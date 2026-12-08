@@ -1491,6 +1491,9 @@ public class AttendanceApprovalRegressionTests
     // dependency honest without inventing a hierarchy.
     private sealed class FakeTeamService : ITeamService
     {
+        public Task<IReadOnlyDictionary<string, TeamPlacement>> GetPlacementsAsync() =>
+            Task.FromResult<IReadOnlyDictionary<string, TeamPlacement>>(new Dictionary<string, TeamPlacement>());
+
         public Task<IEnumerable<TeamDto>> GetAllAsync() => Task.FromResult<IEnumerable<TeamDto>>([]);
         public Task<TeamSaveResult> CreateAsync(CreateTeamDto dto) => throw new NotSupportedException();
         public Task<TeamSaveResult> UpdateAsync(string id, SaveTeamDto dto) => throw new NotSupportedException();
