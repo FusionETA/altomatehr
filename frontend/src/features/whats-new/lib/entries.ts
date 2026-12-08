@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 879cff0
+// whats-new-covered-up-to: 3f1f753
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -30,8 +30,13 @@ export type WhatsNewEntry = {
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-08",
+    improved: [
+      "On the home page, the Attendance approvals, Claims queue and Leave approvals tiles now open your team's queue straight away.",
+    ],
     fixed: [
       "The home page's Request leave and Submit new claim buttons now hide when your policy turns that module off. Before, they showed and then refused your form on submit.",
+      "Supervisors whose policy turns off Leave, Claims or Attendance keep their team approval pages in the side menu. Only their own pages are hidden.",
+      "A link or notification to a section your policy hides now opens the Dashboard, instead of a page that couldn't load.",
     ],
   },
   {

@@ -118,7 +118,8 @@ export function DashboardView({
   onNavigate,
 }: {
   user: SignedInUser;
-  onNavigate: (view: EmployeeView) => void;
+  // child: a particular sub-page (the approval queues), else the section's first.
+  onNavigate: (view: EmployeeView, child?: string) => void;
 }) {
   const isSupervisor = user.role === "Supervisor";
 
@@ -621,19 +622,19 @@ export function DashboardView({
             icon={ClipboardCheck}
             label="Attendance approvals"
             count={attendanceCount}
-            onClick={() => onNavigate("attendance")}
+            onClick={() => onNavigate("attendance", "att-approvals")}
           />
           <QuickAction
             icon={CircleDollarSign}
             label="Claims queue"
             count={claimCount}
-            onClick={() => onNavigate("claims")}
+            onClick={() => onNavigate("claims", "claims-queue")}
           />
           <QuickAction
             icon={CalendarDays}
             label="Leave approvals"
             count={leaveCount}
-            onClick={() => onNavigate("leave")}
+            onClick={() => onNavigate("leave", "leave-approvals")}
           />
         </div>
       ) : null}
