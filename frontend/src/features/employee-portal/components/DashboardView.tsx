@@ -47,6 +47,7 @@ import {
 } from "@/features/leave/api";
 import { ApplyLeaveModal } from "@/features/leave/components/ApplyLeaveModal";
 import { getMyProjects, type Project } from "@/features/settings/api";
+import { getMyModuleAccess } from "@/features/policies/api";
 import { ApiError } from "@/shared/lib/api-client";
 import { requestGeolocation, type Coords } from "@/shared/lib/geolocation";
 import {
@@ -192,6 +193,13 @@ export function DashboardView({
   // Applying from the dashboard needs the same balances the Leave screen shows,
   // or the quick action is the one place that asks people to guess.
   const leaveBalancesQuery = useCachedQuery("/leave/balances", getLeaveBalances);
+  // The same read the shell's menu uses: a policy that turns Claims or Leave
+  // off hides the module there, so its shortcut here must go too — otherwise
+  // the form opens and only refuses on submit. Shown while loading, as the
+  // menu is; the endpoints refuse on their own regardless.
+  const moduleAccess = useCachedQuery("/policies/mine/modules", getMyModuleAccess).data ?? null;
+  const canClaim = moduleAccess?.claims !== false;
+  const canLeave = moduleAccess?.leave !== false;
 
   // These four figures were hardcoded — RM 4,820.00 / 3 / 8 / 12 — so every
   // employee saw the same invented numbers, including anyone who had never
@@ -705,15 +713,17 @@ export function DashboardView({
               </p>
             </div>
             <div className="flex flex-col gap-3 sm:gap-4 xl:content-start">
-              <button
-                type="button"
-                onClick={() => setNewClaimOpen(true)}
-                className="flex h-12 items-center justify-between rounded-2xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-panel transition hover:opacity-90"
-              >
-                Submit new claim
-                <Plus className="h-4 w-4" />
-              </button>
-              {leaveTypes.length > 0 ? (
+              {canClaim ? (
+                <button
+                  type="button"
+                  onClick={() => setNewClaimOpen(true)}
+                  className="flex h-12 items-center justify-between rounded-2xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-panel transition hover:opacity-90"
+                >
+                  Submit new claim
+                  <Plus className="h-4 w-4" />
+                </button>
+              ) : null}
+              {canLeave && leaveTypes.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setApplyLeaveOpen(true)}
