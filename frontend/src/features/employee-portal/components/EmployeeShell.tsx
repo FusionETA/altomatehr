@@ -27,7 +27,7 @@ import {
   NAV_FALLBACK,
   normaliseEmployeeNav,
 } from "../lib/nav";
-import type { EmployeeView } from "../lib/types";
+import type { EmployeeNavItem, EmployeeView } from "../lib/types";
 import { DashboardView } from "./DashboardView";
 import { PayslipsView } from "@/features/payslips/components/PayslipsView";
 import { ChangePasswordModal } from "@/features/auth/components/ChangePasswordModal";
@@ -62,19 +62,70 @@ export function EmployeeShell({
   // Mirrors the admin shell: the view lives in the URL so Back steps through
   // the portal rather than out of it. See shared/lib/use-url-nav.
   const [nav, go] = useUrlNav(NAV_FALLBACK, normaliseEmployeeNav);
-  const activeView: EmployeeView = former ? "payslips" : (nav.parent as EmployeeView);
+
+  const moduleQuery = useCachedQuery("/policies/mine/modules", getMyModuleAccess);
+  const moduleAccess = moduleQuery.data ?? null;
+
+  // Modules the employee's own policy switches off — a part-time policy with
+  // Claims and Leave unticked. Until this landed the checkboxes saved and
+  // nothing read them, so those tabs stayed on screen and the endpoints behind
+  // them still answered.
+  //
+  // Defaults to showing everything while the first read is in flight: hiding a
+  // tab and then putting it back is worse than a moment of showing it, and the
+  // endpoints refuse on their own regardless.
+  function policyOff(id: EmployeeView) {
+    if (id === "claims") return moduleAccess?.claims === false;
+    if (id === "leave") return moduleAccess?.leave === false;
+    if (id === "attendance") return moduleAccess?.attendance === false;
+    return false;
+  }
+
+  // The policy covers a person's OWN use of a module. A supervisor's queues
+  // (Claims queue, leave Approvals, Team…) are about their team, and the
+  // backend deliberately doesn't gate them by policy — so they stay, and only
+  // the person's own pages go.
+  const visibleChildren = (item: EmployeeNavItem) =>
+    (item.children ?? []).filter((c) => (c.supervisorOnly ? isSupervisor : !policyOff(item.id)));
+
+  // A section with sub-pages shows while any of them is visible; one without
+  // (a plain tab) follows its module's switch.
+  const sectionShown = (item: EmployeeNavItem) => {
+    if (former) return item.id === "payslips";
+    if (item.children?.length) return visibleChildren(item).length > 0;
+    return !policyOff(item.id);
+  };
+  const navItems = employeeNav.filter(sectionShown);
+
+  // A link, bookmark or notification can name a section the policy hides
+  // altogether (Leave, for an employee with Leave off): show the dashboard
+  // rather than a page whose every request is refused.
+  const requestedView = nav.parent as EmployeeView;
+  const activeView: EmployeeView = former
+    ? "payslips"
+    : sectionShown(findNavItem(requestedView))
+      ? requestedView
+      : "dashboard";
+  const activeItem = findNavItem(activeView);
+  const activeChildren = visibleChildren(activeItem);
+  const sub = activeView === requestedView ? nav.child : null;
+  // A link or bookmark can still name a page the policy hides (My Leave with
+  // Leave off): show the first page this person can see instead.
+  const shownSub =
+    activeChildren.length > 0 && !activeChildren.some((c) => c.id === sub)
+      ? activeChildren[0].id
+      : sub;
+
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [confirm, confirmDialog] = useConfirm();
-  const sub = nav.child;
-  usePageTracking(activeView, sub);
+  usePageTracking(activeView, shownSub);
   const [organizationName, setOrganizationName] = useState<string | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const whatsNew = useWhatsNew(user.email, "everyone");
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
 
-  const activeItem = findNavItem(activeView);
   const initials = useMemo(() => buildInitials(user.email, user.name), [user.email, user.name]);
   const displayName = useMemo(() => personName(user.name, user.email), [user.name, user.email]);
 
@@ -195,47 +246,6 @@ export function EmployeeShell({
     else if (path === "/attendance") selectChild("attendance", isSupervisor ? "att-approvals" : "att-dashboard");
     else if (path === "/overtime") selectChild("attendance", "att-overtime");
   }
-
-  const moduleQuery = useCachedQuery("/policies/mine/modules", getMyModuleAccess);
-  const moduleAccess = moduleQuery.data ?? null;
-
-  // Modules the employee's own policy switches off — a part-time policy with
-  // Claims and Leave unticked. Until this landed the checkboxes saved and
-  // nothing read them, so those tabs stayed on screen and the endpoints behind
-  // them still answered.
-  //
-  // Defaults to showing everything while the first read is in flight: hiding a
-  // tab and then putting it back is worse than a moment of showing it, and the
-  // endpoints refuse on their own regardless.
-  function policyOff(id: EmployeeView) {
-    if (id === "claims") return moduleAccess?.claims === false;
-    if (id === "leave") return moduleAccess?.leave === false;
-    if (id === "attendance") return moduleAccess?.attendance === false;
-    return false;
-  }
-
-  // The policy covers a person's OWN use of a module. A supervisor's queues
-  // (Claims queue, leave Approvals, Team…) are about their team, and the
-  // backend deliberately doesn't gate them by policy — so they stay, and only
-  // the person's own pages go.
-  const visibleChildren = (item = activeItem) =>
-    (item.children ?? []).filter((c) => (c.supervisorOnly ? isSupervisor : !policyOff(item.id)));
-  const activeChildren = visibleChildren();
-
-  // A section with sub-pages shows while any of them is visible; one without
-  // (a plain tab) follows its module's switch.
-  const navItems = employeeNav.filter((item) => {
-    if (former) return item.id === "payslips";
-    if (item.children?.length) return visibleChildren(item).length > 0;
-    return !policyOff(item.id);
-  });
-
-  // A link or bookmark can still name a page the policy hides (My Leave with
-  // Leave off): show the first page this person can see instead.
-  const shownSub =
-    activeChildren.length > 0 && !activeChildren.some((c) => c.id === sub)
-      ? activeChildren[0].id
-      : sub;
 
   return (
     <div className="min-h-screen bg-background lg:grid lg:grid-cols-[280px_1fr]">
@@ -519,7 +529,10 @@ export function EmployeeShell({
                 </div>
               ) : null}
               {confirmDialog}
-              {activeView === "dashboard" ? <DashboardView user={user} onNavigate={selectParent} /> : null}
+              {activeView === "dashboard" ? <DashboardView
+                  user={user}
+                  onNavigate={(view, child) => (child ? selectChild(view, child) : selectParent(view))}
+                /> : null}
               {activeView === "claims" ? (
                 <ClaimsPage sub={shownSub ?? "claims-mine"} onDecided={refreshBadges} />
               ) : null}
