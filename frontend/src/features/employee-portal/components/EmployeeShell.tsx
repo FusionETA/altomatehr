@@ -175,7 +175,10 @@ export function EmployeeShell({
   }
 
   function selectParent(id: EmployeeView) {
-    go({ parent: id, child: defaultSubOf(findNavItem(id)) });
+    const item = findNavItem(id);
+    // The first sub-page this person can see: a supervisor whose policy has
+    // Leave off opens Leave on Approvals, not on their own (hidden) leave.
+    go({ parent: id, child: visibleChildren(item)[0]?.id ?? defaultSubOf(item) });
   }
 
   function selectChild(parentId: EmployeeView, childId: string) {
@@ -196,11 +199,7 @@ export function EmployeeShell({
   const moduleQuery = useCachedQuery("/policies/mine/modules", getMyModuleAccess);
   const moduleAccess = moduleQuery.data ?? null;
 
-  const visibleChildren = (item = activeItem) =>
-    (item.children ?? []).filter((c) => !c.supervisorOnly || isSupervisor);
-  const activeChildren = visibleChildren();
-
-  // Sections the employee's own policy switches off — a part-time policy with
+  // Modules the employee's own policy switches off — a part-time policy with
   // Claims and Leave unticked. Until this landed the checkboxes saved and
   // nothing read them, so those tabs stayed on screen and the endpoints behind
   // them still answered.
@@ -208,17 +207,35 @@ export function EmployeeShell({
   // Defaults to showing everything while the first read is in flight: hiding a
   // tab and then putting it back is worse than a moment of showing it, and the
   // endpoints refuse on their own regardless.
-  const navItems = useMemo(
-    () =>
-      employeeNav.filter((item) => {
-        if (former) return item.id === "payslips";
-        if (item.id === "claims") return moduleAccess?.claims !== false;
-        if (item.id === "leave") return moduleAccess?.leave !== false;
-        if (item.id === "attendance") return moduleAccess?.attendance !== false;
-        return true;
-      }),
-    [moduleAccess, former],
-  );
+  function policyOff(id: EmployeeView) {
+    if (id === "claims") return moduleAccess?.claims === false;
+    if (id === "leave") return moduleAccess?.leave === false;
+    if (id === "attendance") return moduleAccess?.attendance === false;
+    return false;
+  }
+
+  // The policy covers a person's OWN use of a module. A supervisor's queues
+  // (Claims queue, leave Approvals, Team…) are about their team, and the
+  // backend deliberately doesn't gate them by policy — so they stay, and only
+  // the person's own pages go.
+  const visibleChildren = (item = activeItem) =>
+    (item.children ?? []).filter((c) => (c.supervisorOnly ? isSupervisor : !policyOff(item.id)));
+  const activeChildren = visibleChildren();
+
+  // A section with sub-pages shows while any of them is visible; one without
+  // (a plain tab) follows its module's switch.
+  const navItems = employeeNav.filter((item) => {
+    if (former) return item.id === "payslips";
+    if (item.children?.length) return visibleChildren(item).length > 0;
+    return !policyOff(item.id);
+  });
+
+  // A link or bookmark can still name a page the policy hides (My Leave with
+  // Leave off): show the first page this person can see instead.
+  const shownSub =
+    activeChildren.length > 0 && !activeChildren.some((c) => c.id === sub)
+      ? activeChildren[0].id
+      : sub;
 
   return (
     <div className="min-h-screen bg-background lg:grid lg:grid-cols-[280px_1fr]">
@@ -255,7 +272,7 @@ export function EmployeeShell({
                 {active && kids.length > 1 ? (
                   <div className="ml-5 mt-1 space-y-0.5 border-l border-border/60 pl-4">
                     {kids.map((child) => {
-                      const childActive = child.id === sub;
+                      const childActive = child.id === shownSub;
                       return (
                         <button
                           key={child.id}
@@ -457,7 +474,7 @@ export function EmployeeShell({
               label: child.label,
               badge: childBadge(child.id),
             }))}
-            value={sub ?? activeChildren[0]?.id ?? ""}
+            value={shownSub ?? activeChildren[0]?.id ?? ""}
             onChange={(childId) => selectChild(activeView, childId)}
             className="border-b border-border/50 px-6 sm:px-7 lg:hidden"
             menuClassName="right-6 sm:right-7"
@@ -504,15 +521,15 @@ export function EmployeeShell({
               {confirmDialog}
               {activeView === "dashboard" ? <DashboardView user={user} onNavigate={selectParent} /> : null}
               {activeView === "claims" ? (
-                <ClaimsPage sub={sub ?? "claims-mine"} onDecided={refreshBadges} />
+                <ClaimsPage sub={shownSub ?? "claims-mine"} onDecided={refreshBadges} />
               ) : null}
               {activeView === "attendance" ? (
                 <AttendanceView
-                  sub={sub ?? "att-dashboard"}
+                  sub={shownSub ?? "att-dashboard"}
                   onViewHistory={() => selectChild("attendance", "att-history")}
                 />
               ) : null}
-              {activeView === "leave" ? <LeavePage sub={sub ?? "leave-mine"} /> : null}
+              {activeView === "leave" ? <LeavePage sub={shownSub ?? "leave-mine"} /> : null}
               {activeView === "payslips" ? <PayslipsView /> : null}
             </div>
           </div>
