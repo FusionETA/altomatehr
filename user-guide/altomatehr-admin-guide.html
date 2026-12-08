@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 3f1f753
+  user-guide-covered-up-to: 732b5d9
 -->
 <html lang="en">
 <head>
@@ -2267,7 +2267,7 @@
       amount and totals, so you can pay them yourself.</p>
     <h3>Payroll Summary: PDF or Excel</h3>
     <p>The Payroll Summary row has two buttons, <span class="btn-name">PDF</span> and <span class="btn-name">Excel</span>.
-      The PDF is the one-page summary of the run's totals. The Excel file has three sheets, so you can sort and filter.
+      The PDF is the one-page summary of the run's totals. The Excel file has two sheets, so you can sort and filter.
       If you tick the row and press <span class="btn-name">Download selected</span>, you get both files.</p>
     <p>You don't have to wait for approval to get this one: while a run is a draft or waiting for approval, the
       <strong>Payroll summary for approval</strong> card gives the same summary, marked as not approved (see
@@ -2276,29 +2276,18 @@
       <li><strong>Summary</strong> — one row per employee with the same figures as the PDF, and a totals row.</li>
       <li><strong>Totals</strong> — the closing block of the PDF: headcount, net pay, PCB, HRDF, EPF, SOCSO, EIS, zakat
         and benefits in kind.</li>
-      <li><strong>Breakdown</strong> — each employee's pay laid out across the page, described below.</li>
     </ul>
-    <p>On the <strong>Breakdown</strong> sheet there is one row per employee and one column per pay item.</p>
-    <ul>
-      <li><strong>Fixed columns</strong> — Basic, U/L (unpaid leave), Travelling, Meal, Parking, Hours, OT, Comm
-        (commission), Bonus and Deduction. Hours is the number of overtime hours, not an amount.</li>
-      <li><strong>Other items</strong> — after those, a column for each other allowance, claim or deduction that
-        someone on this run has, such as a phone allowance or a loan repayment. A column only appears if somebody
-        has that item this month.</li>
-      <li><strong>Total Gross</strong> — each person's money columns added up. Deductions show as negative numbers
-        (in red), so they are taken off. Hours is not counted. A note on the Total Gross heading explains this.</li>
-      <li><strong>Totals row</strong> — the last row adds up every column. It is kept below the employees, so sorting
-        or filtering the list never moves it.</li>
-    </ul>
-    <div class="note"><span class="nt">Not in Total Gross</span>
-      <p>Some items are shown for information but are <strong>not</strong> added into Total Gross. They sit to the right
-        of Total Gross, under a heading that says <strong>NOT IN TOTAL GROSS</strong>: benefits in kind (marked
-        "non-cash"), TP1 items such as tax reliefs, zakat, and additional PCB. EPF, SOCSO, EIS and the regular PCB stay on
-        the Summary sheet.</p>
-      <p>Total Gross can differ from Gross on the Summary sheet. The Summary sheet's Gross takes off only the
-        deductions the company keeps (loans and Miscellaneous / Other Deduction), not other deductions taken from net
-        pay, such as CP38.</p>
-    </div>
+    <p>The Excel file no longer has a pay-item breakdown sheet. If your company is connected to ABPay, you get that
+      breakdown from ABPay instead, as described below.</p>
+    <h3>Pay breakdown from ABPay</h3>
+    <p>The per-employee breakdown, one row per employee with a column for each pay item, is downloaded from ABPay.
+      It is for companies connected to ABPay; AltomateHR has no screen for it.</p>
+    <ol class="steps">
+      <li>In ABPay, open the <span class="btn-name">Runs</span> page.</li>
+      <li>Open the run's <span class="btn-name">Pay breakdown</span> and press <span class="btn-name">Download zip</span>.</li>
+      <li>Open the zip. It holds one Excel file for your company. Each employee's row shows their nickname, IC, branch,
+        HR group, department, bank and EPF number next to the pay items.</li>
+    </ol>
     <h3>Allowance and Deduction reports (ZIP)</h3>
     <p>The Reports group has one row, <strong>Allowance &amp; Deduction Reports (ZIP)</strong>, with both Excel reports in
       a single zip. (They used to be two separate rows.) Each report has one row per employee and one column per item,
