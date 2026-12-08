@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: ff49991
+// whats-new-covered-up-to: 879cff0
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,12 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-08",
+    fixed: [
+      "The home page's Request leave and Submit new claim buttons now hide when your policy turns that module off. Before, they showed and then refused your form on submit.",
+    ],
+  },
   {
     date: "2026-12-07",
     new: [
