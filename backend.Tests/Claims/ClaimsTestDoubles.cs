@@ -335,6 +335,9 @@ internal sealed class FakeApprovalRouter : IApprovalRouter
 // id → the project ids they're on.
 internal sealed class FakeTeamService : ITeamService
 {
+        public Task<IReadOnlyDictionary<string, TeamPlacement>> GetPlacementsAsync() =>
+            Task.FromResult<IReadOnlyDictionary<string, TeamPlacement>>(new Dictionary<string, TeamPlacement>());
+
     private readonly Dictionary<string, List<string>> _reportsOf;
     private readonly Dictionary<string, List<string>> _projectsOf;
 

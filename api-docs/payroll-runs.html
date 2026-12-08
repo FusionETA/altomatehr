@@ -1673,55 +1673,9 @@ curl "https://&lt;api-host&gt;/payroll/runs/month/2026/1/files/summary-xlsx?runs
         <h3>Response <code>200</code></h3>
         <ul>
           <li><code>format</code> omitted or <code>pdf</code>: <code>Content-Type: application/pdf</code>, filename <code>Payroll_Summary_{Month}_{Year}.pdf</code> (e.g. <code>Payroll_Summary_January_2026.pdf</code>). While the run is not yet approved: <code>Payroll_Summary_{Month}_{Year}_DRAFT.pdf</code> (<code>DRAFT</code>) or <code>Payroll_Summary_{Month}_{Year}_FOR_APPROVAL.pdf</code> (<code>PENDING_APPROVAL</code>).</li>
-          <li><code>format=xlsx</code>: an Excel workbook, filename <code>Payroll_Summary_{Month}_{Year}.xlsx</code> (with the same <code>_DRAFT</code> / <code>_FOR_APPROVAL</code> suffix before an approval), with three sheets: <code>Summary</code> (one row per employee), <code>Totals</code> and <a href="#doc-summary-breakdown"><code>Breakdown</code></a> (one row per employee, one column per pay item). It is loaded and gated exactly as the PDF is, so the two always carry the same figures. (The <code>DRAFT</code> / <code>FOR APPROVAL</code> watermark and banner are PDF-only; the Excel copy shows the run's status in its header block and carries the file-name suffix.)</li>
+          <li><code>format=xlsx</code>: an Excel workbook, filename <code>Payroll_Summary_{Month}_{Year}.xlsx</code> (with the same <code>_DRAFT</code> / <code>_FOR_APPROVAL</code> suffix before an approval), with two sheets: <code>Summary</code> (one row per employee) and <code>Totals</code>. (The per-item <code>Breakdown</code> sheet that used to be a third sheet is gone; ABPay-connected companies get it as its own file, <a href="#doc-pay-breakdown">pay-breakdown</a>.) It is loaded and gated exactly as the PDF is, so the two always carry the same figures. (The <code>DRAFT</code> / <code>FOR APPROVAL</code> watermark and banner are PDF-only; the Excel copy shows the run's status in its header block and carries the file-name suffix.)</li>
         </ul>
         <p>The summary's &ldquo;Employees subject to HRDF&rdquo; total counts payslips with an HRDF wage above 0 (it used to count an HRDF amount above 0). An <code>hrdfLevy</code> entered on an <a href="#save-adjustment">adjustment</a> changes the HRDF amount shown, not who is counted, so an entered <code>0</code> still counts the employee.</p>
-        <h3 id="doc-summary-breakdown">The <code>Breakdown</code> sheet (xlsx)</h3>
-        <p>
-          The third sheet lays each employee's pay out wide: <strong>one row per employee, one column per pay item</strong>.
-          Rows 1&ndash;2 are a title and a note, the column headings are on <strong>row 4</strong> and employee rows start on row 5,
-          followed by a <strong>totals row</strong> (<code>Total (N employees)</code>) that sums every column. Totals are written as
-          values, not formulas. The headings have an auto-filter over the employee rows only (so sorting never moves the totals),
-          and the header row and the first two columns are frozen.
-        </p>
-        <p>Columns, left to right:</p>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Column</th><th>What it holds</th></tr></thead>
-            <tbody>
-              <tr><td><code>Emp no.</code>, <code>Staff</code></td><td>Employee number and name as printed on the payslip. The number is stored as text, so <code>00027</code> keeps its leading zeros.</td></tr>
-              <tr><td><code>Group</code>, <code>Outlet</code></td><td>The employee's department and work location, trimmed, read from their profile as it is <em>now</em> (not frozen at generation). Empty when not set.</td></tr>
-              <tr><td><code>Basic</code></td><td>The prorated pay actually paid for the period.</td></tr>
-              <tr><td><code>U/L</code></td><td>Unpaid-leave deduction, negative.</td></tr>
-              <tr><td><code>Travelling</code>, <code>Meal</code>, <code>Parking</code></td><td>The travel (private), meal and parking allowance lines.</td></tr>
-              <tr><td><code>Hours</code></td><td>Overtime hours paid (normal + rest day + public holiday + any of the company's own overtime types). The only column that is not money, and it is not part of Total Gross.</td></tr>
-              <tr><td><code>OT</code></td><td>Calculated overtime pay plus any overtime wage lines.</td></tr>
-              <tr><td><code>Comm</code>, <code>Bonus</code></td><td>Commission lines and non-annual bonus lines.</td></tr>
-              <tr><td><code>Deduction</code></td><td>Miscellaneous deduction lines, negative.</td></tr>
-              <tr><td>Extra earning columns</td><td>One column for each <em>other</em> earning that someone on the run has (e.g. <code>Phone Allowance (Fixed)</code>), headed by the category label, in the order they first appear. All attached claims share a single <code>Claims</code> column.</td></tr>
-              <tr><td>Extra deduction columns</td><td>One column for each other deduction taken from pay that someone has (e.g. <code>Loan Repayment</code>, <code>CP38 Arrears (LHDN Order)</code>), <strong>negative</strong>. A free-text deduction is headed by its own label.</td></tr>
-              <tr><td><code>Total Gross</code></td><td>All the money columns on the row added up, deductions negative, <code>Hours</code> excluded. Bold; the heading carries a cell note explaining this.</td></tr>
-              <tr><td><code>NOT IN TOTAL GROSS</code> band (optional)</td><td>Shown only when someone on the run has such an item, under a merged heading band and a grey fill. These are for information and are <strong>never added into Total Gross</strong>: benefits in kind (headed <code>&hellip; (non-cash)</code>), cash-neutral TP1 items (reliefs, self-paid zakat, departure levy), zakat taken from pay and Additional PCB. Deductions among them are negative.</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p>
-          Extra columns exist only when at least one employee has the item, so the column set differs from run to run: read the
-          header row rather than relying on fixed positions after <code>Deduction</code>. If two extra columns would
-          share a heading, the later one gets a suffix, <code>(2)</code>, <code>(3)</code>&hellip; Negative amounts are shown in red.
-        </p>
-        <div class="callout warn">
-          <strong>Total Gross is not the payroll Gross.</strong> It is the statutory gross less every non-statutory deduction taken from
-          net pay (loans, miscellaneous, CP38, free-text deductions). <code>Gross</code> on the <code>Summary</code> sheet is the
-          shown gross (<code>grossShown</code>), which takes off only the deductions the company keeps (loans, miscellaneous) &mdash;
-          not CP38 or free-text deductions &mdash; so the two can differ for an employee who has any of those. EPF, SOCSO, EIS and PCB stay on the <code>Summary</code> sheet and are
-          not repeated on <code>Breakdown</code>.
-        </div>
-        <p>
-          Every line the PDF itemises lands in exactly one <code>Breakdown</code> column, so the sheet adds up to the same money as the PDF.
-          This replaces the earlier long-list layout (<code>Emp no.</code> | <code>Employee</code> | <code>Item</code> |
-          <code>Amount (RM)</code>, one row per line item); anything that parsed that shape needs to read the wide layout instead.
-        </p>
         <h3>Errors</h3>
         <ul>
           <li><code>400</code> <code>{ "error": "format must be pdf or xlsx." }</code> — any other <code>format</code>.</li>
@@ -2021,6 +1975,86 @@ curl "https://&lt;api-host&gt;/payroll/runs/run_123/documents/bank-file?paymentD
         </ul>
 <pre><code>curl https://&lt;api-host&gt;/payroll/runs/run_123/documents/ab-pay-timesheet \
   -H "Authorization: Bearer wp_live_xxx" -o abpay-timesheet.xlsx</code></pre>
+      </section>
+
+      <section class="endpoint" id="doc-pay-breakdown">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/payroll/runs/{id}/documents/pay-breakdown</span>
+          <span class="tag scope">payroll:read</span>
+        </div>
+        <p>
+          One run's pay laid out wide, as an Excel workbook: who each person is (IC number, nickname, branch, team, bank, EPF number)
+          and <strong>one column per pay item</strong>. It is the sheet that used to be the third sheet (<code>Breakdown</code>) of the
+          <a href="#doc-summary">payroll summary</a> workbook. <strong>Only for companies connected to ABPay</strong>, the same rule as the
+          <a href="#doc-ab-pay-timesheet">ABPay timesheet</a>: an <em>active</em> API key whose name contains &ldquo;ABPay&rdquo;
+          (<code>GET /payroll/settings</code> reports it as <a href="payroll.html#payroll-settings"><code>abPayEnabled</code></a>). Every other company gets <code>409</code>.
+          While the company's Payroll Vault is locked it answers <code>423</code>.
+        </p>
+        <p>
+          <strong>Drafts are allowed.</strong> A run that is not approved is not refused; its file name carries the suffix
+          <code>_DRAFT</code> (<code>DRAFT</code>) or <code>_FOR_APPROVAL</code> (<code>PENDING_APPROVAL</code>).
+        </p>
+        <h3>Response <code>200</code></h3>
+        <p>
+          An <code>.xlsx</code> file named <code>Pay_Breakdown_{Month}_{Year}.xlsx</code> (e.g. <code>Pay_Breakdown_January_2026.xlsx</code>, or <code>Pay_Breakdown_January_2026_DRAFT.xlsx</code>) with one sheet, <code>Pay breakdown</code>.
+          Rows 1&ndash;2 are a title and a note, the column headings are on <strong>row 4</strong> and employee rows start on row 5,
+          followed by a <strong>totals row</strong> (<code>Total (N employees)</code>) that sums every pay item column. Totals are written as
+          values, not formulas. The headings have an auto-filter over the employee rows only, and the header row and the first two columns are frozen.
+          Identity columns are stored as text, so <code>00027</code>, IC numbers and account numbers keep their leading zeros.
+        </p>
+        <p>Columns, left to right:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Column</th><th>What it holds</th></tr></thead>
+            <tbody>
+              <tr><td><code>Emp no.</code>, <code>Name</code>, <code>Nickname</code></td><td>Employee number and name as printed on the payslip, and the person's nickname. Empty when not set.</td></tr>
+              <tr><td><code>IC No</code></td><td>The identity number on the profile.</td></tr>
+              <tr><td><code>Branch</code></td><td>The projects of the person's teams in Company Structure, joined with <code> / </code> when there is more than one.</td></tr>
+              <tr><td><code>HR Group</code></td><td>The person's work location (the profile's location).</td></tr>
+              <tr><td><code>Department</code></td><td>The names of the person's teams in Company Structure, joined with <code> / </code>.</td></tr>
+              <tr><td><code>Bank</code>, <code>Bank Acc No</code>, <code>EPF No</code></td><td>Bank name, bank account number and EPF number from the profile.</td></tr>
+              <tr><td><code>Basic</code></td><td>The prorated pay actually paid for the period.</td></tr>
+              <tr><td><code>U/L</code></td><td>Unpaid-leave deduction, negative.</td></tr>
+              <tr><td><code>Travelling</code>, <code>Meal</code>, <code>Parking</code></td><td>The travel (private), meal and parking allowance lines.</td></tr>
+              <tr><td><code>Hours</code></td><td>Overtime hours paid (normal + rest day + public holiday + any of the company's own overtime types). The only column that is not money, and it is not part of Total Gross.</td></tr>
+              <tr><td><code>OT</code></td><td>Calculated overtime pay plus any overtime wage lines.</td></tr>
+              <tr><td><code>Comm</code>, <code>Bonus</code></td><td>Commission lines and non-annual bonus lines.</td></tr>
+              <tr><td><code>Deduction</code></td><td>Miscellaneous deduction lines, negative.</td></tr>
+              <tr><td>Extra earning columns</td><td>One column for each <em>other</em> earning that someone on the run has (e.g. <code>Phone Allowance (Fixed)</code>), headed by the category label, in the order they first appear. All attached claims share a single <code>Claims</code> column.</td></tr>
+              <tr><td>Extra deduction columns</td><td>One column for each other deduction taken from pay that someone has (e.g. <code>Loan Repayment</code>, <code>CP38 Arrears (LHDN Order)</code>), <strong>negative</strong>. A free-text deduction is headed by its own label.</td></tr>
+              <tr><td><code>Total Gross</code></td><td>All the money columns on the row added up, deductions negative, <code>Hours</code> excluded. Bold.</td></tr>
+              <tr><td><code>NOT IN TOTAL GROSS</code> band (optional)</td><td>Shown only when someone on the run has such an item, under a merged heading band and a grey fill. These are for information and are <strong>never added into Total Gross</strong>: benefits in kind (headed <code>&hellip; (non-cash)</code>), cash-neutral TP1 items (reliefs, self-paid zakat, departure levy), zakat taken from pay and Additional PCB. Deductions among them are negative.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Extra columns exist only when at least one employee has the item, so the column set differs from run to run: read the
+          header row rather than relying on fixed positions after <code>Deduction</code>. If two extra columns would
+          share a heading, the later one gets a suffix, <code>(2)</code>, <code>(3)</code>&hellip; Negative amounts are shown in red.
+        </p>
+        <div class="callout warn">
+          <strong>Total Gross is not the payroll Gross.</strong> It is the statutory gross less every non-statutory deduction taken from
+          net pay (loans, miscellaneous, CP38, free-text deductions), so it can differ from <code>Gross</code> on the summary's
+          <code>Summary</code> sheet (<code>grossShown</code>), which takes off only the loans and miscellaneous the company keeps.
+          EPF, SOCSO, EIS and PCB are not in this file; they are on the payroll summary.
+        </div>
+        <div class="callout warn">
+          <strong>Team columns follow Company Structure as it is now.</strong> <code>Branch</code>, <code>Department</code> and
+          <code>HR Group</code> are read from the person's current teams and profile, not frozen when the payslips were generated.
+          Someone on no team has them empty. This file replaces the old <code>Breakdown</code> sheet, whose <code>Staff</code>,
+          <code>Group</code> and <code>Outlet</code> columns became <code>Name</code>, <code>Department</code> and <code>HR Group</code>.
+        </div>
+        <p>This file is <strong>not</strong> part of the <a href="#doc-download">download bundle</a>.</p>
+        <h3>Errors</h3>
+        <ul>
+          <li><code>404</code> &mdash; no such run (only reached once the company is ABPay-connected).</li>
+          <li><code>409</code> <code>{ "error": "The pay breakdown is only available for companies connected to ABPay (an active API key named \"ABPay…\")." }</code> &mdash; the company has no active ABPay key. Checked before the run is looked up, so this is also what a non-ABPay company gets for an unknown run id.</li>
+          <li><code>409</code> <code>{ "error": "…" }</code> &mdash; run imported from a previous system, or it has no payslips yet.</li>
+          <li><code>423</code> <code>{ "error": "…", "code": "payroll_vault_locked" }</code> &mdash; Payroll Vault is locked.</li>
+        </ul>
+<pre><code>curl https://&lt;api-host&gt;/payroll/runs/run_123/documents/pay-breakdown \
+  -H "Authorization: Bearer wp_live_xxx" -o pay-breakdown.xlsx</code></pre>
       </section>
 
       <section class="endpoint" id="doc-download">

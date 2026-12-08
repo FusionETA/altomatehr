@@ -387,6 +387,32 @@ public class TeamService : ITeamService
             .Distinct()
             .ToList();
 
+    public async Task<IReadOnlyDictionary<string, TeamPlacement>> GetPlacementsAsync()
+    {
+        var teams = (await _teams.GetAllAsync()).ToDictionary(t => t.Id, StringComparer.Ordinal);
+        var projectNames = _projects is null
+            ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : (await _projects.GetAllAsync()).ToDictionary(p => p.Id, p => p.Name, StringComparer.Ordinal);
+
+        return (await _memberships.GetAllAsync())
+            .Where(m => teams.ContainsKey(m.TeamId))
+            .GroupBy(m => m.EmployeeId, StringComparer.Ordinal)
+            .ToDictionary(
+                g => g.Key,
+                g =>
+                {
+                    var mine = g.Select(m => teams[m.TeamId])
+                        .Select(t => (Project: projectNames.GetValueOrDefault(t.ProjectId) ?? string.Empty, Team: t.Name))
+                        .OrderBy(x => x.Project, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(x => x.Team, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    return new TeamPlacement(
+                        [.. mine.Select(x => x.Project).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)],
+                        [.. mine.Select(x => x.Team).Distinct(StringComparer.OrdinalIgnoreCase)]);
+                },
+                StringComparer.Ordinal);
+    }
+
     public async Task<IReadOnlyList<string>> GetProjectIdsForMemberAsync(string employeeId)
     {
         var mine = await _memberships.GetByEmployeeAsync(employeeId);

@@ -9,7 +9,8 @@ namespace AltomateHR.Api.Modules.Payroll;
 //   AbPayTimesheetXlsx   Sheet1, Ayu Borneo's monthly timesheet layout (the
 //                        mapping is ABPay's default column → category mapping
 //                        in reverse, ABPay domain/posting.ts)
-//   PayrollSummaryXlsx   the Breakdown sheet, every company's payroll summary
+//   PayBreakdownXlsx     ABPay's pay breakdown (once the payroll summary's
+//                        Breakdown sheet)
 //
 //   Basic       ProratedPay (what was actually paid; an ABPay run skips
 //               proration, so for those it is the salary)

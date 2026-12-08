@@ -73,6 +73,12 @@ public interface IStatutoryFileService
     Task<StatutoryFileResult> RenderAbPayTimesheetXlsxAsync(string runId) =>
         Task.FromResult(StatutoryFileResult.Refused("Not available."));
 
+    // One company's pay breakdown for the run (who each person is, one column
+    // per pay item), for ABPay. ABPay-connected companies only. (Default keeps
+    // hand-written test doubles compiling.)
+    Task<StatutoryFileResult> RenderPayBreakdownXlsxAsync(string runId) =>
+        Task.FromResult(StatutoryFileResult.Refused("Not available."));
+
     // Every allowance / every non-statutory deduction on the run, one row per
     // employee and one column per item, as Excel.
     Task<StatutoryFileResult> RenderAllowanceReportXlsxAsync(string runId) =>

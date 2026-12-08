@@ -15,8 +15,8 @@ namespace AltomateHR.Api.Modules.Payroll;
 //
 // Columns come from the payslip snapshot and its line items, reversing
 // ABPay's default column → category mapping (ABPay domain/posting.ts). The
-// mapping itself lives in PayItemColumns, which the payroll summary's
-// Breakdown sheet shares:
+// mapping itself lives in PayItemColumns, which ABPay's pay breakdown
+// (PayBreakdownXlsx) shares:
 //
 //   Basic       ProratedPay (ABPay sets the salary and runs with skipProration,
 //               so ProratedPay = Basic for its runs; for any other run it is
@@ -50,8 +50,8 @@ public static class AbPayTimesheetXlsx
 
     // Column O is blank in the real timesheet, header included. Kept, so the
     // file lines up with the ones ABPay is used to.
-    // The money columns E..N are PayItemColumns, shared with the payroll
-    // summary's Breakdown sheet.
+    // The money columns E..N are PayItemColumns, shared with ABPay's pay
+    // breakdown (PayBreakdownXlsx).
     private static readonly string[] Headers =
         ["Staff", "Company", "Group", "Outlet", .. PayItemColumns.Headers, "", "Total Gross"];
 

@@ -2199,6 +2199,9 @@ public class LeaveServiceTests
     // no projects.
     private sealed class FakeTeamService : ITeamService
     {
+        public Task<IReadOnlyDictionary<string, TeamPlacement>> GetPlacementsAsync() =>
+            Task.FromResult<IReadOnlyDictionary<string, TeamPlacement>>(new Dictionary<string, TeamPlacement>());
+
         public Task<IEnumerable<TeamDto>> GetAllAsync() => Task.FromResult<IEnumerable<TeamDto>>([]);
         public Task<TeamSaveResult> CreateAsync(CreateTeamDto dto) => throw new NotImplementedException();
         public Task<TeamSaveResult> UpdateAsync(string id, SaveTeamDto dto) => throw new NotImplementedException();

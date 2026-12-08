@@ -3,6 +3,7 @@ using AltomateHR.Api.Modules.Payroll;
 using AltomateHR.Api.Modules.Payroll.Entities;
 using AltomateHR.Api.Modules.Payroll.Pdf;
 using AltomateHR.Api.Modules.Policies.Entities;
+using AltomateHR.Api.Modules.Teams;
 using ClosedXML.Excel;
 
 namespace AltomateHR.Api.Tests.Payroll;
@@ -103,12 +104,13 @@ public class PayrollSummaryXlsxTests
     ];
 
     [Fact]
-    public void HasTheThreeSheets_SummaryFirst()
+    public void HasTwoSheets_SummaryFirst_NoBreakdown()
     {
         using var wb = Open(ThreeEmployees());
 
+        // The pay breakdown that was a third sheet is ABPay's now (PayBreakdownXlsx).
         Assert.Equal(
-            [PayrollSummaryXlsx.SummarySheet, PayrollSummaryXlsx.TotalsSheet, PayrollSummaryXlsx.BreakdownSheet],
+            [PayrollSummaryXlsx.SummarySheet, PayrollSummaryXlsx.TotalsSheet],
             wb.Worksheets.Select(w => w.Name));
     }
 
@@ -258,7 +260,17 @@ public class PayrollSummaryXlsxTests
     private static readonly string[] FixedHeaders =
         ["Basic", "U/L", "Travelling", "Meal", "Parking", "Hours", "OT", "Comm", "Bonus", "Deduction"];
 
-    private const int BHeader = PayrollSummaryXlsx.BreakdownHeaderRow;
+    private const int BHeader = PayBreakdownXlsx.HeaderRow;
+
+    private static readonly string[] Identity = [.. PayBreakdownXlsx.IdentityHeaders];
+
+    // First pay-item column.
+    private static readonly int FirstItem = Identity.Length + 1;
+
+    private static XLWorkbook OpenBreakdown(
+        PayrollDocumentModel model, IReadOnlyDictionary<string, TeamPlacement>? placements = null) =>
+        new(new MemoryStream(PayBreakdownXlsx.Render(
+            model, placements ?? new Dictionary<string, TeamPlacement>())));
 
     private static List<string> BreakdownHeaders(IXLWorksheet sheet)
     {
@@ -318,6 +330,7 @@ public class PayrollSummaryXlsxTests
             Id = id,
             OrganizationId = "org-1",
             PayrollRunId = "run-1",
+            UserId = "usr-" + id,
             SnapshotName = name,
             SnapshotEmployeeNumber = number,
             SnapshotPosition = "Executive",
@@ -416,12 +429,12 @@ public class PayrollSummaryXlsxTests
     [Fact]
     public void Breakdown_FixedColumnsThenOnlyTheExtrasPresent_ThenTotalGross()
     {
-        using var wb = Open(ThreeEmployees());   // ps-1: a standard allowance + a loan
-        var sheet = wb.Worksheet(PayrollSummaryXlsx.BreakdownSheet);
+        using var wb = OpenBreakdown(ThreeEmployees());   // ps-1: a standard allowance + a loan
+        var sheet = wb.Worksheet(PayBreakdownXlsx.SheetName);
 
         string[] expected =
         [
-            "Emp no.", "Staff", "Group", "Outlet", .. FixedHeaders,
+            .. Identity, .. FixedHeaders,
             "Standard Allowance", "Loan Repayment", "Total Gross",
         ];
         Assert.Equal(expected, BreakdownHeaders(sheet));
@@ -433,22 +446,22 @@ public class PayrollSummaryXlsxTests
     public void Breakdown_NoLineItems_IsTheFixedColumnsAndTotalGross()
     {
         var model = ThreeEmployees() with { LineItems = new Dictionary<string, IReadOnlyList<PayslipLineItem>>() };
-        using var wb = Open(model);
+        using var wb = OpenBreakdown(model);
 
         Assert.Equal(
-            ["Emp no.", "Staff", "Group", "Outlet", .. FixedHeaders, "Total Gross"],
-            BreakdownHeaders(wb.Worksheet(PayrollSummaryXlsx.BreakdownSheet)));
+            [.. Identity, .. FixedHeaders, "Total Gross"],
+            BreakdownHeaders(wb.Worksheet(PayBreakdownXlsx.SheetName)));
     }
 
     [Fact]
     public void Breakdown_ExtraEarningsThenDeductions_ThenTotalGross_ThenNotInTotal()
     {
-        using var wb = Open(Mixed());
-        var sheet = wb.Worksheet(PayrollSummaryXlsx.BreakdownSheet);
+        using var wb = OpenBreakdown(Mixed());
+        var sheet = wb.Worksheet(PayBreakdownXlsx.SheetName);
 
         string[] expected =
         [
-            "Emp no.", "Staff", "Group", "Outlet", .. FixedHeaders,
+            .. Identity, .. FixedHeaders,
             // earnings, first appearance
             "Phone Allowance (Fixed)", "Claims", "Standard Allowance",
             // deductions taken from pay, first appearance; the free-text one
@@ -473,18 +486,18 @@ public class PayrollSummaryXlsxTests
     public void Breakdown_RowsAreTheMappedValues_WithIdentityAndSigns()
     {
         var model = Mixed();
-        using var wb = Open(model);
-        var sheet = wb.Worksheet(PayrollSummaryXlsx.BreakdownSheet);
+        using var wb = OpenBreakdown(model);
+        var sheet = wb.Worksheet(PayBreakdownXlsx.SheetName);
         var headers = BreakdownHeaders(sheet);
         decimal At(int row, string header) => sheet.Cell(row, headers.IndexOf(header) + 1).GetValue<decimal>();
 
         var a = BHeader + 1;
         Assert.Equal(XLDataType.Text, sheet.Cell(a, 1).DataType);
         Assert.Equal("00027", sheet.Cell(a, 1).GetString());
-        Assert.Equal("Aisyah Binti Rahman", sheet.Cell(a, 2).GetString());   // snapshot name
-        Assert.Equal("Operations", sheet.Cell(a, 3).GetString());            // Department, trimmed
-        Assert.Equal("KL HQ", sheet.Cell(a, 4).GetString());                 // Location
-        Assert.Equal("", sheet.Cell(a + 1, 4).GetString());
+        string Who(int row, string header) => sheet.Cell(row, headers.IndexOf(header) + 1).GetString();
+        Assert.Equal("Aisyah", Who(a, "Name"));                    // the live name
+        Assert.Equal("KL HQ", Who(a, "HR Group"));                 // work location
+        Assert.Equal("", Who(a + 1, "HR Group"));
 
         var pa = model.Rows[0].Payslip;
         Assert.Equal(pa.ProratedPay, At(a, "Basic"));
@@ -519,8 +532,8 @@ public class PayrollSummaryXlsxTests
     public void Breakdown_EveryRowsTotalGross_IsItsMoneyColumnsSummed()
     {
         var model = Mixed();
-        using var wb = Open(model);
-        var sheet = wb.Worksheet(PayrollSummaryXlsx.BreakdownSheet);
+        using var wb = OpenBreakdown(model);
+        var sheet = wb.Worksheet(PayBreakdownXlsx.SheetName);
         var (money, tg, _) = BreakdownColumns(sheet);
 
         for (var i = 0; i < model.Rows.Count; i++)
@@ -549,8 +562,8 @@ public class PayrollSummaryXlsxTests
     public void Breakdown_ReconcilesWithTheItemisedLines(bool mixed)
     {
         var model = mixed ? Mixed() : ThreeEmployees();
-        using var wb = Open(model);
-        var sheet = wb.Worksheet(PayrollSummaryXlsx.BreakdownSheet);
+        using var wb = OpenBreakdown(model);
+        var sheet = wb.Worksheet(PayBreakdownXlsx.SheetName);
         var (money, _, notInTotal) = BreakdownColumns(sheet);
         var all = money.Concat(notInTotal).ToList();
 
@@ -582,18 +595,57 @@ public class PayrollSummaryXlsxTests
         Assert.Equal(absLines, absSheet);
     }
 
+    // Who each person is, as Ayu's SQL report had it: nickname (NAME2), IC,
+    // Branch = their teams' projects, HR Group = work location, Department =
+    // their teams, bank and account, EPF no. All text, so leading zeros stay.
+    [Fact]
+    public void Breakdown_IdentityColumns_ComeFromTheProfileAndCompanyStructure()
+    {
+        var model = Mixed();
+        var aisyah = model.Rows[0] with
+        {
+            Nickname = "AILIN", IdNumber = "000502060864", BankName = "Malayan Banking Berhad",
+            BankAccountNumber = "0164388966789", EpfNumber = "023838976",
+        };
+        model = model with { Rows = [aisyah, .. model.Rows.Skip(1)] };
+        var placements = new Dictionary<string, TeamPlacement>
+        {
+            [aisyah.Payslip.UserId] = new(["AP"], ["FD", "LM"]),
+        };
+
+        using var wb = OpenBreakdown(model, placements);
+        var sheet = wb.Worksheet(PayBreakdownXlsx.SheetName);
+        var headers = BreakdownHeaders(sheet);
+        IXLCell Cell(int row, string header) => sheet.Cell(row, headers.IndexOf(header) + 1);
+
+        var a = BHeader + 1;
+        Assert.Equal("AILIN", Cell(a, "Nickname").GetString());
+        Assert.Equal("000502060864", Cell(a, "IC No").GetString());
+        Assert.Equal(XLDataType.Text, Cell(a, "IC No").DataType);
+        Assert.Equal("AP", Cell(a, "Branch").GetString());
+        Assert.Equal("KL HQ", Cell(a, "HR Group").GetString());
+        Assert.Equal("FD / LM", Cell(a, "Department").GetString());
+        Assert.Equal("Malayan Banking Berhad", Cell(a, "Bank").GetString());
+        Assert.Equal("0164388966789", Cell(a, "Bank Acc No").GetString());
+        Assert.Equal("023838976", Cell(a, "EPF No").GetString());
+
+        // On no team: Branch and Department blank.
+        Assert.Equal("", Cell(a + 1, "Branch").GetString());
+        Assert.Equal("", Cell(a + 1, "Department").GetString());
+    }
+
     [Fact]
     public void Breakdown_TotalsRow_IsEachColumnSummed_Bold_AndOutsideTheFilter()
     {
         var model = Mixed();
-        using var wb = Open(model);
-        var sheet = wb.Worksheet(PayrollSummaryXlsx.BreakdownSheet);
+        using var wb = OpenBreakdown(model);
+        var sheet = wb.Worksheet(PayBreakdownXlsx.SheetName);
         var headers = BreakdownHeaders(sheet);
         var first = BHeader + 1;
         var totalsRow = first + model.Rows.Count;
 
         Assert.Equal("Total (3 employees)", sheet.Cell(totalsRow, 2).GetString());
-        for (var c = 5; c <= headers.Count; c++)
+        for (var c = FirstItem; c <= headers.Count; c++)
         {
             var cell = sheet.Cell(totalsRow, c);
             Assert.False(cell.HasFormula);
@@ -616,13 +668,13 @@ public class PayrollSummaryXlsxTests
     public void Breakdown_AmountsAreNumeric_TwoDecimals_EmpNoText()
     {
         var model = Mixed();
-        using var wb = Open(model);
-        var sheet = wb.Worksheet(PayrollSummaryXlsx.BreakdownSheet);
+        using var wb = OpenBreakdown(model);
+        var sheet = wb.Worksheet(PayBreakdownXlsx.SheetName);
         var headers = BreakdownHeaders(sheet);
 
         for (var r = BHeader + 1; r <= BHeader + 1 + model.Rows.Count; r++)
         {
-            for (var c = 5; c <= headers.Count; c++)
+            for (var c = FirstItem; c <= headers.Count; c++)
             {
                 Assert.Equal(XLDataType.Number, sheet.Cell(r, c).DataType);
                 Assert.Equal("#,##0.00", sheet.Cell(r, c).Style.NumberFormat.Format);
@@ -635,8 +687,8 @@ public class PayrollSummaryXlsxTests
     [Fact]
     public void Breakdown_TotalGrossHeader_CarriesTheNote()
     {
-        using var wb = Open(Mixed());
-        var sheet = wb.Worksheet(PayrollSummaryXlsx.BreakdownSheet);
+        using var wb = OpenBreakdown(Mixed());
+        var sheet = wb.Worksheet(PayBreakdownXlsx.SheetName);
         var (_, tg, _) = BreakdownColumns(sheet);
         var cell = sheet.Cell(BHeader, tg);
 
@@ -644,7 +696,7 @@ public class PayrollSummaryXlsxTests
         Assert.True(cell.HasComment);
         Assert.Equal(
             "Total Gross = all the money columns on this row added up (deductions are shown as negative). "
-            + "It can differ from the payroll Gross on the Summary sheet, which takes off only the "
+            + "It can differ from the payroll Gross on the payroll summary, which takes off only the "
             + "deductions the company keeps (loans, miscellaneous) — not CP38 or other deductions taken "
             + "from net pay.",
             cell.GetComment().Text);
@@ -685,5 +737,10 @@ public class PayrollSummaryXlsxTests
             PayrollSummaryXlsx.Render(ThreeEmployees()));
         File.WriteAllBytes(Path.Combine(dir, "Payroll_Summary_July_2026_mixed.xlsx"),
             PayrollSummaryXlsx.Render(Mixed()));
+        File.WriteAllBytes(Path.Combine(dir, "Pay_Breakdown_July_2026_mixed.xlsx"),
+            PayBreakdownXlsx.Render(Mixed(), new Dictionary<string, TeamPlacement>
+            {
+                [Mixed().Rows[0].Payslip.UserId] = new(["AP"], ["LM", "FD"]),
+            }));
     }
 }

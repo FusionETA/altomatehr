@@ -246,6 +246,9 @@ internal sealed class FakeProjectRepository : IProjectRepository
 
 internal sealed class FakeProjectTeamService : ITeamService
 {
+        public Task<IReadOnlyDictionary<string, TeamPlacement>> GetPlacementsAsync() =>
+            Task.FromResult<IReadOnlyDictionary<string, TeamPlacement>>(new Dictionary<string, TeamPlacement>());
+
     private readonly string[] _projectIds;
 
     public FakeProjectTeamService(string[] projectIds) => _projectIds = projectIds;

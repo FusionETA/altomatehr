@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 3f1f753
+// whats-new-covered-up-to: 732b5d9
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -30,8 +30,12 @@ export type WhatsNewEntry = {
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-08",
+    new: [
+      admins("ABPay's Runs page has a new Pay breakdown card. Download a month as one zip with an Excel file per company, showing each person's pay items and details."),
+    ],
     improved: [
       "On the home page, the Attendance approvals, Claims queue and Leave approvals tiles now open your team's queue straight away.",
+      admins("The payroll summary Excel no longer has its Breakdown sheet, for any company. Companies connected to ABPay get the breakdown from ABPay; others no longer get it."),
     ],
     fixed: [
       "The home page's Request leave and Submit new claim buttons now hide when your policy turns that module off. Before, they showed and then refused your form on submit.",

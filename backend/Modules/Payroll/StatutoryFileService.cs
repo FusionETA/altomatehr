@@ -30,6 +30,10 @@ public class StatutoryFileService : IStatutoryFileService
     // the same reason; with none, a company that locks payslips is refused.
     private readonly IPayslipPasswordService? _passwords;
 
+    // Only for the ABPay pay breakdown's Branch and Department (teams and
+    // their projects). Optional like the two above; with none they're blank.
+    private readonly Teams.ITeamService? _teams;
+
     public StatutoryFileService(
         IPayrollRunRepository runs,
         IPayslipRepository payslips,
@@ -39,8 +43,10 @@ public class StatutoryFileService : IStatutoryFileService
         Common.ICurrentUser currentUser,
         IPayrollSettingsService settings,
         IApiKeyService? apiKeys = null,
-        IPayslipPasswordService? passwords = null)
+        IPayslipPasswordService? passwords = null,
+        Teams.ITeamService? teams = null)
     {
+        _teams = teams;
         _apiKeys = apiKeys;
         _passwords = passwords;
         _runs = runs;
@@ -866,6 +872,33 @@ public class StatutoryFileService : IStatutoryFileService
         var content = AbPayTimesheetXlsx.Render(model with { LineItems = lineItems }, orgName);
         return new StatutoryFileResult(
             true, AbPayFileName(orgName, model.Run), content, AbPayTimesheetXlsx.ContentType, null);
+    }
+
+    // One company's pay breakdown for the run — the sheet that used to be the
+    // payroll summary's third — with who each person is (IC, nickname, team,
+    // bank, EPF no). ABPay downloads it for every company of a month and zips
+    // them. ABPay-connected companies only, like the timesheet. Loaded and
+    // gated as the summary is, so a run not yet approved is allowed (its
+    // status is in the title and the file name).
+    public async Task<StatutoryFileResult> RenderPayBreakdownXlsxAsync(string runId)
+    {
+        if (_apiKeys is null || !await _apiKeys.HasAbPayIntegrationAsync())
+        {
+            return StatutoryFileResult.Refused(
+                "The pay breakdown is only available for companies connected to ABPay "
+                + "(an active API key named \"ABPay…\").");
+        }
+
+        var (summary, refused) = await LoadSummaryAsync(runId);
+        if (summary is null) return refused!;
+
+        var placements = _teams is null
+            ? new Dictionary<string, Teams.TeamPlacement>()
+            : await _teams.GetPlacementsAsync();
+
+        var fileName = $"Pay_Breakdown_{MonthYear(summary.Run)}{UnapprovedSuffix(summary.Run)}.xlsx";
+        return new StatutoryFileResult(
+            true, fileName, PayBreakdownXlsx.Render(summary, placements), PayBreakdownXlsx.ContentType, null);
     }
 
     // "ABPay Ayu Borneo (Management) 2026-08.xlsx": Windows-illegal and control
