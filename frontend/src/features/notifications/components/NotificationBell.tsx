@@ -180,7 +180,11 @@ export function NotificationBell({ onNavigate }: { onNavigate?: (url: string) =>
                         Announcement
                       </span>
                     ) : null}
-                    <span className="block truncate text-sm font-semibold text-foreground">
+                    <span
+                      className={`block text-sm font-semibold text-foreground ${
+                        notification.type === "ANNOUNCEMENT" ? "break-words" : "truncate"
+                      }`}
+                    >
                       {notification.title}
                     </span>
                     {notification.type === "ANNOUNCEMENT" ? (

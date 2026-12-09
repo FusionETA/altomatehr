@@ -1528,6 +1528,16 @@ const nadia = {
   },
 };
 
+// ─── Priya Devi (phone): has the demo announcement in her bell ───────────
+const priya = {
+  "bell-announcement": async (page) => {
+    await go(page, "dashboard");
+    await page.getByRole("button", { name: "Notifications" }).click();
+    await page.getByText("Announcement", { exact: true }).first().waitFor({ timeout: 15000 });
+    await shoot(page, "employee", "bell-announcement");
+  },
+};
+
 const wanted = process.argv.slice(2);
 const want = (group, name) => wanted.includes("all") || wanted.includes(group) || wanted.includes(name);
 
@@ -1593,6 +1603,7 @@ for (const [group, email, device, extra, steps] of [
   ["exec", "exec.demo@altomate.com", DESKTOP, {}, exec],
   ["both", "junior@admin.com", DESKTOP, {}, both],
   ["bothphone", "junior@admin.com", PHONE, {}, bothPhone],
+  ["priya", "priya.devi@altomate.com", PHONE, {}, priya],
   ["sara", "supervisor@altomate.com", PHONE, {}, sara],
   ["nadia", "nadia.demo@altomate.com", PHONE, { password: "nadia.demo@altomate.com0517" }, nadia],
 ]) {
