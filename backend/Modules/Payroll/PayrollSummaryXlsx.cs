@@ -36,19 +36,21 @@ public static class PayrollSummaryXlsx
     private const string DateFormat = "dd/mm/yyyy";
 
     private static readonly XLColor HeadFill = XLColor.FromHtml("#F1F5F9");
-    private static readonly XLColor EmpFill = XLColor.FromHtml("#ECFEFF");
-    private static readonly XLColor EmpInk = XLColor.FromHtml("#0E7490");
-    private static readonly XLColor ErFill = XLColor.FromHtml("#FFF7ED");
-    private static readonly XLColor ErInk = XLColor.FromHtml("#C2410C");
+    internal static readonly XLColor EmpFill = XLColor.FromHtml("#ECFEFF");
+    internal static readonly XLColor EmpInk = XLColor.FromHtml("#0E7490");
+    internal static readonly XLColor ErFill = XLColor.FromHtml("#FFF7ED");
+    internal static readonly XLColor ErInk = XLColor.FromHtml("#C2410C");
     private static readonly XLColor Muted = XLColor.FromHtml("#64748B");
 
-    private enum Band { None, Emp, Er }
+    internal enum Band { None, Emp, Er }
 
     // The PDF's columns, in its order. Employee number, name and position
     // are separate columns here (one cell in the PDF) so they filter. PCB the
     // company pays for staff gets its own employer column, only when there is
     // some — the employee's PCB column is what left their pay.
-    private static List<(string Header, Band Band, Func<Payslip, decimal> Value, Func<PayrollSummaryTotals, decimal> Total)> Amounts(
+    // ABPay's pay breakdown (PayBreakdownXlsx) prints the same columns after
+    // Gross, so the two files never disagree on a contribution.
+    internal static List<(string Header, Band Band, Func<Payslip, decimal> Value, Func<PayrollSummaryTotals, decimal> Total)> Amounts(
         PayrollSummaryTotals totals)
     {
         var columns = new List<(string, Band, Func<Payslip, decimal>, Func<PayrollSummaryTotals, decimal>)>
