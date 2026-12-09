@@ -24,6 +24,7 @@ public class FahServiceTests
     private readonly FakeAttachments _attachments = new();
     private readonly FakeImport _import = new();
     private readonly FakeCompanyChanges _companyChanges = new();
+    private readonly FakeAnnouncements _announcements = new();
     private readonly StubAuth _auth = new();
 
     public FahServiceTests()
@@ -36,6 +37,7 @@ public class FahServiceTests
         _attachments,
         _import,
         _companyChanges,
+        _announcements,
         _auth,
         new ActingKeyService(_keyRepo, new StubCurrentUser()),
         _mcp,
@@ -1111,6 +1113,138 @@ public class FahServiceTests
         public Task ForgotPasswordAsync(string email, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<string?> ResetPasswordAsync(string email, string otp, string newPassword) => throw new NotSupportedException();
         public Task<string?> ChangePasswordAsync(string userId, string current, string next, bool viaSso = false) => throw new NotSupportedException();
+    }
+
+    // ─── Announcements ──────────────────────────────────────────────────
+
+    private async Task<FahResult> AnnouncementTurn(string input =
+        """{"policies":["Sales"],"title":"Half day Friday","message":"Hi {name}, the office closes at 1pm.","email":false}""")
+    {
+        _announcements.Offered = true;
+        _model.Script.Enqueue(Turn(tools: [("t1", IFahAnnouncements.SendTool, input)]));
+        _model.Script.Enqueue(Turn(text: "Here it is — 2 people on Sales. Press Confirm to send."));
+        return await Service().ChatAsync(new FahChatRequestDto { Message = "Tell Sales about the half day" }, null, default);
+    }
+
+    // The chat alone can't send it: the tool call makes a card, and FAH hears
+    // what's on it. Nothing is sent.
+    [Fact]
+    public async Task AnAnnouncement_IsHeldAsACard_AndNothingIsSent()
+    {
+        var result = await AnnouncementTurn();
+
+        var card = result.Response!.PendingAction!;
+        Assert.Equal("Send announcement", card.Title);
+        Assert.Equal("To 2 people, by bell.", card.Preview);
+        var a = card.Announcement!;
+        Assert.Equal(("Half day Friday", "Hi {name}, the office closes at 1pm.", "bell", 2), (a.Title, a.Message, a.Channels, a.People));
+        Assert.Equal(["Aisyah", "Ben"], Assert.Single(a.Companies).Names);
+        var answer = _model.Seen[1][^1].GetProperty("content")[0];
+        Assert.Contains("Nothing is sent until they press Confirm", answer.GetProperty("content").GetString());
+        Assert.Empty(_announcements.Ran);
+    }
+
+    [Fact]
+    public async Task ConfirmingAnAnnouncement_SendsIt_AndTellsFah()
+    {
+        var held = await AnnouncementTurn();
+        _model.Script.Enqueue(Turn(text: "Sent."));
+
+        var result = await Service().ConfirmAsync(new FahConfirmRequestDto
+        {
+            ConversationId = held.Response!.ConversationId, ActionId = held.Response.PendingAction!.Id, Approve = true,
+        }, null, default);
+
+        Assert.Equal("made", result.Response!.ChangeOutcome);
+        Assert.Equal("Half day Friday", Assert.Single(_announcements.Ran).Title);
+        var told = _model.Seen[^1][^1].GetProperty("content")[0].GetProperty("text").GetString();
+        Assert.Contains("pressed Confirm on the announcement card", told);
+    }
+
+    [Fact]
+    public async Task CancellingOrMovingOnFromAnAnnouncement_SendsNothing()
+    {
+        var held = await AnnouncementTurn();
+        _model.Script.Enqueue(Turn(text: "OK, not sent."));
+        var cancelled = await Service().ConfirmAsync(new FahConfirmRequestDto
+        {
+            ConversationId = held.Response!.ConversationId, ActionId = held.Response.PendingAction!.Id, Approve = false,
+        }, null, default);
+
+        var again = await AnnouncementTurn();
+        _model.Script.Enqueue(Turn(text: "Sure."));
+        await Service().ChatAsync(new FahChatRequestDto
+        {
+            ConversationId = again.Response!.ConversationId, Message = "Actually, send it now",
+        }, null, default);
+        // The old card is gone: confirming it now finds nothing.
+        var late = await Service().ConfirmAsync(new FahConfirmRequestDto
+        {
+            ConversationId = again.Response.ConversationId, ActionId = again.Response.PendingAction!.Id, Approve = true,
+        }, null, default);
+
+        Assert.Equal("cancelled", cancelled.Response!.ChangeOutcome);
+        Assert.False(late.Ok);
+        Assert.Empty(_announcements.Ran);
+    }
+
+    [Fact]
+    public async Task AnAnnouncementThatCantBeMade_IsExplainedToFah_WithNoCard()
+    {
+        var result = await AnnouncementTurn("""{"policies":["Sales"],"title":"Hi","message":"Hello"}""");
+
+        Assert.Null(result.Response!.PendingAction);
+        var answer = _model.Seen[1][^1].GetProperty("content")[0];
+        Assert.True(answer.GetProperty("is_error").GetBoolean());
+        Assert.Contains("bell only, or bell and email", answer.GetProperty("content").GetString());
+    }
+
+    [Fact]
+    public async Task TheAnnouncementLookups_AnswerStraightAway()
+    {
+        _announcements.Offered = true;
+        _model.Script.Enqueue(Turn(tools: [("t1", IFahAnnouncements.ReadStatusTool, """{"announcement":"half day"}""")]));
+        _model.Script.Enqueue(Turn(text: "Ben hasn't read it."));
+
+        var result = await Service().ChatAsync(new FahChatRequestDto { Message = "Who hasn't read the half-day one?" }, null, default);
+
+        Assert.Equal("Ben hasn't read it.", result.Response!.Reply);
+        Assert.Null(result.Response.PendingAction);
+        Assert.Contains("Not read yet: Ben", _model.Seen[1][^1].GetProperty("content")[0].GetProperty("content").GetString());
+        Assert.Empty(_mcp.Calls);
+    }
+
+    private sealed class FakeAnnouncements : IFahAnnouncements
+    {
+        public List<FahAnnouncementPlan> Ran { get; } = [];
+
+        // Off unless a test turns it on, so the other tests' tool lists stay theirs.
+        public bool Offered { get; set; }
+
+        public IReadOnlyList<FahTool> Tools(IReadOnlyList<UserOrgDto> companies) => !Offered ? [] :
+        [
+            new FahTool(IFahAnnouncements.PreviewTool, "preview", JsonDocument.Parse("""{"type":"object"}""").RootElement.Clone()),
+            new FahTool(IFahAnnouncements.SendTool, "send", JsonDocument.Parse("""{"type":"object"}""").RootElement.Clone()),
+            new FahTool(IFahAnnouncements.ReadStatusTool, "read", JsonDocument.Parse("""{"type":"object"}""").RootElement.Clone()),
+        ];
+
+        public Task<(string Text, bool IsError)> LookAsync(string tool, JsonElement input, IReadOnlyList<UserOrgDto> companies) =>
+            Task.FromResult(("\"Half day Friday\"\nFirst Co: 1 read, 1 not yet.\nNot read yet: Ben", false));
+
+        public Task<(FahAnnouncementPlan? Plan, string? Error)> PrepareAsync(JsonElement input, IReadOnlyList<UserOrgDto> companies) =>
+            Task.FromResult<(FahAnnouncementPlan?, string?)>(!input.TryGetProperty("email", out _)
+                ? (null, "Ask the admin first: bell only, or bell and email? Don't choose for them.")
+                : (new FahAnnouncementPlan("grp-1", input.GetProperty("title").GetString()!, input.GetProperty("message").GetString()!,
+                    false, "{}",
+                    [new FahAnnouncementCompany("org-1", "First Co",
+                        [new FahAnnouncementPerson("u-1", "Aisyah", false, false), new FahAnnouncementPerson("u-2", "Ben", false, false)], [])]),
+                    null));
+
+        public Task<(string Text, bool Sent)> RunAsync(FahAnnouncementPlan plan)
+        {
+            Ran.Add(plan);
+            return Task.FromResult(("Announcement \"Half day Friday\":\n- First Co: sent to 2 in the bell.", true));
+        }
     }
 
     private sealed class FakeCompanyChanges : IFahCompanyChanges

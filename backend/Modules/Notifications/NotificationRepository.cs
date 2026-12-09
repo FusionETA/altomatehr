@@ -27,6 +27,9 @@ public class NotificationRepository : INotificationRepository
             .Take(limit)
             .ToListAsync();
 
+    public Task<List<Notification>> ListForAnnouncementAsync(string announcementId) =>
+        _db.Notifications.Where(n => n.AnnouncementId == announcementId).ToListAsync();
+
     public Task<int> UnreadCountAsync(string userId) =>
         _db.Notifications.CountAsync(n => n.UserId == userId && n.ReadAt == null);
 

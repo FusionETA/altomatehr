@@ -96,6 +96,10 @@ export function NotificationBell({ onNavigate }: { onNavigate?: (url: string) =>
       markNotificationRead(notification.id).catch(() => refresh());
     }
 
+    // An announcement is read right here (its whole message shows in the
+    // list), so the panel stays open; clicking it marks it read.
+    if (notification.type === "ANNOUNCEMENT" && !notification.url) return;
+
     if (notification.url) {
       if (/^https?:\/\//i.test(notification.url)) {
         window.open(notification.url, "_blank", "noopener,noreferrer");
@@ -171,12 +175,24 @@ export function NotificationBell({ onNavigate }: { onNavigate?: (url: string) =>
                     }`}
                   />
                   <span className="min-w-0 flex-1">
+                    {notification.type === "ANNOUNCEMENT" ? (
+                      <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wider text-primary">
+                        Announcement
+                      </span>
+                    ) : null}
                     <span className="block truncate text-sm font-semibold text-foreground">
                       {notification.title}
                     </span>
-                    <span className="mt-0.5 block text-xs text-muted-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
-                      {notification.body}
-                    </span>
+                    {notification.type === "ANNOUNCEMENT" ? (
+                      // The whole message: there's nowhere else to read it.
+                      <span className="mt-0.5 block whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                        {notification.body}
+                      </span>
+                    ) : (
+                      <span className="mt-0.5 block text-xs text-muted-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
+                        {notification.body}
+                      </span>
+                    )}
                     <span className="mt-1 block text-[11px] text-muted-foreground/80">
                       {timeAgo(notification.createdAt)}
                     </span>

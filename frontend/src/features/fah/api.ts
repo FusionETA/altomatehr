@@ -17,6 +17,30 @@ export type FahPendingAction = {
   import: FahImportCard | null;
   /** Set for a change in several companies: what happens in each, or why it's skipped. */
   companies: FahCompanyRow[] | null;
+  /** Set for an announcement: who gets it, by company, how, and the whole message. */
+  announcement: FahAnnouncementCard | null;
+};
+
+export type FahAnnouncementCard = {
+  title: string;
+  message: string;
+  channels: "bell" | "bell_email";
+  /** Different people; someone in two companies counts once. */
+  people: number;
+  /** Emails that will go out — one per person. */
+  emails: number;
+  companies: FahAnnouncementCompany[];
+};
+
+export type FahAnnouncementCompany = {
+  company: string;
+  count: number;
+  /** A–Z; moreNames beyond these. */
+  names: string[];
+  moreNames: number;
+  /** Email was chosen, but these have no address: bell only. */
+  noEmail: string[];
+  notes: string[];
 };
 
 export type FahCompanyRow = { company: string; skip: boolean; detail: string };

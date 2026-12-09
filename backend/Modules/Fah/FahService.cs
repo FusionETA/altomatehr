@@ -25,8 +25,8 @@ public partial class FahService : IFahService
         - Answer from your tools. Never guess a number, name, date or amount; if the tools can't
           tell you, say so plainly.
         - Be warm and brief: plain language, short paragraphs or a short list. Money in RM.
-        - You can add and update employees, start and recalculate payroll, and add or change
-          payroll adjustments. For anything else, say which screen in AltomateHR does it. The
+        - You can add and update employees, start and recalculate payroll, add or change payroll
+          adjustments, and send announcements to staff. For anything else, say which screen in AltomateHR does it. The
           menu: Executive Overview, Attendance, Claims, Payroll, Leave, Company/User
           (Company Structure, Manage User), Documents, Activity Log, System Settings.
         - Making a change: preview it first. When the preview matches what the admin asked for,
@@ -73,6 +73,19 @@ public partial class FahService : IFahService
           import file; in the same reply, write one or two sentences: how many will be added or
           updated, and anything they should know. If they ask for changes (skip a row, number new
           people, a different column), call it again.
+        - Announcements: only you send them (there's no screen for it). Use send_announcement for a
+          message to everyone in a company, the staff on some policies, and/or named people, in any
+          company the admin administers. Every time, before sending, ask: "bell only, or bell and
+          email?" — even if they chose last time. The bell is always on; employees who turned on
+          notifications also get it on their phone. People who have left are never included.
+          Write a clear short title and message from what the admin says; {name} becomes each
+          person's name, and that is the only personal detail an announcement may carry. Never put
+          salary, pay, bonuses, IC, passport, bank or other private details in one, even if asked:
+          say why and leave them out. To check who it would reach, use preview_announcement_audience.
+          The card shows the recipients by company, the channels and the full message; it's sent only
+          when the admin presses Confirm. In the same reply, write one or two sentences: how many
+          people, and anything they should know (people left out, no email address). For "who has
+          read it" or "who hasn't read the … announcement", use announcement_read_status.
         """;
 
     private const string CancelledText = "The admin pressed Cancel. Nothing was changed.";
@@ -100,6 +113,7 @@ public partial class FahService : IFahService
     private readonly IFahAttachmentRepository _attachments;
     private readonly IFahImportService _import;
     private readonly IFahCompanyChanges _companyChanges;
+    private readonly IFahAnnouncements _announcements;
     private readonly Auth.IAuthService _auth;
     private readonly IActingKeyService _keys;
     private readonly IMcpClient _mcp;
@@ -113,6 +127,7 @@ public partial class FahService : IFahService
         IFahAttachmentRepository attachments,
         IFahImportService import,
         IFahCompanyChanges companyChanges,
+        IFahAnnouncements announcements,
         Auth.IAuthService auth,
         IActingKeyService keys,
         IMcpClient mcp,
@@ -125,6 +140,7 @@ public partial class FahService : IFahService
         _attachments = attachments;
         _import = import;
         _companyChanges = companyChanges;
+        _announcements = announcements;
         _auth = auth;
         _keys = keys;
         _mcp = mcp;
@@ -309,6 +325,33 @@ public partial class FahService : IFahService
                 return made ? "made" : "failed";
             }
 
+            // An announcement: sent company by company, to exactly the card's people.
+            if (held.Announcement is { } announcement)
+            {
+                if (!dto.Approve)
+                {
+                    messages.Add(UserText("(The admin pressed Cancel on the announcement card. Nothing was sent.)"));
+                    return "cancelled";
+                }
+                string text;
+                bool sent;
+                try
+                {
+                    await Report(progress, new FahProgressEvent("started", held.Tool));
+                    (text, sent) = await _announcements.RunAsync(announcement);
+                    await Report(progress, new FahProgressEvent("done", held.Tool, sent));
+                }
+                catch
+                {
+                    messages.Add(UserText("(The admin pressed Confirm on the announcement card. AltomateHR didn't answer, "
+                        + "so it's not known whether it was sent. Check with announcement_read_status before sending again.)"));
+                    throw;
+                }
+                steps.Add(new FahStepDto { Tool = held.Tool, Ok = sent });
+                messages.Add(UserText($"(The admin pressed Confirm on the announcement card.)\n{text}"));
+                return sent ? "made" : "failed";
+            }
+
             if (!dto.Approve)
             {
                 messages.Add(ToolResults([.. held.Results, new FahToolAnswer(held.ToolUseId, CancelledText, false)]));
@@ -408,6 +451,8 @@ public partial class FahService : IFahService
             // a policy or an admin's access across them.
             var companyTools = here is null ? [] : _companyChanges.Tools(companies);
             tools = [.. tools, .. companyTools];
+            // Announcements to staff, in any company they administer.
+            tools = [.. tools, .. _announcements.Tools(companies)];
 
             var system = string.IsNullOrWhiteSpace(instructions)
                 ? Persona
@@ -473,6 +518,44 @@ public partial class FahService : IFahService
                         answers.Add(new FahToolAnswer(use.Id,
                             ImportSummary(prepared) + "\n\nThe admin now sees this as a card with Confirm, Cancel and a "
                             + "download of the import file. Nothing is imported until they press Confirm.", false));
+                        continue;
+                    }
+
+                    if (use.Name == IFahAnnouncements.SendTool && tools.Any(t => t.Name == use.Name))
+                    {
+                        if (commit is not null || held is not null)
+                        {
+                            answers.Add(new FahToolAnswer(use.Id,
+                                "Not done: one change at a time. The first change is waiting for the admin; ask again after it.", true));
+                            continue;
+                        }
+                        await Report(progress, new FahProgressEvent("started", use.Name));
+                        var (plan, problem) = await _announcements.PrepareAsync(use.Input, companies);
+                        await Report(progress, new FahProgressEvent("done", use.Name, plan is not null));
+                        steps.Add(new FahStepDto { Tool = use.Name, Ok = plan is not null });
+                        if (plan is null)
+                        {
+                            answers.Add(new FahToolAnswer(use.Id, problem!, true));
+                            continue;
+                        }
+                        // Held like an import: answered now, sent on Confirm.
+                        held = new FahPendingAction(
+                            Guid.NewGuid().ToString(), use.Id, use.Name, use.Input,
+                            AnnouncementHeadline(plan), DateTime.UtcNow, [], Announcement: plan);
+                        conversation.PendingJson = JsonSerializer.Serialize(held);
+                        answers.Add(new FahToolAnswer(use.Id,
+                            AnnouncementSummary(plan) + "\n\nThe admin now sees this as a card with the recipients, the "
+                            + "channels and the full message, with Confirm and Cancel. Nothing is sent until they press Confirm.", false));
+                        continue;
+                    }
+
+                    if (IFahAnnouncements.Handles(use.Name) && tools.Any(t => t.Name == use.Name))
+                    {
+                        await Report(progress, new FahProgressEvent("started", use.Name));
+                        var (looked, lookFailed) = await _announcements.LookAsync(use.Name, use.Input, companies);
+                        await Report(progress, new FahProgressEvent("done", use.Name, !lookFailed));
+                        steps.Add(new FahStepDto { Tool = use.Name, Ok = !lookFailed });
+                        answers.Add(new FahToolAnswer(use.Id, looked, lookFailed));
                         continue;
                     }
 
@@ -702,6 +785,7 @@ public partial class FahService : IFahService
         Id = held.Id,
         Tool = held.Tool,
         Title = held.Import is not null ? "Import employees"
+            : held.Announcement is not null ? "Send announcement"
             : held.Companies is { } batch ? batch.Title
             : FahTools.Writes.GetValueOrDefault(held.Tool, held.Tool),
         Preview = held.Preview,
@@ -709,7 +793,54 @@ public partial class FahService : IFahService
         Companies = held.Companies?.Steps
             .Select(s => new FahCompanyCardRowDto { Company = s.Company, Skip = s.Skip, Detail = s.Detail })
             .ToList(),
+        Announcement = held.Announcement is { } announcement ? AnnouncementCard(announcement) : null,
     };
+
+    // Names shown per company on an announcement card.
+    private const int AnnouncementCardNames = 100;
+
+    private static FahAnnouncementCardDto AnnouncementCard(FahAnnouncementPlan plan) => new()
+    {
+        Title = plan.Title,
+        Message = plan.Message,
+        Channels = plan.Email ? "bell_email" : "bell",
+        People = plan.People,
+        Emails = plan.Emails,
+        Companies = [.. plan.Companies.Select(c => new FahAnnouncementCardCompanyDto
+        {
+            Company = c.Company,
+            Count = c.People.Count,
+            Names = [.. c.People.Take(AnnouncementCardNames).Select(p => p.Name)],
+            MoreNames = Math.Max(0, c.People.Count - AnnouncementCardNames),
+            NoEmail = [.. c.People.Where(p => p.NoEmail).Select(p => p.Name)],
+            Notes = [.. c.Notes],
+        })],
+    };
+
+    private static string AnnouncementHeadline(FahAnnouncementPlan plan)
+    {
+        var where = plan.Companies.Count(c => c.People.Count > 0);
+        return $"To {plan.People} {(plan.People == 1 ? "person" : "people")}"
+            + (where > 1 ? $" in {where} companies" : "")
+            + (plan.Email ? $", by bell and email ({plan.Emails} {(plan.Emails == 1 ? "email" : "emails")})." : ", by bell.");
+    }
+
+    // What the model hears back: the card, in words.
+    private static string AnnouncementSummary(FahAnnouncementPlan plan)
+    {
+        var text = new System.Text.StringBuilder($"Announcement \"{plan.Title}\": {AnnouncementHeadline(plan)}");
+        foreach (var c in plan.Companies)
+        {
+            text.Append($"\n- {c.Company}: {c.People.Count}");
+            if (c.People.Count > 0)
+                text.Append(" — " + string.Join(", ", c.People.Take(AnnouncementCardNames).Select(p => p.Name))
+                    + (c.People.Count > AnnouncementCardNames ? $" and {c.People.Count - AnnouncementCardNames} more" : ""));
+            foreach (var note in c.Notes) text.Append($"\n  {note}");
+            var noEmail = c.People.Where(p => p.NoEmail).Select(p => p.Name).ToList();
+            if (noEmail.Count > 0) text.Append($"\n  No email address, bell only: {string.Join(", ", noEmail)}");
+        }
+        return text.ToString();
+    }
 
     private static string CompanyHeadline(FahCompanyPlan plan)
     {

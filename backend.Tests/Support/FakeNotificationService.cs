@@ -19,7 +19,8 @@ internal sealed class FakeNotificationService : INotificationService
     public List<(string OrganizationId, string UserId, NotificationType Type, string Title, string Body, string? Url)> Sent { get; } = [];
 
     public Task<string?> NotifyAsync(
-        string organizationId, string userId, NotificationType type, string title, string body, string? url = null)
+        string organizationId, string userId, NotificationType type, string title, string body, string? url = null,
+        string? announcementId = null)
     {
         Sent.Add((organizationId, userId, type, title, body, url));
         return Task.FromResult<string?>($"ntf-{Sent.Count}");

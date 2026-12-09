@@ -356,6 +356,11 @@ builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IWebPushSubscriptionRepository, WebPushSubscriptionRepository>();
 builder.Services.AddScoped<IWebPushService, WebPushService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+// Announcements to staff — sent only through FAH (no screen); delivered by the bell above.
+builder.Services.AddScoped<AltomateHR.Api.Modules.Announcements.IAnnouncementRepository,
+    AltomateHR.Api.Modules.Announcements.AnnouncementRepository>();
+builder.Services.AddScoped<AltomateHR.Api.Modules.Announcements.IAnnouncementService,
+    AltomateHR.Api.Modules.Announcements.AnnouncementService>();
 builder.Services.AddScoped<IOrganizationRepository, OrganizationRepository>();
 builder.Services.AddScoped<IOrganizationService, OrganizationService>();
 // Company logo (printed on Documents letters): disk storage + its service.
@@ -519,6 +524,7 @@ builder.Services.AddScoped<IFahRepository, FahRepository>();
 builder.Services.AddScoped<IFahAttachmentRepository, FahAttachmentRepository>();
 builder.Services.AddScoped<IFahImportService, FahImportService>();
 builder.Services.AddScoped<IFahCompanyChanges, FahCompanyChanges>();
+builder.Services.AddScoped<IFahAnnouncements, FahAnnouncements>();
 builder.Services.AddScoped<IFahService, FahService>();
 builder.Services.AddScoped<IProjectTrackingScope, ProjectTrackingScope>();
 // Same instance behind the narrow upload port the storage classes take.

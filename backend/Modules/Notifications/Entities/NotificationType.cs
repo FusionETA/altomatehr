@@ -30,4 +30,8 @@ public enum NotificationType
     // expired — to the person and to the admins chosen in Settings →
     // Notifications. See Modules/DocumentExpiry.
     DOCUMENT_EXPIRY,
+
+    // A message an admin sent to a group of staff through FAH. See
+    // Modules/Announcements; the row's AnnouncementId links it back.
+    ANNOUNCEMENT,
 }
