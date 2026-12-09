@@ -30,7 +30,8 @@ namespace AltomateHR.Api.Tests.Fah;
 // (Sales, leaving next month), Nia (Sales, no email address) — current;
 // Cara (Sales, archived) and Dan (Full-time, left yesterday) — former; Olu,
 // an admin who doesn't work there. Beta: Aisyah again, and Faris (Sales).
-// Fay is an Admin in Alpha limited to the people on Sales.
+// Fay is an Admin in Alpha limited to the people on Sales; Cal is an Admin
+// in Alpha with Claims only (no Employees). A second, archived Ben left Alpha.
 public class FahAnnouncementsTests : IClassFixture<FahAnnouncementsTests.App>
 {
     private const string Boss = "usr-boss";
@@ -180,6 +181,76 @@ public class FahAnnouncementsTests : IClassFixture<FahAnnouncementsTests.App>
         Assert.Equal(new[] { o.Aisyah, o.Nia }.Order(), bell.Select(n => n.UserId).Order());
     }
 
+    // Announcing means listing people, so an admin without Employees access
+    // can't — not even a preview.
+    [Fact]
+    public async Task AnAdminWithoutEmployeesAccess_CantAnnounce()
+    {
+        var o = await _app.SeedAsync();
+
+        var (plan, error) = await _app.AsAsync(o.Alpha, "Admin", c => c.PrepareAsync(Send("""{"everyone":true}"""), o.CalCompanies), o.Cal);
+        var (preview, _) = await _app.AsAsync(o.Alpha, "Admin", c => c.LookAsync(
+            IFahAnnouncements.PreviewTool, Input("""{"everyone":true}"""), o.CalCompanies), o.Cal);
+
+        Assert.Null(plan);
+        Assert.Contains("with access to Employees", error);
+        Assert.DoesNotContain("Aisyah", preview);
+    }
+
+    // A name means a current person first: a former employee with the same
+    // name neither blocks the send nor shows up as a choice.
+    [Fact]
+    public async Task ANameSharedWithSomeoneWhoLeft_FindsTheCurrentPerson()
+    {
+        var o = await _app.SeedAsync();
+
+        var (plan, error) = await _app.AsAsync(o.Alpha, "Owner", c => c.PrepareAsync(Send("""{"people":["Ben","Dan"]}"""), o.Companies));
+
+        Assert.Null(error);
+        var alpha = Assert.Single(plan!.Companies);
+        Assert.Equal(o.Ben, Assert.Single(alpha.People).UserId);
+        Assert.Contains("Dan has left — not included.", alpha.Notes);
+    }
+
+    // The email meant for someone's first company still goes out from the
+    // next one if the first doesn't send it.
+    [Fact]
+    public async Task AnEmailMeantForACompanyThatDropsThem_GoesFromTheNextOne()
+    {
+        var o = await _app.SeedAsync();
+        var input = Input("""{"companies":["Alpha","Beta"],"policies":["Sales"],"title":"T","message":"M","email":true}""");
+        var (plan, _) = await _app.AsAsync(o.Alpha, "Owner", c => c.PrepareAsync(input, o.Companies));
+        await _app.ArchiveAsync(o.Alpha, o.Aisyah);   // transferred out before Confirm
+
+        await _app.AsAsync(o.Alpha, "Owner", c => c.RunAsync(plan!));
+
+        Assert.Single(_app.Emails, e => e.To == "aisyah@x.test");
+    }
+
+    // A limited admin doesn't see sends that reached none of their people.
+    [Fact]
+    public async Task ALimitedAdmin_DoesntSeeAnnouncementsToPeopleTheyDontCover()
+    {
+        var o = await _app.SeedAsync();
+        var (plan, _) = await _app.AsAsync(o.Alpha, "Owner", c => c.PrepareAsync(
+            Input("""{"people":["Ben"],"title":"Probation","message":"About your probation","email":false}"""), o.Companies));
+        await _app.AsAsync(o.Alpha, "Owner", c => c.RunAsync(plan!));
+
+        var (fay, _) = await _app.AsAsync(o.Alpha, "Admin", c => c.LookAsync(
+            IFahAnnouncements.ReadStatusTool, Input("{}"), o.FayCompanies), o.Fay);
+        var (owner, _) = await _app.AsAsync(o.Alpha, "Owner", c => c.LookAsync(
+            IFahAnnouncements.ReadStatusTool, Input("{}"), o.Companies));
+
+        Assert.DoesNotContain("Probation", fay);
+        Assert.Contains("Probation", owner);
+    }
+
+    [Theory]
+    [InlineData(10, 10)]
+    [InlineData(4000, 180)]
+    public void APush_IsShortenedToFitThePushServicesLimit(int length, int expected) =>
+        Assert.Equal(expected, Modules.Notifications.WebPushService.Shorten(new string('字', length), 180).Length);
+
     private static JsonElement Send(string audience)
     {
         var node = System.Text.Json.Nodes.JsonNode.Parse(audience)!.AsObject();
@@ -192,8 +263,9 @@ public class FahAnnouncementsTests : IClassFixture<FahAnnouncementsTests.App>
     private static JsonElement Input(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
     public sealed record Seeded(
-        string Alpha, string Beta, string Gamma, string Aisyah, string Eve, string Nia, string Fay,
-        List<Modules.Auth.UserOrgDto> Companies, List<Modules.Auth.UserOrgDto> FayCompanies);
+        string Alpha, string Beta, string Gamma, string Aisyah, string Ben, string Eve, string Nia, string Fay, string Cal,
+        List<Modules.Auth.UserOrgDto> Companies, List<Modules.Auth.UserOrgDto> FayCompanies,
+        List<Modules.Auth.UserOrgDto> CalCompanies);
 
     public sealed class App : WebApplicationFactory<Program>
     {
@@ -224,7 +296,8 @@ public class FahAnnouncementsTests : IClassFixture<FahAnnouncementsTests.App>
             var (aisyah, ben, cara, dan, eve, nia, olu, faris, gina, fay) = (
                 Person("Aisyah"), Person("Ben"), Person("Cara"), Person("Dan"), Person("Eve"),
                 Person("Nia", email: ""), Person("Olu"), Person("Faris"), Person("Gina"), Person("Fay"));
-            db.Users.AddRange(boss, aisyah, ben, cara, dan, eve, nia, olu, faris, gina, fay);
+            var (oldBen, cal) = (Person("Ben", email: "ben.old@x.test"), Person("Cal"));
+            db.Users.AddRange(boss, aisyah, ben, cara, dan, eve, nia, olu, faris, gina, fay, oldBen, cal);
 
             var (alpha, beta, gamma) = (new Organization { Name = "Alpha" }, new Organization { Name = "Beta" }, new Organization { Name = "Gamma" });
             db.Organizations.AddRange(alpha, beta, gamma);
@@ -253,6 +326,7 @@ public class FahAnnouncementsTests : IClassFixture<FahAnnouncementsTests.App>
             Seat(alpha, eve, "Employee", alphaSales, left: today.AddMonths(1));
             Seat(alpha, nia, "Employee", alphaSales);
             Seat(alpha, olu, "Admin");
+            Seat(alpha, oldBen, "Employee", archived: true);
             Seat(beta, boss, "Admin");
             Seat(beta, aisyah, "Employee", betaSales);
             Seat(beta, faris, "Employee", betaSales);
@@ -263,6 +337,10 @@ public class FahAnnouncementsTests : IClassFixture<FahAnnouncementsTests.App>
                 OrganizationId = alpha.Id, UserId = fay.Id, Role = "Admin", PolicyScope = alphaSales.Id,
                 Modules = "employees", CreatedAt = now, UpdatedAt = now,
             });
+            db.OrganizationMemberships.Add(new OrganizationMembership
+            {
+                OrganizationId = alpha.Id, UserId = cal.Id, Role = "Admin", Modules = "claims", CreatedAt = now, UpdatedAt = now,
+            });
 
             await db.SaveChangesAsync();
 
@@ -270,8 +348,8 @@ public class FahAnnouncementsTests : IClassFixture<FahAnnouncementsTests.App>
                 await AsAsync(alpha.Id, role, async (_, sp) =>
                     (await sp.GetRequiredService<Modules.Auth.IAuthService>().GetOrgsAsync(userId))
                         .Where(c => !c.IsFormer && OrgRoles.IsAdministrative(c.Role)).ToList(), userId);
-            return new Seeded(alpha.Id, beta.Id, gamma.Id, aisyah.Id, eve.Id, nia.Id, fay.Id,
-                await CompaniesOf(Boss, "Owner"), await CompaniesOf(fay.Id, "Admin"));
+            return new Seeded(alpha.Id, beta.Id, gamma.Id, aisyah.Id, ben.Id, eve.Id, nia.Id, fay.Id, cal.Id,
+                await CompaniesOf(Boss, "Owner"), await CompaniesOf(fay.Id, "Admin"), await CompaniesOf(cal.Id, "Admin"));
         }
 
         public Task<T> AsAsync<T>(string organizationId, string role, Func<IFahAnnouncements, Task<T>> work, string userId = Boss) =>

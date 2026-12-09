@@ -53,13 +53,16 @@ public sealed record AnnouncementSendRequest(
 
 // What happened in one company. NotSent: people on the card who are no longer
 // here (left, or outside the admin's employee limit) — they got nothing.
+// EmailTried: who an email was sent to (or tried), so a person whose email
+// was meant for another company's line still gets one if that line didn't.
 public sealed record AnnouncementSendResult(
     string? Refusal,
     string? AnnouncementId,
     int Bell,
     int Emailed,
     int EmailFailed,
-    IReadOnlyList<string> NotSent);
+    IReadOnlyList<string> NotSent,
+    IReadOnlyList<string> EmailTried);
 
 public sealed record AnnouncementSummary(
     string Id,

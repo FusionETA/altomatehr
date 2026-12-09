@@ -18,7 +18,8 @@ public class AnnouncementService : IAnnouncementService
     // The one placeholder a message may use: each person's own name.
     public const string NameToken = "{name}";
 
-    private const string NotAdmin = "Only an admin or the owner of this company can send announcements here.";
+    private const string NotAdmin =
+        "Only an admin or the owner of this company with access to Employees can send announcements here.";
 
     private readonly IAnnouncementRepository _announcements;
     private readonly IDirectoryService _directory;
@@ -57,7 +58,7 @@ public class AnnouncementService : IAnnouncementService
 
     public async Task<AnnouncementAudience> FindAudienceAsync(AnnouncementAudienceQuery query)
     {
-        if (!IsAdmin()) return AnnouncementAudience.Refused(NotAdmin);
+        if (!await IsAdminAsync()) return AnnouncementAudience.Refused(NotAdmin);
 
         var roster = await RosterAsync();
         var picked = new Dictionary<string, Member>(StringComparer.Ordinal);
@@ -86,19 +87,20 @@ public class AnnouncementService : IAnnouncementService
         var named = new List<AnnouncementNamed>();
         foreach (var asked in query.People.Select(p => p.Trim()).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var found = Find(roster, asked);
+            // Current people first; someone who has left only explains a
+            // name that matches nobody current.
+            var found = Find([.. roster.Where(m => !m.Former)], asked);
             if (found.Count == 0)
             {
-                named.Add(new AnnouncementNamed(asked, NamedOutcome.NotFound));
+                var left = Find([.. roster.Where(m => m.Former)], asked);
+                named.Add(left.Count == 0
+                    ? new AnnouncementNamed(asked, NamedOutcome.NotFound)
+                    : new AnnouncementNamed(asked, NamedOutcome.Former, string.Join(", ", left.Select(m => m.Name).Distinct())));
             }
             else if (found.Count > 1)
             {
                 named.Add(new AnnouncementNamed(asked, NamedOutcome.Ambiguous,
                     string.Join("; ", found.Select(m => $"{m.Name} ({m.Email})"))));
-            }
-            else if (found[0].Former)
-            {
-                named.Add(new AnnouncementNamed(asked, NamedOutcome.Former, found[0].Name));
             }
             else
             {
@@ -119,7 +121,7 @@ public class AnnouncementService : IAnnouncementService
 
     public async Task<AnnouncementSendResult> SendAsync(AnnouncementSendRequest request)
     {
-        if (!IsAdmin()) return new AnnouncementSendResult(NotAdmin, null, 0, 0, 0, []);
+        if (!await IsAdminAsync()) return new AnnouncementSendResult(NotAdmin, null, 0, 0, 0, [], []);
 
         // Still here, still current, still within the admin's limit — checked
         // now, not when the card was made.
@@ -147,6 +149,7 @@ public class AnnouncementService : IAnnouncementService
         await _announcements.AddAsync(announcement);
 
         int bell = 0, emailed = 0, emailFailed = 0;
+        var emailTried = new List<string>();
         foreach (var (member, email) in sending)
         {
             var body = Personalise(request.Body, member.Name);
@@ -155,6 +158,7 @@ public class AnnouncementService : IAnnouncementService
                 bell++;
 
             if (request.Channels != AnnouncementChannels.BELL_AND_EMAIL || !email || !CanEmail(member.Email)) continue;
+            emailTried.Add(member.UserId);
             bool sent;
             try
             {
@@ -182,23 +186,36 @@ public class AnnouncementService : IAnnouncementService
             TargetId: announcement.Id,
             Metadata: new { announcement.GroupId, bell, emailed, emailFailed, notSent = notSent.Count, request.Channels }));
 
-        return new AnnouncementSendResult(null, announcement.Id, bell, emailed, emailFailed, notSent);
+        return new AnnouncementSendResult(null, announcement.Id, bell, emailed, emailFailed, notSent, emailTried);
     }
 
     public async Task<IReadOnlyList<AnnouncementSummary>> ListAsync(string? search, int take = 20)
     {
-        if (!IsAdmin()) return [];
+        if (!await IsAdminAsync()) return [];
         var words = (search ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return [.. (await _announcements.ListRecentAsync(200))
+        var matching = (await _announcements.ListRecentAsync(200))
             .Where(a => words.All(w => a.Title.Contains(w, StringComparison.OrdinalIgnoreCase)
-                                      || a.Body.Contains(w, StringComparison.OrdinalIgnoreCase)))
-            .Take(take)
-            .Select(Summary)];
+                                      || a.Body.Contains(w, StringComparison.OrdinalIgnoreCase)));
+
+        var scope = await ScopeAsync();
+        if (scope is null) return [.. matching.Take(take).Select(a => Summary(a))];
+
+        // A policy-limited admin sees only sends that reached their people,
+        // counted by their people: not the company's headcount, nor a
+        // message to someone they don't cover.
+        var shown = new List<AnnouncementSummary>();
+        foreach (var a in matching)
+        {
+            if (shown.Count == take) break;
+            var mine = (await _notifications.GetAnnouncementReceiptsAsync(a.Id)).Count(r => scope.Contains(r.UserId));
+            if (mine > 0) shown.Add(Summary(a, mine));
+        }
+        return shown;
     }
 
     public async Task<AnnouncementReadStatus?> ReadStatusAsync(string groupId)
     {
-        if (!IsAdmin()) return null;
+        if (!await IsAdminAsync()) return null;
         var announcement = await _announcements.GetByGroupAsync(groupId);
         if (announcement is null) return null;
 
@@ -206,12 +223,13 @@ public class AnnouncementService : IAnnouncementService
         var receipts = (await _notifications.GetAnnouncementReceiptsAsync(announcement.Id))
             .Where(r => scope is null || scope.Contains(r.UserId))
             .ToList();
+        if (scope is not null && receipts.Count == 0) return null;
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var r in receipts.DistinctBy(r => r.UserId))
             names[r.UserId] = (await _directory.GetUserAsync(r.UserId))?.Name ?? r.UserId;
 
         return new AnnouncementReadStatus(
-            Summary(announcement),
+            scope is null ? Summary(announcement) : Summary(announcement, receipts.Select(r => r.UserId).Distinct().Count()),
             [.. receipts.Where(r => r.ReadAt is not null).OrderBy(r => r.ReadAt).Select(r => new AnnouncementReader(names[r.UserId], r.ReadAt!.Value))],
             [.. receipts.Where(r => r.ReadAt is null).Select(r => names[r.UserId]).Order(StringComparer.OrdinalIgnoreCase)]);
     }
@@ -277,8 +295,12 @@ public class AnnouncementService : IAnnouncementService
         return resolved.UserIds.ToHashSet(StringComparer.Ordinal);
     }
 
-    private bool IsAdmin() =>
-        !_currentUser.IsSupport && _currentUser.OrganizationId is not null && OrgRoles.IsAdministrative(_currentUser.Role);
+    // An admin or the owner here — not Fusioneta support — who may see the
+    // company's employees: announcing to people means listing them, so the
+    // Employees grant (View is enough) applies, as on the Employees screen.
+    private async Task<bool> IsAdminAsync() =>
+        !_currentUser.IsSupport && _currentUser.OrganizationId is not null && OrgRoles.IsAdministrative(_currentUser.Role)
+        && await _access.GetCallerLevelAsync(OrgModules.Employees) >= ModuleLevel.View;
 
     // ─── Message ─────────────────────────────────────────────────────────
 
@@ -302,8 +324,10 @@ public class AnnouncementService : IAnnouncementService
             preheader: request.Title);
     }
 
-    private static AnnouncementSummary Summary(Announcement a) =>
-        new(a.Id, a.GroupId, a.Title, a.Body, a.Channels, a.CreatedAt, a.RecipientCount, a.EmailCount);
+    // `reached`: for a policy-limited admin, how many of their people it went to
+    // (the company-wide counts stay hidden).
+    private static AnnouncementSummary Summary(Announcement a, int? reached = null) =>
+        new(a.Id, a.GroupId, a.Title, a.Body, a.Channels, a.CreatedAt, reached ?? a.RecipientCount, reached is null ? a.EmailCount : 0);
 
     private static bool Same(string? a, string? b) =>
         a is not null && b is not null && string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);

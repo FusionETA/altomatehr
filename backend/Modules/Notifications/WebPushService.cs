@@ -43,6 +43,19 @@ public class WebPushService : IWebPushService
     public Task SubscribeAsync(string userId, string endpoint, string p256dh, string auth) =>
         _subscriptions.UpsertAsync(userId, endpoint, p256dh, auth);
 
+    // Characters, so the payload stays well under 4 KB even at 6 bytes each.
+    public const int MaxPushTitle = 100;
+    public const int MaxPushBody = 180;
+
+    public static string Shorten(string text, int max)
+    {
+        if (text.Length <= max) return text;
+        var cut = text[..(max - 1)];
+        // Don't split a surrogate pair (an emoji) in half.
+        if (char.IsHighSurrogate(cut[^1])) cut = cut[..^1];
+        return cut.TrimEnd() + "…";
+    }
+
     public Task UnsubscribeAsync(string userId, string endpoint) =>
         _subscriptions.DeleteForUserAsync(userId, endpoint);
 
@@ -63,7 +76,12 @@ public class WebPushService : IWebPushService
 
         if (devices.Count == 0) return;
 
-        var payload = JsonSerializer.Serialize(new { title, body, url }, PayloadOptions);
+        // Push services refuse an encrypted payload over 4 KB, and the JSON
+        // escapes every non-ASCII character to 6 bytes — so a long message
+        // (an announcement) or one in Chinese or Tamil would never arrive.
+        // A phone shows a couple of lines anyway; the bell has the whole text.
+        var payload = JsonSerializer.Serialize(
+            new { title = Shorten(title, MaxPushTitle), body = Shorten(body, MaxPushBody), url }, PayloadOptions);
 
         foreach (var device in devices)
         {

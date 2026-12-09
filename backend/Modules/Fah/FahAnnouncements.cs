@@ -323,6 +323,12 @@ public class FahAnnouncements : IFahAnnouncements
             .Where(o => !o.IsFormer && OrgRoles.IsAdministrative(o.Role)).ToList();
         var text = new StringBuilder($"Announcement \"{plan.Title}\":");
         var any = false;
+        // One email per person, wherever it lands: if the line meant to carry
+        // someone's email doesn't send it (they left that company, or the
+        // admin lost access there), the next line that reaches them does.
+        var wantEmail = plan.Companies.SelectMany(c => c.People).Where(p => p.Email)
+            .Select(p => p.UserId).ToHashSet(StringComparer.Ordinal);
+        var emailed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in plan.Companies)
         {
             if (line.People.Count == 0) continue;
@@ -335,13 +341,14 @@ public class FahAnnouncements : IFahAnnouncements
                 plan.GroupId, company.Name, plan.Title, plan.Message,
                 plan.Email ? AnnouncementChannels.BELL_AND_EMAIL : AnnouncementChannels.BELL,
                 plan.FilterJson,
-                [.. line.People.Select(p => new AnnouncementRecipient(p.UserId, p.Email))]);
+                [.. line.People.Select(p => new AnnouncementRecipient(p.UserId, wantEmail.Contains(p.UserId) && !emailed.Contains(p.UserId)))]);
             var result = await InAsync(company, sp => sp.GetRequiredService<IAnnouncementService>().SendAsync(request));
             if (result.Refusal is { } refusal)
             {
                 text.Append($"\n- {line.Company}: not sent — {refusal}");
                 continue;
             }
+            emailed.UnionWith(result.EmailTried);
             any |= result.Bell > 0;
             text.Append($"\n- {line.Company}: sent to {result.Bell} in the bell");
             if (plan.Email) text.Append($", {result.Emailed} emailed" + (result.EmailFailed > 0 ? $" ({result.EmailFailed} emails failed)" : ""));
