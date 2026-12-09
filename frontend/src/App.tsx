@@ -6,6 +6,7 @@ import { EmployeeShell } from "./features/employee-portal/components/EmployeeShe
 import { SupportModeBanner } from "./features/support/components/SupportModeBanner";
 import { SupportPage } from "./features/support/components/SupportPage";
 import { EnableNotificationsPrompt } from "./features/notifications/components/EnableNotificationsPrompt";
+import { linkPushToSignedInUser, unlinkPushFromSignedInUser } from "./features/notifications/lib/push";
 import { LoadingScreen } from "./shared/components/LoadingScreen";
 import { onSessionClosed, setAuthToken } from "./shared/lib/api-client";
 import { connectRealtime, disconnectRealtime } from "./shared/lib/realtime-client";
@@ -57,6 +58,8 @@ function App() {
         setUser(toSignedInUser(res));
         connectRealtime();
         startActivityTracking();
+        // This device's push goes to whoever is signed in.
+        void linkPushToSignedInUser();
       })
       .catch(() => {
         /* no valid refresh cookie: stay logged out */
@@ -99,6 +102,7 @@ function App() {
           setUser(toSignedInUser(res));
           connectRealtime();
           startActivityTracking();
+          void linkPushToSignedInUser();
         }}
       />
     );
@@ -108,6 +112,8 @@ function App() {
     disconnectRealtime();
     // Sends what's still buffered while the token is valid, then stops.
     await stopActivityTracking();
+    // While the token is still valid: this device stops getting their pushes.
+    await unlinkPushFromSignedInUser();
     await logout().catch(() => {});
     setAuthToken(null);
     setUser(null);
@@ -153,7 +159,7 @@ function App() {
       ) : (
         <EmployeeShell user={user} onLogout={handleLogout} onOpenSupport={openSupport} />
       )}
-      <EnableNotificationsPrompt />
+      <EnableNotificationsPrompt login={user.email} />
     </>
   );
 }
