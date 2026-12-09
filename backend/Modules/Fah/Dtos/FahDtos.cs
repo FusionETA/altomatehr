@@ -61,6 +61,34 @@ public class FahPendingActionDto
 
     // Set for a change in several companies: what happens in each.
     public List<FahCompanyCardRowDto>? Companies { get; set; }
+
+    // An announcement to send: who gets it, by company, how, and what it says.
+    public FahAnnouncementCardDto? Announcement { get; set; }
+}
+
+public class FahAnnouncementCardDto
+{
+    public string Title { get; set; } = string.Empty;
+    public string Message { get; set; } = string.Empty;
+    // "bell" or "bell_email".
+    public string Channels { get; set; } = "bell";
+    // Different people (someone in two companies counts once).
+    public int People { get; set; }
+    // Emails that will go out (one per person, however many companies).
+    public int Emails { get; set; }
+    public List<FahAnnouncementCardCompanyDto> Companies { get; set; } = [];
+}
+
+public class FahAnnouncementCardCompanyDto
+{
+    public string Company { get; set; } = string.Empty;
+    public int Count { get; set; }
+    // Names, A–Z; MoreNames beyond these.
+    public List<string> Names { get; set; } = [];
+    public int MoreNames { get; set; }
+    // Email chosen, but these have no address: bell only.
+    public List<string> NoEmail { get; set; } = [];
+    public List<string> Notes { get; set; } = [];
 }
 
 public class FahCompanyCardRowDto

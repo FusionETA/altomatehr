@@ -21,7 +21,8 @@ public class NotificationService : INotificationService
     }
 
     public async Task<string?> NotifyAsync(
-        string organizationId, string userId, NotificationType type, string title, string body, string? url = null)
+        string organizationId, string userId, NotificationType type, string title, string body, string? url = null,
+        string? announcementId = null)
     {
         if (string.IsNullOrEmpty(organizationId) || string.IsNullOrEmpty(userId)) return null;
 
@@ -36,6 +37,7 @@ public class NotificationService : INotificationService
                 Title = title,
                 Body = body,
                 Url = url,
+                AnnouncementId = announcementId,
                 CreatedAt = DateTime.UtcNow,
             };
             await _repo.AddAsync(notification);
@@ -71,6 +73,9 @@ public class NotificationService : INotificationService
             UnreadCount = unreadCount,
         };
     }
+
+    public async Task<IReadOnlyList<NotificationReceipt>> GetAnnouncementReceiptsAsync(string announcementId) =>
+        [.. (await _repo.ListForAnnouncementAsync(announcementId)).Select(n => new NotificationReceipt(n.UserId, n.ReadAt))];
 
     public Task<bool> MarkReadAsync(string id)
     {

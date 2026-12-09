@@ -132,6 +132,7 @@ public partial class AppDbContext : DbContext
     public DbSet<PayrollRunMember> PayrollRunMembers => Set<PayrollRunMember>();
     public DbSet<UnpaidLeaveSettlement> UnpaidLeaveSettlements => Set<UnpaidLeaveSettlement>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<Modules.Announcements.Entities.Announcement> Announcements => Set<Modules.Announcements.Entities.Announcement>();
     public DbSet<Modules.NotificationSettings.Entities.NotificationSetting> NotificationSettings => Set<Modules.NotificationSettings.Entities.NotificationSetting>();
     public DbSet<Modules.DocumentExpiry.Entities.DocumentExpiryReminder> DocumentExpiryReminders => Set<Modules.DocumentExpiry.Entities.DocumentExpiryReminder>();
     public DbSet<WebPushSubscription> WebPushSubscriptions => Set<WebPushSubscription>();
@@ -460,6 +461,15 @@ public partial class AppDbContext : DbContext
         // The bell's two queries: "my recent notifications" and "my unread count".
         notification.HasIndex(n => new { n.UserId, n.CreatedAt });
         notification.HasIndex(n => new { n.UserId, n.ReadAt });
+        // "Who has read the announcement": its bell rows.
+        notification.HasIndex(n => n.AnnouncementId);
+
+        // Announcements (sent through FAH): one row per company per send.
+        var announcement = modelBuilder.Entity<Modules.Announcements.Entities.Announcement>();
+        announcement.Property(a => a.Channels).HasConversion<string>().HasMaxLength(20);
+        announcement.Property(a => a.CreatedVia).HasConversion<string>().HasMaxLength(20);
+        announcement.HasIndex(a => new { a.OrganizationId, a.CreatedAt });
+        announcement.HasIndex(a => new { a.OrganizationId, a.GroupId });
 
         // Settings → Notifications: one row per company per notification.
         var notificationSetting = modelBuilder.Entity<Modules.NotificationSettings.Entities.NotificationSetting>();
@@ -630,6 +640,8 @@ public partial class AppDbContext : DbContext
                  && (_scope.ProfileIds == null || _scope.ProfileIds.Contains(s.EmployeeProfileId)));
         modelBuilder.Entity<Notification>().HasQueryFilter(
             n => _currentUser.OrganizationId == null || n.OrganizationId == _currentUser.OrganizationId);
+        modelBuilder.Entity<Modules.Announcements.Entities.Announcement>().HasQueryFilter(
+            a => _currentUser.OrganizationId == null || a.OrganizationId == _currentUser.OrganizationId);
         modelBuilder.Entity<Modules.NotificationSettings.Entities.NotificationSetting>().HasQueryFilter(
             s => _currentUser.OrganizationId == null || s.OrganizationId == _currentUser.OrganizationId);
         modelBuilder.Entity<Modules.DocumentExpiry.Entities.DocumentExpiryReminder>().HasQueryFilter(

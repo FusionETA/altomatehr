@@ -31,6 +31,9 @@ const LABELS: Record<string, string> = {
   create_admin: "Preparing the admin",
   copy_policy_to_companies: "Checking each company",
   add_admin_to_companies: "Checking each company",
+  preview_announcement_audience: "Checking who it would reach",
+  send_announcement: "Preparing the announcement",
+  announcement_read_status: "Checking who has read it",
 };
 
 export const toolLabel = (tool: string) => LABELS[tool] ?? "Checking AltomateHR";

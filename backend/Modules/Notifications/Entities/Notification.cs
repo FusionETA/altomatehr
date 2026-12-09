@@ -41,5 +41,10 @@ public class Notification : ITenantScoped
     // Null while unread; set to the read timestamp once acknowledged.
     public DateTime? ReadAt { get; set; }
 
+    // The announcement this bell entry delivers (Modules/Announcements), so
+    // "who has read it" is these rows' ReadAt. Null for every other kind.
+    [MaxLength(40)]
+    public string? AnnouncementId { get; set; }
+
     public DateTime CreatedAt { get; set; }
 }

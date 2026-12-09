@@ -11,7 +11,8 @@ export type NotificationType =
   | "OVERTIME_REVIEWED"
   | "APPROVAL_DIGEST"
   | "PARTNER_MESSAGE"
-  | "DOCUMENT_EXPIRY";
+  | "DOCUMENT_EXPIRY"
+  | "ANNOUNCEMENT";
 
 export type Notification = {
   id: string;

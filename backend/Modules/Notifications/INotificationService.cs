@@ -19,11 +19,21 @@ public interface INotificationService
     // `organizationId` is passed explicitly rather than read from ICurrentUser,
     // same reasoning as IRealtimeService.PublishAsync — a future background
     // sweep (e.g. a leave-accrual cron) would have no request context at all.
+    //
+    // `announcementId` links the row to the announcement it delivers.
     Task<string?> NotifyAsync(
-        string organizationId, string userId, NotificationType type, string title, string body, string? url = null);
+        string organizationId, string userId, NotificationType type, string title, string body, string? url = null,
+        string? announcementId = null);
+
+    // Each recipient of an announcement in the current company, and when they
+    // read it (null = not yet). (Default keeps hand-written test doubles compiling.)
+    Task<IReadOnlyList<NotificationReceipt>> GetAnnouncementReceiptsAsync(string announcementId) =>
+        Task.FromResult<IReadOnlyList<NotificationReceipt>>([]);
 
     // For the current caller (read from ICurrentUser, like IRealtimeService.Connect).
     Task<NotificationListDto> GetForCurrentUserAsync();
     Task<bool> MarkReadAsync(string id);
     Task MarkAllReadAsync();
 }
+
+public sealed record NotificationReceipt(string UserId, DateTime? ReadAt);

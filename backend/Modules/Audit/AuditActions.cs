@@ -45,6 +45,9 @@ public static class AuditActions
     // who recorded the loan and on what terms is an audit question.
     public const string PayrollLoanCreate = "payroll.loan.create";
 
+    // An announcement sent to staff (through FAH): who sent what, to how many.
+    public const string AnnouncementSend = "announcement.send";
+
     // Fusioneta support: opening a customer's org, and provisioning a company.
     public const string SupportEnter = "support.enter";
     public const string SupportCompanyCreate = "support.company.create";

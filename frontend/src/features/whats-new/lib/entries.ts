@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 0e31cc0
+// whats-new-covered-up-to: b1e4038
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -30,8 +30,15 @@ export type WhatsNewEntry = {
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-09",
+    new: [
+      admins("Ask FAH to write and send an announcement to your staff: a whole company, people on certain policies, or named people. You need Employees access."),
+      admins("FAH always asks whether to send by bell only, or by bell and email. Nothing goes out until you press Confirm, and people who have left are skipped."),
+      admins("Ask FAH who has and hasn't read an announcement you sent."),
+    ],
     improved: [
       admins("The pay breakdown Excel from ABPay's Runs page now also shows each person's PCB, EPF, SOCSO, EIS, SKBBK, net pay and cost to employer, after Total Gross."),
+      "Announcements from your company now show in full in the header bell, labelled Announcement.",
+      "Phone notifications are now shortened so long messages still arrive. The bell keeps the full text.",
     ],
   },
   {

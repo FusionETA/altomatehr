@@ -17,4 +17,7 @@ public interface INotificationRepository
     Task<bool> MarkReadAsync(string userId, string id);
 
     Task MarkAllReadAsync(string userId);
+
+    // Every bell row an announcement made in the current company.
+    Task<List<Notification>> ListForAnnouncementAsync(string announcementId);
 }

@@ -13,6 +13,7 @@ import {
   removeFahAttachment,
   sendFahMessage,
   uploadFahAttachment,
+  type FahAnnouncementCard,
   type FahCompanyRow,
   type FahConversationSummary,
   type FahImportCard,
@@ -605,9 +606,10 @@ function ChangeCard({
   const waiting = state === "waiting" || state === "confirming" || state === "cancelling";
   const importing = action.import ? action.import.adds + action.import.updates : null;
   const companies = action.companies ? action.companies.filter((c) => !c.skip).length : null;
+  const people = action.announcement ? action.announcement.people : null;
   const outcome: Partial<Record<ChangeState, string>> = {
-    made: "Confirmed",
-    cancelled: "Cancelled — nothing was changed",
+    made: action.announcement ? "Sent" : "Confirmed",
+    cancelled: action.announcement ? "Cancelled — nothing was sent" : "Cancelled — nothing was changed",
     dropped: "Not made — you moved on",
     failed: "Not made",
     unknown: "May have been made — check before trying again",
@@ -619,20 +621,23 @@ function ChangeCard({
       <p className="mt-1.5 whitespace-pre-wrap text-sm text-foreground">{action.preview}</p>
       {action.import ? <ImportRows card={action.import} /> : null}
       {action.companies ? <CompanyRows rows={action.companies} /> : null}
+      {action.announcement ? <AnnouncementPreview card={action.announcement} /> : null}
       {waiting ? (
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => onAnswer(true)}
-            disabled={disabled || importing === 0 || companies === 0}
+            disabled={disabled || importing === 0 || companies === 0 || people === 0}
             className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-60"
           >
             {state === "confirming" ? <LoaderCircle className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
             {importing !== null
               ? `Import ${importing} ${importing === 1 ? "person" : "people"}`
-              : companies !== null
-                ? `Confirm for ${companies} ${companies === 1 ? "company" : "companies"}`
-                : "Confirm"}
+              : people !== null
+                ? `Send to ${people} ${people === 1 ? "person" : "people"}`
+                : companies !== null
+                  ? `Confirm for ${companies} ${companies === 1 ? "company" : "companies"}`
+                  : "Confirm"}
           </button>
           <button
             type="button"
@@ -648,6 +653,55 @@ function ChangeCard({
       ) : (
         <p className="mt-2 text-xs font-semibold text-muted-foreground">{outcome[state]}</p>
       )}
+    </div>
+  );
+}
+
+// An announcement before it's sent: how it goes out, the whole message as
+// each person will see it, and who gets it, company by company.
+function AnnouncementPreview({ card }: { card: FahAnnouncementCard }) {
+  return (
+    <div className="mt-2.5 space-y-2.5">
+      <p className="text-xs text-muted-foreground">
+        {card.channels === "bell_email"
+          ? `Bell and email — ${card.emails} ${card.emails === 1 ? "email" : "emails"}, one per person.`
+          : "Bell only — no email."}{" "}
+        People who have left are never included.
+      </p>
+      <div className="rounded-xl border border-border/70 bg-card p-3">
+        <p className="text-sm font-semibold text-foreground">{card.title}</p>
+        <p className="mt-1 whitespace-pre-wrap break-words text-sm text-foreground/90">{card.message}</p>
+        {card.message.toLowerCase().includes("{name}") ? (
+          <p className="mt-2 text-[11px] text-muted-foreground">{"{name}"} becomes each person&apos;s name.</p>
+        ) : null}
+      </div>
+      <ul className="max-h-64 divide-y divide-border/50 overflow-auto rounded-xl border border-border/70 bg-card">
+        {card.companies.map((c, i) => (
+          <li key={i} className="space-y-1 px-2.5 py-2 text-xs">
+            <p>
+              <span className="font-semibold text-foreground">{c.company}</span>
+              <span className="text-muted-foreground">
+                {" "}
+                — {c.count} {c.count === 1 ? "person" : "people"}
+              </span>
+            </p>
+            {c.names.length > 0 ? (
+              <p className="text-muted-foreground">
+                {c.names.join(", ")}
+                {c.moreNames > 0 ? ` and ${c.moreNames} more` : ""}
+              </p>
+            ) : null}
+            {c.noEmail.length > 0 ? (
+              <p className="text-warning-foreground">No email address (bell only): {c.noEmail.join(", ")}</p>
+            ) : null}
+            {c.notes.map((n, j) => (
+              <p key={j} className="text-muted-foreground">
+                {n}
+              </p>
+            ))}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
