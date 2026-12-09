@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: b1e4038
+// whats-new-covered-up-to: 06e1fde
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -39,6 +39,10 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       admins("The pay breakdown Excel from ABPay's Runs page now also shows each person's PCB, EPF, SOCSO, EIS, SKBBK, net pay and cost to employer, after Total Gross."),
       "Announcements from your company now show in full in the header bell, labelled Announcement.",
       "Phone notifications are now shortened so long messages still arrive. The bell keeps the full text.",
+      "The 'turn on notifications' prompt now remembers each person's answer, so it still appears for the next person on a shared browser.",
+    ],
+    fixed: [
+      "On a shared browser, push notifications now go to whoever is signed in. Before, the next person got none and the last person still got them.",
     ],
   },
   {
