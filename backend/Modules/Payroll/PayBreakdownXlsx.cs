@@ -84,7 +84,7 @@ public static class PayBreakdownXlsx
         // The summary's Gross is left out: it is not Total Gross (see
         // PayrollSummaryBreakdown), and two grosses side by side would mislead.
         var totals = PayrollSummaryTotals.Of(table.Rows.Select(x => x.Employee.Payslip));
-        var contributions = PayrollSummaryXlsx.Amounts(totals).Where(a => a.Header != "Gross").ToList();
+        var contributions = PayrollSummaryXlsx.Amounts(totals.PcbEr > 0m).Where(a => a.Header != "Gross").ToList();
         var firstContribution = identity.Count + table.Columns.Count + 1;
         var lastCol = identity.Count + table.Columns.Count + contributions.Count;
         var hasNotInTotal = table.Columns.Any(c => c.Kind == PayrollSummaryBreakdown.ColumnKind.NotInTotal);

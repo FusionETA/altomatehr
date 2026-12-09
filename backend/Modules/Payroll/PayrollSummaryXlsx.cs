@@ -51,7 +51,7 @@ public static class PayrollSummaryXlsx
     // ABPay's pay breakdown (PayBreakdownXlsx) prints the same columns after
     // Gross, so the two files never disagree on a contribution.
     internal static List<(string Header, Band Band, Func<Payslip, decimal> Value, Func<PayrollSummaryTotals, decimal> Total)> Amounts(
-        PayrollSummaryTotals totals)
+        bool pcbPaidByEmployer)
     {
         var columns = new List<(string, Band, Func<Payslip, decimal>, Func<PayrollSummaryTotals, decimal>)>
         {
@@ -67,7 +67,7 @@ public static class PayrollSummaryXlsx
             ("EIS (employer)", Band.Er, p => p.EisEmployer, t => t.EisEr),
             ("HRDF", Band.Er, p => p.Hrdf, t => t.Hrdf),
         };
-        if (totals.PcbEr > 0m)
+        if (pcbPaidByEmployer)
             columns.Add(("PCB (paid by employer)", Band.Er, p => p.PcbBorneByEmployer, t => t.PcbEr));
         columns.Add(("Cost to employer", Band.None, p => p.TotalCostToEmployer, t => t.Cost));
         return columns;
@@ -92,7 +92,7 @@ public static class PayrollSummaryXlsx
     private static void WriteSummary(
         IXLWorksheet sheet, PayrollDocumentModel model, List<Payslip> payslips, PayrollSummaryTotals totals)
     {
-        var amounts = Amounts(totals);
+        var amounts = Amounts(totals.PcbEr > 0m);
         var lastCol = IdentityHeaders.Length + amounts.Count;
 
         // ── Header block ──

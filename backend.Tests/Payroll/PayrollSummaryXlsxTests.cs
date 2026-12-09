@@ -653,6 +653,29 @@ public class PayrollSummaryXlsxTests
         Assert.Equal(headers.Count, sheet.AutoFilter.Range.LastColumn().ColumnNumber());
     }
 
+    // A free-text item labelled like a contribution heading gets its own
+    // name, so no heading appears twice.
+    [Fact]
+    public void Breakdown_ItemLabelledLikeAContribution_IsRenamed()
+    {
+        var model = Mixed();
+        var lines = model.LineItems.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+        lines["ps-c"] =
+        [
+            .. lines.GetValueOrDefault("ps-c") ?? [],
+            new PayslipLineItem
+            {
+                PayslipId = "ps-c", Kind = PayslipLineKind.DEDUCTION, Label = "HRDF", Amount = 10m, Category = null,
+            },
+        ];
+        using var wb = OpenBreakdown(model with { LineItems = lines });
+        var headers = BreakdownHeaders(wb.Worksheet(PayBreakdownXlsx.SheetName));
+
+        Assert.Single(headers, h => h == "HRDF");
+        Assert.Contains("HRDF (2)", headers);
+        Assert.True(headers.IndexOf("HRDF (2)") < headers.IndexOf("Total Gross"));
+    }
+
     // Who each person is, as Ayu's SQL report had it: nickname (NAME2), IC,
     // Branch = their teams' projects, HR Group = work location, Department =
     // their teams, bank and account, EPF no. All text, so leading zeros stay.

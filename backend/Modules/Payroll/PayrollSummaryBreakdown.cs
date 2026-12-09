@@ -35,7 +35,8 @@ namespace AltomateHR.Api.Modules.Payroll;
 // are never added into it:
 //   - statutory deductions that appear as line items — zakat taken from pay
 //     (PZB) and Additional PCB. Statutory figures belong with EPF/SOCSO/EIS/PCB,
-//     which stay on the Summary sheet; the timesheet export's Statutory sheet
+//     which PayBreakdownXlsx appends after these columns, as the payroll
+//     summary prints them; the timesheet export's Statutory sheet
 //     classifies these two the same way (its Zakat and PCB columns).
 //   - cash-neutral TP1 items — reliefs, self-paid zakat, the departure levy.
 //     They lower PCB but nothing left the payslip.
@@ -124,6 +125,9 @@ public static class PayrollSummaryBreakdown
             TotalGrossHeader,
         };
         used.UnionWith(PayBreakdownXlsx.IdentityHeaders);
+        // The contribution columns PayBreakdownXlsx appends: a free-text item
+        // labelled "PCB" or "HRDF" becomes "PCB (2)", not a second "PCB".
+        used.UnionWith(PayrollSummaryXlsx.Amounts(pcbPaidByEmployer: true).Select(a => a.Header));
 
         for (var i = 0; i < PayItemColumns.Headers.Count; i++)
         {
