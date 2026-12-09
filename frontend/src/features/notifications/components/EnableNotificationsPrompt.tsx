@@ -2,23 +2,58 @@ import { useEffect, useState } from "react";
 import { BellRing, X } from "lucide-react";
 import { enablePush, getPushStatus, isPushSupported } from "../lib/push";
 
-// Once someone enables or dismisses this, don't ask again on every app open —
-// they can still turn push on/off later from the bell dropdown.
+// Once someone enables or dismisses this, don't ask them again on every app
+// open — they can still turn push on/off later from the account menu. Kept
+// per person (a hash of their login, not the login itself), so on a shared
+// browser one person's answer doesn't silence the prompt for the next.
 const DISMISSED_KEY = "altomatehr-push-prompt-dismissed";
 
-export function EnableNotificationsPrompt() {
+function hash(text: string): string {
+  let h = 0x811c9dc5; // FNV-1a
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function read(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: string | null) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    /* private mode: they may be asked again */
+  }
+}
+
+export function EnableNotificationsPrompt({ login }: { login: string }) {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
+  const key = `${DISMISSED_KEY}:${hash(login.trim().toLowerCase())}`;
 
   useEffect(() => {
-    if (!isPushSupported() || localStorage.getItem(DISMISSED_KEY)) return;
+    if (!isPushSupported()) return;
+    // The old browser-wide answer counts as the first person's to sign in after it.
+    if (read(DISMISSED_KEY)) {
+      write(key, "1");
+      write(DISMISSED_KEY, null);
+    }
+    if (read(key)) return;
     getPushStatus().then((status) => {
       if (status === "unsubscribed") setVisible(true);
     });
-  }, []);
+  }, [key]);
 
   function dismiss() {
-    localStorage.setItem(DISMISSED_KEY, "1");
+    write(key, "1");
     setVisible(false);
   }
 
@@ -29,7 +64,7 @@ export function EnableNotificationsPrompt() {
     } catch {
       /* browser permission denied or subscribe failed — don't keep nagging */
     } finally {
-      localStorage.setItem(DISMISSED_KEY, "1");
+      write(key, "1");
       setBusy(false);
       setVisible(false);
     }

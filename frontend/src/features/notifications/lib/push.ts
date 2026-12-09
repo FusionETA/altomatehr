@@ -53,6 +53,38 @@ export async function enablePush(): Promise<void> {
   await subscribeToPush(subscription.toJSON());
 }
 
+// The browser's push subscription belongs to the DEVICE; the server files it
+// under one account. So it has to follow whoever signs in here: on every
+// sign-in and session restore, hand the existing subscription to the server
+// again, which moves it to the caller (WebPushSubscriptionRepository.UpsertAsync).
+// Without this, a second account on the same browser got nothing, and the
+// first kept getting its pushes here after signing out. Quiet: a failure only
+// means no push on this device until the next sign-in.
+export async function linkPushToSignedInUser(): Promise<void> {
+  try {
+    if (!isPushSupported() || Notification.permission !== "granted") return;
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (subscription) await subscribeToPush(subscription.toJSON());
+  } catch {
+    /* offline, or push unconfigured on the server */
+  }
+}
+
+// On sign-out, while the session is still valid: stop sending this account's
+// notifications to this device. The browser keeps its subscription (push stays
+// "on" for the device), so the next person to sign in here is linked instead.
+export async function unlinkPushFromSignedInUser(): Promise<void> {
+  try {
+    if (!isPushSupported()) return;
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (subscription) await unsubscribeFromPush(subscription.endpoint);
+  } catch {
+    /* signing out still goes ahead */
+  }
+}
+
 export async function disablePush(): Promise<void> {
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();
