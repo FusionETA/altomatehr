@@ -3,6 +3,7 @@ import { LoginForm } from "@/features/auth/components/LoginForm";
 import { refresh } from "@/features/auth/api";
 import { LoadingScreen } from "@/shared/components/LoadingScreen";
 import { setAuthToken } from "@/shared/lib/api-client";
+import { linkPushToSignedInUser } from "@/features/notifications/lib/push";
 import { launchAppraisify } from "../api";
 
 // Served at /appraisify-relay — the target of every partner notification's
@@ -18,8 +19,11 @@ export function AppraisifyRelay() {
 
   useEffect(() => {
     refresh()
-      .then((res) => {
+      .then(async (res) => {
         setAuthToken(res.token);
+        // A sign-in like the app's own: this device's push goes to them.
+        // Awaited — launching leaves the page. It never throws.
+        await linkPushToSignedInUser();
         launchAppraisify(dest);
       })
       .catch(() => setNeedsLogin(true));
@@ -31,8 +35,9 @@ export function AppraisifyRelay() {
   if (needsLogin) {
     return (
       <LoginForm
-        onSuccess={(res) => {
+        onSuccess={async (res) => {
           setAuthToken(res.token);
+          await linkPushToSignedInUser();
           launchAppraisify(dest);
         }}
       />
