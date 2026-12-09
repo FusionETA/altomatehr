@@ -262,6 +262,14 @@ public class PayrollSummaryXlsxTests
 
     private const int BHeader = PayBreakdownXlsx.HeaderRow;
 
+    // The payroll summary's columns after its Gross, appended after the pay
+    // items (none of these fixtures has PCB paid by the employer).
+    private static readonly string[] Contributions =
+    [
+        "PCB", "EPF (employee)", "SOCSO (employee)", "EIS (employee)", "SKBBK (employee)", "Net",
+        "EPF (employer)", "SOCSO (employer)", "EIS (employer)", "HRDF", "Cost to employer",
+    ];
+
     private static readonly string[] Identity = [.. PayBreakdownXlsx.IdentityHeaders];
 
     // First pay-item column.
@@ -280,14 +288,16 @@ public class PayrollSummaryXlsxTests
     }
 
     // Money columns (added into Total Gross): Basic … the last column before
-    // Total Gross, without Hours. Not-in-total: everything after Total Gross.
+    // Total Gross, without Hours. Not-in-total: after Total Gross, up to the
+    // contribution columns.
     private static (List<int> Money, int TotalGross, List<int> NotInTotal) BreakdownColumns(IXLWorksheet sheet)
     {
         var headers = BreakdownHeaders(sheet);
         var basic = headers.IndexOf("Basic") + 1;
         var tg = headers.IndexOf("Total Gross") + 1;
+        var pcb = headers.IndexOf("PCB") + 1;              // first contribution column
         var money = Enumerable.Range(basic, tg - basic).Where(c => headers[c - 1] != "Hours").ToList();
-        var notInTotal = Enumerable.Range(tg + 1, headers.Count - tg).ToList();
+        var notInTotal = Enumerable.Range(tg + 1, pcb - tg - 1).ToList();
         return (money, tg, notInTotal);
     }
 
@@ -435,11 +445,13 @@ public class PayrollSummaryXlsxTests
         string[] expected =
         [
             .. Identity, .. FixedHeaders,
-            "Standard Allowance", "Loan Repayment", "Total Gross",
+            "Standard Allowance", "Loan Repayment", "Total Gross", .. Contributions,
         ];
         Assert.Equal(expected, BreakdownHeaders(sheet));
-        // No not-in-total band when nothing needs it.
-        Assert.True(sheet.Row(BHeader - 1).IsEmpty());
+        // No not-in-total band when nothing needs it: only the contribution
+        // bands sit above the headings.
+        var tg = expected.ToList().IndexOf("Total Gross") + 1;
+        Assert.All(Enumerable.Range(1, tg), c => Assert.Equal("", sheet.Cell(BHeader - 1, c).GetString()));
     }
 
     [Fact]
@@ -449,7 +461,7 @@ public class PayrollSummaryXlsxTests
         using var wb = OpenBreakdown(model);
 
         Assert.Equal(
-            [.. Identity, .. FixedHeaders, "Total Gross"],
+            [.. Identity, .. FixedHeaders, "Total Gross", .. Contributions],
             BreakdownHeaders(wb.Worksheet(PayBreakdownXlsx.SheetName)));
     }
 
@@ -471,6 +483,7 @@ public class PayrollSummaryXlsxTests
             // not in Total Gross: BIK, statutory line items, cash-neutral TP1
             "Car/Petrol BIK (non-cash)", "Additional PCB", "Zakat — via salary deduction (PZB)",
             "TP1 · Life Insurance", "Zakat — self-paid (TP1)",
+            .. Contributions,
         ];
         Assert.Equal(expected, BreakdownHeaders(sheet));
 
@@ -593,6 +606,74 @@ public class PayrollSummaryXlsxTests
         // (No column on these runs holds lines of opposite signs, so the
         // absolute sums must agree exactly.)
         Assert.Equal(absLines, absSheet);
+    }
+
+    // The contributions, net and cost are the payslip's own figures — the
+    // payroll summary's columns — under their bands, with a totals row.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Breakdown_Contributions_AreThePayslipsFigures_AsOnTheSummary(bool mixed)
+    {
+        var model = mixed ? Mixed() : ThreeEmployees();
+        using var wb = OpenBreakdown(model);
+        var sheet = wb.Worksheet(PayBreakdownXlsx.SheetName);
+        var headers = BreakdownHeaders(sheet);
+        int Col(string h) => headers.IndexOf(h) + 1;
+
+        (string Header, Func<Payslip, decimal> Value)[] expected =
+        [
+            ("PCB", p => p.Pcb - p.PcbBorneByEmployer),
+            ("EPF (employee)", p => p.EpfEmployee),
+            ("SOCSO (employee)", p => p.SocsoEmployee),
+            ("EIS (employee)", p => p.EisEmployee),
+            ("SKBBK (employee)", p => p.SkbbkEmployee),
+            ("Net", p => p.NetPay),
+            ("EPF (employer)", p => p.EpfEmployer),
+            ("SOCSO (employer)", p => p.SocsoEmployer),
+            ("EIS (employer)", p => p.EisEmployer),
+            ("HRDF", p => p.Hrdf),
+            ("Cost to employer", p => p.TotalCostToEmployer),
+        ];
+        var totalsRow = BHeader + 1 + model.Rows.Count;
+        foreach (var (header, value) in expected)
+        {
+            for (var i = 0; i < model.Rows.Count; i++)
+                Assert.Equal(value(model.Rows[i].Payslip), sheet.Cell(BHeader + 1 + i, Col(header)).GetValue<decimal>());
+            Assert.Equal(model.Rows.Sum(r => value(r.Payslip)), sheet.Cell(totalsRow, Col(header)).GetValue<decimal>());
+        }
+
+        // The summary's Gross is not repeated beside Total Gross.
+        Assert.DoesNotContain("Gross", headers);
+        var emp = sheet.Cell(BHeader - 1, Col("PCB"));
+        Assert.Equal("EMPLOYEE CONTRIBUTIONS", emp.GetString());
+        Assert.True(emp.IsMerged());
+        Assert.Equal("EMPLOYER CONTRIBUTIONS", sheet.Cell(BHeader - 1, Col("EPF (employer)")).GetString());
+        // The filter spans every column, so sorting keeps a row together.
+        Assert.Equal(headers.Count, sheet.AutoFilter.Range.LastColumn().ColumnNumber());
+    }
+
+    // A free-text item labelled like a contribution heading gets its own
+    // name, so no heading appears twice.
+    [Fact]
+    public void Breakdown_ItemLabelledLikeAContribution_IsRenamed()
+    {
+        var model = Mixed();
+        var lines = model.LineItems.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+        lines["ps-c"] =
+        [
+            .. lines.GetValueOrDefault("ps-c") ?? [],
+            new PayslipLineItem
+            {
+                PayslipId = "ps-c", Kind = PayslipLineKind.DEDUCTION, Label = "HRDF", Amount = 10m, Category = null,
+            },
+        ];
+        using var wb = OpenBreakdown(model with { LineItems = lines });
+        var headers = BreakdownHeaders(wb.Worksheet(PayBreakdownXlsx.SheetName));
+
+        Assert.Single(headers, h => h == "HRDF");
+        Assert.Contains("HRDF (2)", headers);
+        Assert.True(headers.IndexOf("HRDF (2)") < headers.IndexOf("Total Gross"));
     }
 
     // Who each person is, as Ayu's SQL report had it: nickname (NAME2), IC,

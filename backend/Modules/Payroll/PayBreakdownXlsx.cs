@@ -12,6 +12,9 @@ namespace AltomateHR.Api.Modules.Payroll;
 //   | Bank | Bank Acc No | EPF No
 //   | the pay items (PayrollSummaryBreakdown): Basic, U/L, Travelling … Total
 //     Gross, then the items not in Total Gross
+//   | the payroll summary's contribution columns (PayrollSummaryXlsx.Amounts,
+//     less its Gross): PCB, employee EPF/SOCSO/EIS/SKBBK, Net, employer
+//     EPF/SOCSO/EIS/HRDF (PCB paid by employer when any), Cost to employer
 //
 // Ayu Borneo's SQL report had these who-columns; here they come from:
 //   Nickname    the membership's nickname (SQL NAME2)
@@ -78,17 +81,23 @@ public static class PayBreakdownXlsx
         var table = PayrollSummaryBreakdown.Build(model);
         var identity = IdentityHeaders;
         var first = identity.Count + 1;                  // first item column
-        var lastCol = identity.Count + table.Columns.Count;
+        // The summary's Gross is left out: it is not Total Gross (see
+        // PayrollSummaryBreakdown), and two grosses side by side would mislead.
+        var totals = PayrollSummaryTotals.Of(table.Rows.Select(x => x.Employee.Payslip));
+        var contributions = PayrollSummaryXlsx.Amounts(totals.PcbEr > 0m).Where(a => a.Header != "Gross").ToList();
+        var firstContribution = identity.Count + table.Columns.Count + 1;
+        var lastCol = identity.Count + table.Columns.Count + contributions.Count;
         var hasNotInTotal = table.Columns.Any(c => c.Kind == PayrollSummaryBreakdown.ColumnKind.NotInTotal);
 
         sheet.Cell(1, 1).Value = $"{model.OrganizationName} — pay breakdown, {model.PeriodLabel} ({model.StatusLabel})";
         sheet.Cell(1, 1).Style.Font.SetBold().Font.SetFontSize(13);
         sheet.Cell(2, 1).Value =
             "One row per employee, one column per pay item. Deductions are negative. Total Gross adds up "
-            + "the money columns (not Hours). EPF, SOCSO, EIS and PCB are on the payroll summary."
+            + "the money columns (not Hours)."
             + (hasNotInTotal
-                ? " Columns after Total Gross are for information and are not part of it."
-                : string.Empty);
+                ? " The grey columns after Total Gross are for information and are not part of it."
+                : string.Empty)
+            + " Contributions, net pay and cost to employer follow, as on the payroll summary.";
         sheet.Cell(2, 1).Style.Font.SetItalic().Font.SetFontColor(Muted);
 
         const int headerRow = HeaderRow;
@@ -106,6 +115,11 @@ public static class PayBreakdownXlsx
             band.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
         }
 
+        ContributionBand(sheet, contributions, firstContribution, headerRow - 1,
+            PayrollSummaryXlsx.Band.Emp, "EMPLOYEE CONTRIBUTIONS");
+        ContributionBand(sheet, contributions, firstContribution, headerRow - 1,
+            PayrollSummaryXlsx.Band.Er, "EMPLOYER CONTRIBUTIONS");
+
         // ── Column headings ──
         for (var c = 0; c < identity.Count; c++)
             Heading(sheet.Cell(headerRow, c + 1), identity[c]);
@@ -117,6 +131,13 @@ public static class PayBreakdownXlsx
             cell.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right);
             if (column.Kind == PayrollSummaryBreakdown.ColumnKind.NotInTotal)
                 cell.Style.Fill.SetBackgroundColor(NotInTotalFill).Font.SetFontColor(Muted);
+        }
+        for (var c = 0; c < contributions.Count; c++)
+        {
+            var cell = sheet.Cell(headerRow, firstContribution + c);
+            Heading(cell, contributions[c].Header);
+            cell.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Right);
+            if (BandFill(contributions[c].Band) is { } fill) cell.Style.Fill.SetBackgroundColor(fill);
         }
 
         var note = sheet.Cell(headerRow, first + table.TotalGrossIndex).CreateComment();
@@ -134,6 +155,9 @@ public static class PayBreakdownXlsx
             for (var c = 0; c < who.Length; c++) sheet.Cell(r, c + 1).SetValue(who[c]);
             for (var c = 0; c < table.Columns.Count; c++)
                 Amount(sheet.Cell(r, first + c), row.Values[c], table.Columns[c].Kind);
+            for (var c = 0; c < contributions.Count; c++)
+                Contribution(sheet.Cell(r, firstContribution + c),
+                    contributions[c].Value(row.Employee.Payslip), contributions[c].Band);
             r++;
         }
         var lastEmployeeRow = r - 1;
@@ -144,6 +168,9 @@ public static class PayBreakdownXlsx
         sheet.Cell(totalsRow, 2).Value = $"Total ({count} employee{(count == 1 ? "" : "s")})";
         for (var c = 0; c < table.Columns.Count; c++)
             Amount(sheet.Cell(totalsRow, first + c), table.Rows.Sum(x => x.Values[c]), table.Columns[c].Kind);
+        for (var c = 0; c < contributions.Count; c++)
+            Contribution(sheet.Cell(totalsRow, firstContribution + c),
+                contributions[c].Total(totals), contributions[c].Band);
         var totalsRange = sheet.Range(totalsRow, 1, totalsRow, lastCol);
         totalsRange.Style.Font.SetBold();
         totalsRange.Style.Border.SetTopBorder(XLBorderStyleValues.Thin);
@@ -164,11 +191,48 @@ public static class PayBreakdownXlsx
             sheet.Column(first + c).Width = width;
             headingLines = Math.Max(headingLines, (int)Math.Ceiling((header.Length + 2) / (double)(width - 1)));
         }
+        for (var c = 0; c < contributions.Count; c++)
+            sheet.Column(firstContribution + c).Width = Math.Max(13, contributions[c].Header.Length + 4);
         sheet.Row(headerRow).Height = 15 * Math.Min(headingLines, 4);
 
         sheet.PageSetup.PageOrientation = XLPageOrientation.Landscape;
         sheet.PageSetup.FitToPages(1, 0);
         sheet.PageSetup.SetRowsToRepeatAtTop(headerRow - 1, headerRow);
+    }
+
+    // "EMPLOYEE CONTRIBUTIONS" / "EMPLOYER CONTRIBUTIONS" over their columns,
+    // tinted as on the payroll summary.
+    private static void ContributionBand(
+        IXLWorksheet sheet,
+        List<(string Header, PayrollSummaryXlsx.Band Band, Func<Entities.Payslip, decimal> Value, Func<PayrollSummaryTotals, decimal> Total)> contributions,
+        int firstContribution, int row, PayrollSummaryXlsx.Band band, string label)
+    {
+        var cols = Enumerable.Range(0, contributions.Count)
+            .Where(i => contributions[i].Band == band)
+            .Select(i => firstContribution + i)
+            .ToList();
+        if (cols.Count == 0) return;
+        var range = sheet.Range(row, cols.Min(), row, cols.Max()).Merge();
+        range.Value = label;
+        range.Style.Font.SetBold().Font.SetFontColor(
+            band == PayrollSummaryXlsx.Band.Emp ? PayrollSummaryXlsx.EmpInk : PayrollSummaryXlsx.ErInk);
+        range.Style.Fill.SetBackgroundColor(BandFill(band)!);
+        range.Style.Alignment.SetHorizontal(XLAlignmentHorizontalValues.Center);
+    }
+
+    private static XLColor? BandFill(PayrollSummaryXlsx.Band band) => band switch
+    {
+        PayrollSummaryXlsx.Band.Emp => PayrollSummaryXlsx.EmpFill,
+        PayrollSummaryXlsx.Band.Er => PayrollSummaryXlsx.ErFill,
+        _ => null,
+    };
+
+    private static void Contribution(IXLCell cell, decimal value, PayrollSummaryXlsx.Band band)
+    {
+        cell.Value = value;
+        cell.Style.NumberFormat.Format = MoneyFormat;
+        if (value < 0m) cell.Style.Font.SetFontColor(Negative);
+        if (BandFill(band) is { } fill) cell.Style.Fill.SetBackgroundColor(fill);
     }
 
     private static void Heading(IXLCell cell, string text)
