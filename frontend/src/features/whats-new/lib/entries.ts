@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 732b5d9
+// whats-new-covered-up-to: 0e31cc0
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,12 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-09",
+    improved: [
+      admins("The pay breakdown Excel from ABPay's Runs page now also shows each person's PCB, EPF, SOCSO, EIS, SKBBK, net pay and cost to employer, after Total Gross."),
+    ],
+  },
   {
     date: "2026-12-08",
     new: [
