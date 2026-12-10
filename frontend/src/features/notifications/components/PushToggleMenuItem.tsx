@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BellOff, BellRing } from "lucide-react";
-import { disablePush, enablePush, getPushStatus, isPushSupported, type PushStatus } from "../lib/push";
+import { PushSetupError, disablePush, enablePush, getPushStatus, isPushSupported, type PushStatus } from "../lib/push";
 
 // Lives in the account menu (not the bell dropdown) since it's a device
 // setting, not something about any one notification.
@@ -22,8 +22,14 @@ export function PushToggleMenuItem({
   function handleClick() {
     onClose();
     const action = status === "subscribed" ? disablePush() : enablePush();
-    action.catch(() => {
-      window.alert("Couldn't update push notification settings — please try again.");
+    action.catch((err) => {
+      // Say which step failed — "try again" alone hides a server that has no
+      // push key, which no retry fixes.
+      window.alert(
+        err instanceof PushSetupError
+          ? err.message
+          : `Couldn't update push notification settings (${err instanceof Error ? err.message : String(err)}). Please try again.`,
+      );
     });
   }
 
