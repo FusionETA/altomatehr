@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 06e1fde
+// whats-new-covered-up-to: 8df5eb3
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,13 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-10",
+    fixed: [
+      "If turning on notifications fails, the account menu and first-time prompt now say why, such as notifications being blocked on this device. Before, they said 'please try again' or nothing.",
+      admins("If a device says the server has no push key, the server setting needs fixing. Tell whoever runs AltomateHR."),
+    ],
+  },
   {
     date: "2026-12-09",
     new: [
