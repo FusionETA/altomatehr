@@ -79,13 +79,23 @@ export async function enablePush(): Promise<void> {
 
   let subscription: PushSubscription;
   try {
-    subscription =
-      (await registration.pushManager.getSubscription()) ??
-      (await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
-      }));
+    const existing = await registration.pushManager.getSubscription();
+    if (existing) {
+      subscription = existing;
+    } else {
+      // A key that won't decode is the server's fault, not the device's.
+      let applicationServerKey: ReturnType<typeof urlBase64ToUint8Array>;
+      try {
+        applicationServerKey = urlBase64ToUint8Array(publicKey);
+      } catch {
+        throw new PushSetupError(
+          "The push key on the AltomateHR server isn't valid (check Vapid:PublicKey), so push can't be turned on. The bell still shows everything.",
+        );
+      }
+      subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+    }
   } catch (err) {
+    if (err instanceof PushSetupError) throw err;
     throw new PushSetupError(`This device refused to set up push notifications (${reason(err)}).`);
   }
 
