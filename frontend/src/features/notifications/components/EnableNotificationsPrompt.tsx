@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BellRing, X } from "lucide-react";
-import { enablePush, getPushStatus, isPushSupported } from "../lib/push";
+import { PushSetupError, enablePush, getPushStatus, isPushSupported } from "../lib/push";
 
 // Once someone enables or dismisses this, don't ask them again on every app
 // open — they can still turn push on/off later from the account menu. Kept
@@ -61,8 +61,11 @@ export function EnableNotificationsPrompt({ login }: { login: string }) {
     setBusy(true);
     try {
       await enablePush();
-    } catch {
-      /* browser permission denied or subscribe failed — don't keep nagging */
+    } catch (err) {
+      // Not asked again either way. Saying no to the browser's question is
+      // their choice; anything else is a fault worth naming once.
+      if (!(err instanceof PushSetupError && err.declined))
+        window.alert(err instanceof Error && err.message ? err.message : "Couldn't turn on push notifications.");
     } finally {
       write(key, "1");
       setBusy(false);

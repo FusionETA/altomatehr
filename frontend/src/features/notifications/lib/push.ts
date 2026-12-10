@@ -27,30 +27,83 @@ export async function getPushStatus(): Promise<PushStatus> {
   return existing ? "subscribed" : "unsubscribed";
 }
 
+// Why turning push on failed, in words the person can act on (or pass to
+// whoever runs AltomateHR). The caller shows it; "declined" is the person's
+// own choice and isn't worth an alert.
+export class PushSetupError extends Error {
+  readonly declined: boolean;
+
+  constructor(message: string, declined = false) {
+    super(message);
+    this.name = "PushSetupError";
+    this.declined = declined;
+  }
+}
+
+function reason(err: unknown): string {
+  return err instanceof Error && err.message ? err.message : String(err);
+}
+
 // Registers the service worker (idempotent — the browser no-ops a re-register
 // of the same script), asks for permission if needed, subscribes via the
-// Push API, and tells the backend about the new device. Throws on refusal or
-// failure; the caller decides how to surface that.
+// Push API, and tells the backend about the new device. Throws a
+// PushSetupError saying which step failed; the caller decides how to show it.
 export async function enablePush(): Promise<void> {
-  if (!isPushSupported()) throw new Error("Push notifications aren't supported in this browser.");
+  if (!isPushSupported()) throw new PushSetupError("Push notifications aren't supported in this browser.");
 
   const permission = await Notification.requestPermission();
-  if (permission !== "granted") throw new Error("Notification permission was not granted.");
+  if (permission !== "granted")
+    throw new PushSetupError(
+      "Notifications aren't allowed for AltomateHR on this device. Allow them in the device's settings, then try again.",
+      true,
+    );
 
-  const registration = await navigator.serviceWorker.register("/sw.js");
-  await navigator.serviceWorker.ready;
+  let registration: ServiceWorkerRegistration;
+  try {
+    registration = await navigator.serviceWorker.register("/sw.js");
+    await navigator.serviceWorker.ready;
+  } catch (err) {
+    throw new PushSetupError(`This browser couldn't start AltomateHR's background worker (${reason(err)}).`);
+  }
 
-  const { publicKey } = await getVapidPublicKey();
-  if (!publicKey) throw new Error("Push notifications aren't configured on the server yet.");
+  let publicKey: string;
+  try {
+    ({ publicKey } = await getVapidPublicKey());
+  } catch (err) {
+    throw new PushSetupError(`Couldn't reach AltomateHR to set up push (${reason(err)}). Check the connection and try again.`);
+  }
+  if (!publicKey)
+    throw new PushSetupError(
+      "Push notifications aren't set up on the AltomateHR server yet (it has no VAPID key), so they can't be turned on. The bell still shows everything.",
+    );
 
-  const subscription =
-    (await registration.pushManager.getSubscription()) ??
-    (await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey),
-    }));
+  let subscription: PushSubscription;
+  try {
+    const existing = await registration.pushManager.getSubscription();
+    if (existing) {
+      subscription = existing;
+    } else {
+      // A key that won't decode is the server's fault, not the device's.
+      let applicationServerKey: ReturnType<typeof urlBase64ToUint8Array>;
+      try {
+        applicationServerKey = urlBase64ToUint8Array(publicKey);
+      } catch {
+        throw new PushSetupError(
+          "The push key on the AltomateHR server isn't valid (check Vapid:PublicKey), so push can't be turned on. The bell still shows everything.",
+        );
+      }
+      subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+    }
+  } catch (err) {
+    if (err instanceof PushSetupError) throw err;
+    throw new PushSetupError(`This device refused to set up push notifications (${reason(err)}).`);
+  }
 
-  await subscribeToPush(subscription.toJSON());
+  try {
+    await subscribeToPush(subscription.toJSON());
+  } catch (err) {
+    throw new PushSetupError(`AltomateHR couldn't save this device for push notifications (${reason(err)}).`);
+  }
 }
 
 // The browser's push subscription belongs to the DEVICE; the server files it
