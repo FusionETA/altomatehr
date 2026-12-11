@@ -591,21 +591,46 @@ public class StatutoryFileTests
     }
 
     // LHDN rejected the Aug 2026 submission with nine "Tax Identification
-    // Number ... does not exist" errors. Every one belonged to someone whose
-    // TIN begins with zero: stored 10 digits long, it kept all ten and had a
-    // wife code guessed from gender appended, shifting the whole number.
-    [Fact]
-    public void PcbTxt_RefusesATaxNumberThatIsNotExactlyElevenDigits()
+    // Number ... does not exist" errors: a 10-digit TIN kept all ten digits
+    // and had a wife code guessed from gender APPENDED, shifting the number.
+    // IG numbers are really 9-11 digits (LHDN kept the old SG/OG digits in
+    // 2023), so a short one is valid and is zero-padded on the LEFT only.
+    [Theory]
+    [InlineData("IG2661447020", "02661447020")]   // 10 digits, married woman — no wife code guessed
+    [InlineData("IG4040080091", "04040080091")]   // LHDN's own 10-digit example
+    [InlineData("IG115002000", "00115002000")]    // LHDN's own 9-digit example
+    [InlineData("SG 26614470 20", "02661447020")] // legacy prefix and spaces stripped
+    public void PcbTxt_LeftPadsAShortTaxNumberWithoutChangingIt(string stored, string filed)
     {
         var result = PcbCp39Txt.Render(Payload([Row(
             name: "Siti",
-            incomeTaxNumber: "IG2661447020",       // 10 digits — a lost leading zero
+            incomeTaxNumber: stored,
             gender: Gender.FEMALE,
             maritalStatus: MaritalStatus.MARRIED)]));
 
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(filed, Lines(result)[1][1..12]);
+    }
+
+    [Theory]
+    [InlineData("IG12345678", "8-digit")]
+    [InlineData("IG123456789012", "12-digit")]
+    public void PcbTxt_RefusesATaxNumberThatCannotFillTheSlot(string stored, string reason)
+    {
+        var result = PcbCp39Txt.Render(Payload([Row(name: "Siti", incomeTaxNumber: stored)]));
+
         Assert.False(result.Ok);
-        Assert.Contains("10-digit income tax number", result.Error);
+        Assert.Contains(reason, result.Error);
         Assert.Contains("Siti", result.Error);
+    }
+
+    [Fact]
+    public void PcbTxt_RefusesATaxNumberWithNonDigits()
+    {
+        var result = PcbCp39Txt.Render(Payload([Row(name: "Siti", incomeTaxNumber: "IG1234/56789")]));
+
+        Assert.False(result.Ok);
+        Assert.Contains("characters other than digits", result.Error);
     }
 
     [Fact]

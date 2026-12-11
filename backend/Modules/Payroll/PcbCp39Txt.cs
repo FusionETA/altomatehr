@@ -108,11 +108,10 @@ public static class PcbCp39Txt
 
             var detail = new StringBuilder(DetailWidth)
                 .Append('D')
-                // Positions 2-12 are ONE 11-digit TIN. Splitting it into a
+                // Positions 2-12 are ONE 11-digit TIN slot. Splitting it into a
                 // 10-digit reference plus a separately-derived wife code is
-                // what invented digits: a number stored without its leading
-                // zero came out 10 long, kept all ten, and had a guessed code
-                // appended. Validate() now requires exactly 11.
+                // what invented digits. Validate() left-pads a 9- or 10-digit
+                // IG number to 11 and never appends anything.
                 .Append(taxRef)
                 .Append(StatutoryFileFields.PadRight(row.EmployeeName, 60))
                 .Append(StatutoryFileFields.PadRight(string.Empty, 12))   // Old IC — see above
@@ -186,16 +185,30 @@ public static class PcbCp39Txt
 
         if (taxRef.Length == 0) return $"{who} has no income tax number.";
 
-        // Exactly 11 — LHDN reads positions 2-12 as one number, so there is
-        // nothing to infer and nothing to pad. A shorter value is a TIN saved
-        // without its leading zero, which used to be shifted left and topped
-        // up with a guessed digit; LHDN answered "Tax Identification Number
-        // ... does not exist" on every one.
-        if (taxRef.Length != 11)
+        // Positions 2-12 are one fixed-width, 11-digit field. An IG number is
+        // NOT always 11 digits: when LHDN swapped SG/OG for IG in 2023 it kept
+        // the old digits, so 9- and 10-digit TINs are real (IG115002000,
+        // IG4040080091). The profile keeps the TIN exactly as MyTax shows it;
+        // only this file zero-pads it on the LEFT to fill the slot, which
+        // leaves the number itself unchanged.
+        //
+        // Never on the right: the Aug 2026 rejection ("Tax Identification
+        // Number ... does not exist", nine rows) came from appending a wife
+        // code guessed from gender to a 10-digit TIN, shifting every digit.
+        if (!taxRef.All(char.IsAsciiDigit))
+        {
+            return $"{who} has an income tax number with characters other than digits "
+                 + $"({row.IncomeTaxNumber}); enter it exactly as MyTax shows it, e.g. IG4040080091.";
+        }
+
+        if (taxRef.Length is < MinTaxRefDigits or > TaxRefWidth)
         {
             return $"{who} has a {taxRef.Length}-digit income tax number ({row.IncomeTaxNumber}); "
-                 + "LHDN needs exactly 11 digits, including any leading zero.";
+                 + $"the PCB file takes {MinTaxRefDigits} to {TaxRefWidth} digits. "
+                 + "Check it against MyTax.";
         }
+
+        taxRef = taxRef.PadLeft(TaxRefWidth, '0');
 
         if (IsMalaysian(row) && newIc.Length == 0) return $"{who} has no IC number.";
 
@@ -221,6 +234,11 @@ public static class PcbCp39Txt
     // nationality of exactly "malaysian" (any case, NOT trimmed). Narrower
     // than `IsLocalOrPr`, which trims — kept apart so this file's bytes match
     // what was filed before.
+    // The CP39 detail's TIN slot, and the shortest real IG number (LHDN's own
+    // examples run 9 to 11 digits). Anything shorter is a typo, not a TIN.
+    private const int TaxRefWidth = 11;
+    private const int MinTaxRefDigits = 9;
+
     private static bool IsMalaysian(StatutoryEmployeeRow row) =>
         row.IdType != Employees.Entities.IdType.PASSPORT
         && (row.HasPr || (row.Nationality ?? string.Empty).ToLowerInvariant() == "malaysian");

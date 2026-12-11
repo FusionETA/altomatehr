@@ -2097,10 +2097,11 @@ export function EmployeeDetail({
                 <Group title="Income tax">
                   {/* Not required to send payroll for approval (as before — a new
                       joiner may not have a TIN yet), but the PCB file needs it for
-                      anyone who has tax deducted, and exactly 11 digits. */}
+                      anyone who has tax deducted. Stored exactly as MyTax shows it (IG
+                      numbers run 9-11 digits); the PCB file pads it itself. */}
                   <Field
                     label="Income tax number"
-                    hint="Needed for the PCB file once tax is deducted — 11 digits including any leading zero, e.g. IG 0123456789 0."
+                    hint="Needed for the PCB file once tax is deducted. Enter it exactly as MyTax shows it, e.g. IG4040080091 — no extra zeros."
                   >
                     <Text
                       value={profile.incomeTaxNumber}
