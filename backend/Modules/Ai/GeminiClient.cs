@@ -19,11 +19,13 @@ public class GeminiClient : IGeminiClient
 
     private readonly HttpClient _http;
     private readonly GeminiOptions _options;
+    private readonly bool _aiEnabled;
 
-    public GeminiClient(HttpClient http, IOptions<GeminiOptions> options)
+    public GeminiClient(HttpClient http, IOptions<GeminiOptions> options, IConfiguration configuration)
     {
         _http = http;
         _options = options.Value;
+        _aiEnabled = AiSwitch.IsEnabled(configuration);
     }
 
     public async Task<string> GenerateFromImageAsync(
@@ -135,6 +137,7 @@ public class GeminiClient : IGeminiClient
 
     private void EnsureConfigured()
     {
+        if (!_aiEnabled) throw new AiConfigurationException(AiSwitch.OffMessage);
         // Blank counts as unconfigured, not as a valid empty key — a blank value
         // silently overriding a real one is how the v1 mailer lost a day of sends.
         if (string.IsNullOrWhiteSpace(_options.ApiKey))

@@ -17,7 +17,11 @@ public class ClaudeFahModel : IFahModel
     public ClaudeFahModel(IOptions<FahOptions> options, IConfiguration configuration)
     {
         _options = options.Value;
-        _apiKey = configuration["Anthropic:ApiKey"];
+        // With AI switched off FAH acts as unconfigured: it shows as unavailable
+        // and never calls Claude (Modules/Ai/AiSwitch.cs).
+        _apiKey = AltomateHR.Api.Modules.Ai.AiSwitch.IsEnabled(configuration)
+            ? configuration["Anthropic:ApiKey"]
+            : null;
     }
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(_apiKey);
@@ -114,6 +118,7 @@ public class ClaudeFahModel : IFahModel
 
     public async Task DeleteFileAsync(string fileId, CancellationToken ct)
     {
+        if (!IsConfigured) return; // files expire on their own
         try
         {
             await Client().Files.Delete(fileId, cancellationToken: ct);

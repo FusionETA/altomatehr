@@ -19,18 +19,22 @@ public class AiTextClient : IAiTextClient
     private readonly ILogger<AiTextClient> _log;
     private readonly string? _anthropicKey;
     private readonly string _model;
+    private readonly bool _aiEnabled;
 
     public AiTextClient(IGeminiClient gemini, IConfiguration configuration, ILogger<AiTextClient> log)
     {
         _gemini = gemini;
         _log = log;
         _anthropicKey = configuration["Anthropic:ApiKey"];
+        _aiEnabled = AiSwitch.IsEnabled(configuration);
         _model = configuration["Ai:Model"] is { Length: > 0 } model ? model : DefaultModel;
     }
 
     public async Task<AiTextResult> GenerateJsonAsync(
         string systemInstruction, string userText, CancellationToken cancellationToken = default)
     {
+        if (!_aiEnabled) throw new AiConfigurationException(AiSwitch.OffMessage);
+
         Exception? claudeFailure = null;
 
         if (!string.IsNullOrWhiteSpace(_anthropicKey))
