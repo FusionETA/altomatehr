@@ -799,23 +799,21 @@ public class StatutoryFileTests
         Assert.Contains("No PCB or CP38 to file", result.Error);
     }
 
-    // LHDN, answering the 2026 MTD test (Q4, a non-resident turned resident
-    // whose Nov/Dec MTD is RM 0.00): the row "must be in text file even the
-    // amount is 0". Exhibit 5 item 7 counts it among the MTD records.
+    // CIMB's PCB upload rejects a row with both STD and CP38 at zero, so a
+    // RM 0.00 row is left out and the header counts only the rows filed.
     [Fact]
-    public void PcbTxt_FilesARm0RowForSomeoneWithMtdEarlierInTheYear()
+    public void PcbTxt_LeavesOutAZeroAmountRow()
     {
         var payload = Payload([
             Row(name: "Withheld"),
-            Row(name: "Now resident", payslip: Payslip(pcb: 0m, name: "Now resident")) with { HadMtdThisYear = true },
+            Row(name: "Zero this month", payslip: Payslip(pcb: 0m, name: "Zero this month")),
         ]);
 
         var lines = Lines(PcbCp39Txt.Render(payload));
 
-        Assert.Equal(3, lines.Length);
-        var zeroRow = Assert.Single(lines, l => l.Contains("Now resident"));
-        Assert.Equal("00000000", zeroRow[110..118]);    // MTD RM 0.00
-        Assert.Equal("00002", lines[0][37..42]);        // both are MTD records
+        Assert.Equal(2, lines.Length);
+        Assert.DoesNotContain(lines, l => l.Contains("Zero this month"));
+        Assert.Equal("00001", lines[0][37..42]);        // one MTD record
     }
 
     // A new joiner whose TIN has not been issued only blocks the file if tax

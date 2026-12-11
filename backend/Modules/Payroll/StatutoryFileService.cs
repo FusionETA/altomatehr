@@ -1263,15 +1263,8 @@ public class StatutoryFileService : IStatutoryFileService
         var memberships = (await _directory.GetMembershipsForCurrentOrgAsync())
             .ToDictionary(m => m.UserId, StringComparer.Ordinal);
 
-        // Who had PCB withheld in the year's other filed months — they stay on
-        // the CP39 file in a month the formula takes to RM 0.00.
-        var ytd = await _payslips.GetYtdByEmployeeAsync(run.PeriodYear, excludeRunId: run.Id);
-
         var rows = payslips
-            .Select(p => ToRow(p, profiles.GetValueOrDefault(p.EmployeeProfileId), users, memberships) with
-            {
-                HadMtdThisYear = ytd.GetValueOrDefault(p.EmployeeProfileId)?.Pcb > 0m,
-            })
+            .Select(p => ToRow(p, profiles.GetValueOrDefault(p.EmployeeProfileId), users, memberships))
             .ToList();
 
         return new StatutoryRunPayload
