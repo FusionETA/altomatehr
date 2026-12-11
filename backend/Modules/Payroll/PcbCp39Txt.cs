@@ -137,6 +137,21 @@ public static class PcbCp39Txt
                 + string.Join(StatutoryFileFields.LineEnding, problems.Select(p => $"• {p}")));
         }
 
+        // Nobody to file: everyone was RM 0.00 and none had MTD earlier in the
+        // year (a part-timer run, say). The file would be a header alone with
+        // a record count of 00000, which LHDN's e-PCB and the bank portals
+        // (CIMB, Dec 2026) reject as "Line 1 : Line Length is too short" and
+        // "PCB total record is not valid". Refuse rather than hand over a file
+        // that can only bounce; in a combined download this run simply adds
+        // no rows.
+        if (pcbCount == 0 && cp38Count == 0)
+        {
+            return StatutoryFileResult.Refused(
+                "No PCB or CP38 to file: nobody on this run had tax withheld, so there is no "
+                + "PCB file to upload for it. LHDN rejects a file with no employee records. "
+                + "If another run this month has PCB, upload that run's file.");
+        }
+
         // The header carries the totals, so it can only be written once the
         // detail rows are known.
         var header = new StringBuilder(HeaderWidth)

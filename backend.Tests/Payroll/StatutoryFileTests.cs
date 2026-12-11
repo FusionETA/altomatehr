@@ -774,11 +774,29 @@ public class StatutoryFileTests
     [Fact]
     public void PcbTxt_OmitsEmployeesWithNothingWithheld()
     {
-        var payload = Payload([Row(payslip: Payslip(pcb: 0m, cp38: 0m))]);
+        var payload = Payload([
+            Row(name: "Withheld"),
+            Row(name: "Nothing", payslip: Payslip(pcb: 0m, cp38: 0m, name: "Nothing")),
+        ]);
 
         var lines = Lines(PcbCp39Txt.Render(payload));
 
-        Assert.Single(lines);   // header only
+        Assert.Equal(2, lines.Length);
+        Assert.DoesNotContain(lines, l => l.Contains("Nothing"));
+    }
+
+    // A header with a record count of 00000 and nothing below it is what
+    // CIMB / e-PCB bounced as "Line 1 : Line Length is too short" and "PCB
+    // total record is not valid" (AYU BORNEO (PJ), TP Nov 2026 run).
+    [Fact]
+    public void PcbTxt_RefusesARunWhereNobodyHasAnythingToFile()
+    {
+        var payload = Payload([Row(payslip: Payslip(pcb: 0m, cp38: 0m))]);
+
+        var result = PcbCp39Txt.Render(payload);
+
+        Assert.False(result.Ok);
+        Assert.Contains("No PCB or CP38 to file", result.Error);
     }
 
     // LHDN, answering the 2026 MTD test (Q4, a non-resident turned resident
