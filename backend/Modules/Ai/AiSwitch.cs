@@ -7,6 +7,9 @@ public static class AiSwitch
 {
     public const string OffMessage = "AI features are turned off on this server.";
 
+    // Lenient: anything but a parseable "true" is off. GetValue<bool> throws on
+    // "1"/"yes", and this runs in the AI clients' constructors, so a typo in the
+    // env would 500 every claims/documents/payroll/FAH request, not just AI ones.
     public static bool IsEnabled(IConfiguration configuration) =>
-        configuration.GetValue<bool>("Ai:Enabled");
+        bool.TryParse(configuration["Ai:Enabled"], out var on) && on;
 }
