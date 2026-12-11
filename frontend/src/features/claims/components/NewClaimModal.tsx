@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ApiError } from "@/shared/lib/api-client";
 import {
   ArrowLeft,
   ArrowRight,
@@ -91,6 +92,10 @@ export function NewClaimModal({
   const [scan, setScan] = useState<AnalyzeReceiptResponse | null>(null);
   // The same for a mileage claim's route screenshot.
   const [routeScan, setRouteScan] = useState<AnalyzeMileageResponse | null>(null);
+  // Where a FAILED read stored the file. Analyze stores before it reads, and its
+  // 502/503 body still carries the url (AI off, provider down) — reuse it on
+  // submit instead of uploading the same bytes again and orphaning this copy.
+  const [storedByFailedRead, setStoredByFailedRead] = useState<string | null>(null);
   const [supportingFiles, setSupportingFiles] = useState<File[]>([]);
 
   useEffect(() => {
@@ -151,16 +156,27 @@ export function NewClaimModal({
                 // A new file invalidates the previous read, and its stored copy.
                 setScan(null);
                 setRouteScan(null);
+                setStoredByFailedRead(null);
               }}
               read={async (file) => {
                 // Only this claim type's read may pre-fill the form: one left over
                 // from going back and switching type would win on submit.
-                if (claimType === "MILEAGE") {
-                  setScan(null);
-                  setRouteScan(await analyzeMileageScreenshot(file));
-                } else {
-                  setRouteScan(null);
-                  setScan(await analyzeClaimReceipt(file));
+                setStoredByFailedRead(null);
+                try {
+                  if (claimType === "MILEAGE") {
+                    setScan(null);
+                    setRouteScan(await analyzeMileageScreenshot(file));
+                  } else {
+                    setRouteScan(null);
+                    setScan(await analyzeClaimReceipt(file));
+                  }
+                } catch (e: unknown) {
+                  const body = e instanceof ApiError ? e.body : undefined;
+                  if (body && typeof body === "object" && "receiptUrl" in body) {
+                    const url = (body as { receiptUrl?: unknown }).receiptUrl;
+                    if (typeof url === "string" && url) setStoredByFailedRead(url);
+                  }
+                  throw e;
                 }
               }}
               onSkip={() => {
@@ -171,6 +187,7 @@ export function NewClaimModal({
                 setClaimType(null);
                 setScan(null);
                 setRouteScan(null);
+                setStoredByFailedRead(null);
                 setStep("type");
               }}
               onContinue={() => setStep("form")}
@@ -187,9 +204,11 @@ export function NewClaimModal({
                 // A new file invalidates the previous read, and its stored copy.
                 setScan(null);
                 setRouteScan(null);
+                setStoredByFailedRead(null);
               }}
               scan={scan}
               routeScan={routeScan}
+              storedByFailedRead={storedByFailedRead}
               supportingFiles={supportingFiles}
               setSupportingFiles={setSupportingFiles}
               onBack={() => setStep("receipt")}
@@ -362,8 +381,9 @@ function ReceiptStep({
   // Read the receipt, then continue either way.
   //
   // A failed read must not block the claim: the endpoint stores the file before
-  // it calls the model, so the upload is never wasted, and the form still opens
-  // for manual entry. Only the pre-fill is lost.
+  // it calls the model and returns its url even on failure (kept by the parent's
+  // `read`), so the upload is never wasted, and the form still opens for manual
+  // entry. Only the pre-fill is lost.
   //
   // The receipt is optional: with no file this just continues to the form.
   async function scanAndContinue() {
@@ -485,6 +505,7 @@ function ClaimDetailsForm({
   setReceiptFile,
   scan,
   routeScan,
+  storedByFailedRead,
   supportingFiles,
   setSupportingFiles,
   onBack,
@@ -499,6 +520,8 @@ function ClaimDetailsForm({
   setReceiptFile: (file: File) => void;
   scan: AnalyzeReceiptResponse | null;
   routeScan: AnalyzeMileageResponse | null;
+  /** Where a failed read still stored the main file; reused on submit. */
+  storedByFailedRead: string | null;
   supportingFiles: File[];
   setSupportingFiles: (files: File[]) => void;
   onBack: () => void;
@@ -667,7 +690,7 @@ function ClaimDetailsForm({
       const existingSupportingDocumentUrls = existingDocuments;
       // Analyze already stored this exact file and gave us its url — uploading
       // again would leave two copies on disk and charge the claim the second.
-      const storedByRead = scan?.receiptUrl ?? routeScan?.receiptUrl ?? null;
+      const storedByRead = scan?.receiptUrl ?? routeScan?.receiptUrl ?? storedByFailedRead ?? null;
       const uploadedReceipt = storedByRead
         ? { receiptUrl: storedByRead }
         : receiptFile
@@ -964,7 +987,7 @@ function ClaimDetailsForm({
       <MainReceiptField
         label={claimType === "MILEAGE" ? "Route screenshot" : "Main receipt"}
         file={receiptFile}
-        storedUrl={scan?.receiptUrl ?? routeScan?.receiptUrl ?? editingClaim?.receiptUrl ?? null}
+        storedUrl={scan?.receiptUrl ?? routeScan?.receiptUrl ?? storedByFailedRead ?? editingClaim?.receiptUrl ?? null}
         onPick={(file) => {
           if (read || route) setReadFromReplaced(true);
           setReceiptFile(file);
