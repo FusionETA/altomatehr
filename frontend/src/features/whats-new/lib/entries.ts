@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 8df5eb3
+// whats-new-covered-up-to: de8724a6
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,16 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-14",
+    new: [
+      admins("If you pay PCB through CIMB BizChannel, a run's downloads now have a PCB / MTD TXT (CIMB) file, also in Combine files. It uses the Contact phone and Declarant name from Payroll Settings → Form E (LHDN)."),
+    ],
+    fixed: [
+      admins("The PCB file (LHDN and CIMB) now accepts staff whose income tax number has 9 or 10 digits. Before, it blocked the download. This applies to any month you download again."),
+      admins("The PCB file no longer lists staff with RM 0.00 PCB and CP38, which CIMB rejected. A run where nobody had PCB now says so instead of giving an empty file. Amounts don't change."),
+    ],
+  },
   {
     date: "2026-12-10",
     fixed: [
