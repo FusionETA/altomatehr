@@ -920,6 +920,8 @@ public class StatutoryFileTests
     [InlineData("+60 3-9133 8889", "0391338889")]
     [InlineData("603-91338889", "0391338889")]
     [InlineData("012-345 6789", "0123456789")]
+    [InlineData("+60 4-123 4567", "041234567")]
+    [InlineData("+60 88-123 456", "088123456")]
     public void PcbCimbTxt_WritesThePhoneAsLocalDigits(string stored, string filed)
     {
         var header = Lines(PcbCp39Txt.RenderCimb(Payload(companyInfo: CimbCompanyInfo(phone: stored))))[0];
@@ -936,6 +938,16 @@ public class StatutoryFileTests
 
         Assert.Equal(137, header.Length);
         Assert.Equal("Muhammad Hafiz Bin Abdul ", header[112..137]);
+    }
+
+    [Fact]
+    public void PcbCimbTxt_KeepsTheHeaderAt137BytesForAnAccentedName()
+    {
+        var result = PcbCp39Txt.RenderCimb(Payload(companyInfo: CimbCompanyInfo(declarantName: "Chloé Tan")));
+
+        var header = System.Text.Encoding.UTF8.GetString(result.Content!).Split("\r\n")[0];
+        Assert.Equal(137, System.Text.Encoding.UTF8.GetByteCount(header));
+        Assert.Equal("Chlo Tan".PadRight(25), header[112..137]);
     }
 
     [Theory]

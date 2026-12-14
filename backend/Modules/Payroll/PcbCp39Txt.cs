@@ -110,7 +110,7 @@ public static class PcbCp39Txt
                     + "Employer details.");
             }
 
-            cimbContact = (payload.CompanyInfo?.DeclarantName ?? string.Empty).Trim();
+            cimbContact = PrintableAscii(payload.CompanyInfo?.DeclarantName);
             if (cimbContact.Length == 0)
             {
                 return StatutoryFileResult.Refused(
@@ -321,15 +321,22 @@ public static class PcbCp39Txt
         && (row.HasPr || (row.Nationality ?? string.Empty).ToLowerInvariant() == "malaysian");
 
     // Digits only, in the local form CIMB's sample carries ("0391338889"): a
-    // number saved with its country code ("+60 3-9133 8889") drops the 60
-    // for the leading 0.
+    // number saved with its country code ("+60 88-123 456") drops the 60 for
+    // the leading 0. A local Malaysian number always starts 0, so a leading
+    // 60 is never part of it.
     private static string CimbPhone(string? phone)
     {
         var digits = StatutoryFileFields.DigitsOnly(phone);
-        return digits.StartsWith("60", StringComparison.Ordinal) && digits.Length >= 11
-            ? "0" + digits[2..]
-            : digits;
+        return digits.StartsWith("60", StringComparison.Ordinal) ? "0" + digits[2..] : digits;
     }
+
+    // The file is UTF-8 and CIMB counts widths in bytes, so an accented
+    // letter ("Chloé") would push the header past 137. Anything outside
+    // printable ASCII becomes a space, as in CIMB's salary file.
+    private static string PrintableAscii(string? value) =>
+        string.Join(" ", new string((value ?? string.Empty)
+                .Select(c => c is >= ' ' and <= '~' ? c : ' ').ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     private static string Exactly(string line, int width) =>
         line.Length == width ? line : line.PadRight(width, ' ')[..width];
