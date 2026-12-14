@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 8df5eb3
+  user-guide-covered-up-to: de8724a6
 -->
 <html lang="en">
 <head>
@@ -1307,6 +1307,9 @@
         same message appears on the bar at the bottom, and <span class="btn-name">Save changes</span> does nothing
         until you fix it. A year that isn't four digits says <em>Enter a 4-digit year, e.g. 2026.</em> The empty box
         shows <em>e.g. 2026</em> in grey as an example; it isn't filled in until you type it.</li>
+      <li><strong>Income tax number</strong> — in the <strong>Income tax</strong> section. The PCB file needs it for anyone
+        who has tax deducted. Enter it exactly as MyTax shows it, for example <em>IG4040080091</em>: IG numbers run from 9 to 11 digits, so
+        don't add extra zeros. The PCB file fills the number out itself.</li>
       <li><strong>PCB borne by employer</strong> — in the <strong>Income tax</strong> section. Turn it on when the company
         pays this person's PCB instead of taking it from their pay. PCB is still worked out as usual and still goes to
         LHDN, but it is no longer taken off their net pay: it counts as a cost to the company instead. Because tax the
@@ -1986,7 +1989,8 @@
       <li><h4>Pick the file</h4>
         <p>Choose <strong>All four files (ZIP)</strong>, <strong>EPF Contribution CSV</strong>,
           <strong>SOCSO + EIS TXT (v1)</strong>, <strong>SOCSO + EIS + SKBBK TXT (ASSIST 2.0)</strong> or
-          <strong>PCB / MTD TXT (CP39)</strong>. You can also choose <strong>Payroll summary (PDF)</strong> or
+          <strong>PCB / MTD TXT (CP39)</strong>. If you pay PCB through CIMB BizChannel, choose
+          <strong>PCB / MTD TXT (CIMB)</strong> instead (see <a href="#files">Files &amp; payslips</a>). You can also choose <strong>Payroll summary (PDF)</strong> or
           <strong>Payroll summary (Excel)</strong>: one summary of the runs you ticked, to check against the files.</p></li>
       <li><h4>Press Download</h4>
         <p>You get one file for the runs you ticked, with each person once and the same figures as the runs' own files.
@@ -2178,6 +2182,7 @@
         <tr><td></td><td>SOCSO + EIS Contribution TXT (v1)</td><td>PERKESO ASSIST — for months before June 2026, or while PERKESO still accepts either layout (June to September 2026)</td></tr>
         <tr><td></td><td>SOCSO + EIS + SKBBK Contribution TXT (ASSIST 2.0)</td><td>PERKESO ASSIST 2.0 — compulsory from June 2026</td></tr>
         <tr><td></td><td>PCB / MTD TXT (CP39)</td><td>LHDN e-PCB — the file is named with your employer number, the month and the year, for example <em>6051351020072026.txt</em></td></tr>
+        <tr><td></td><td>PCB / MTD TXT (CIMB)</td><td>CIMB BizChannel's IRB CP39 upload — only for companies that pay PCB through CIMB instead of LHDN e-PCB. See below</td></tr>
         <tr><td></td><td>TP1 / TP3 Claims List</td><td>Your records — everyone who claimed reliefs on Borang PCB/TP1 this month, or declared a previous employer on TP3</td></tr>
         <tr><td>Payslips</td><td>Bulk payslips (a ZIP of PDFs), or <span class="btn-name">Email all</span> to each employee</td><td>Employees</td></tr>
         <tr><td>Bank</td><td>The bulk payment file for your payroll bank</td><td>Your bank's portal</td></tr>
@@ -2190,6 +2195,23 @@
         <em>… (1).txt</em>, and LHDN refuses that name. Rename it (for example to <em>6051351020072026.txt</em>), or
         use the first copy.</p>
     </div>
+    <h3>Paying PCB through CIMB BizChannel</h3>
+    <p>If your company pays PCB through CIMB BizChannel's <strong>IRB CP39</strong> upload instead of LHDN e-PCB, use
+      <span class="btn-name">PCB / MTD TXT (CIMB)</span>, the row just under <strong>PCB / MTD TXT (CP39)</strong>
+      (its portal is shown as <em>CIMB BizChannel</em>). It is the same PCB figures with CIMB's header, so upload one or
+      the other, not both. The header carries two details from
+      <strong>Payroll → Settings → Form E (LHDN)</strong>:</p>
+    <ul>
+      <li><strong>Contact phone</strong> — in <strong>Employer details</strong>. It goes in as digits, up to 15; a longer number is refused.</li>
+      <li><strong>Declarant name</strong> — in the Form E declarant section. CIMB shows it as the contact person.</li>
+    </ul>
+    <p>If either is empty, the download is refused with a message naming the missing one. Fill it in, then download
+      again — no need to re-run payroll. <strong>Select all</strong> doesn't tick this row (and doesn't count it), so tick
+      it yourself when you want it. It isn't in <span class="btn-name">Download EPF, SOCSO &amp; PCB (zip)</span> either.
+      To file several runs in one CIMB upload, pick <strong>PCB / MTD TXT (CIMB)</strong> in
+      <span class="btn-name">Combine files</span> (see <a href="#payroll-split">Paying a month in several runs</a>).</p>
+    <p>Neither PCB file lists someone whose PCB and CP38 are both RM 0.00 this month. If nobody has any, the download
+      is refused, because LHDN and CIMB both reject a file with no employee records.</p>
     <h3>All the agency uploads in one zip</h3>
     <p>At the <strong>Statutory uploads</strong> heading, <span class="btn-name">Download EPF, SOCSO &amp; PCB (zip)</span>
       gives you one zip holding the EPF CSV, both SOCSO + EIS files (the v1 layout and the ASSIST 2.0 layout with SKBBK)

@@ -18,6 +18,10 @@ public interface IStatutoryFileService
 
     Task<StatutoryFileResult> RenderPcbTxtAsync(string runId);
 
+    // The same CP39 file with CIMB BizChannel's longer header, for a company
+    // that pays its PCB through CIMB rather than LHDN's e-PCB.
+    Task<StatutoryFileResult> RenderPcbCimbTxtAsync(string runId);
+
     // What the files above will need but the run does not yet have. Surfaced
     // on the run page, and enforced before a submission is accepted.
     Task<PayrollRunReadiness.Result?> GetReadinessAsync(string runId);
@@ -117,7 +121,7 @@ public interface IStatutoryFileService
 
     // Several of a month's runs filed as ONE submission — e.g. three runs, two
     // of which go to KWSP / PERKESO / LHDN together. `file` is "epf",
-    // "socso-eis", "socso-eis-skbbk" or "pcb". The runs must all be this
+    // "socso-eis", "socso-eis-skbbk", "pcb" or "pcb-cimb". The runs must all be this
     // month's, approved, not imported, and at least two. A person is in one
     // run a month, so nobody appears twice.
     Task<StatutoryFileResult> RenderCombinedFileAsync(int year, int month, IReadOnlyList<string> runIds, string file) =>

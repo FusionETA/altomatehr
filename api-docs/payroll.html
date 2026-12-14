@@ -1155,7 +1155,7 @@
         <ul>
           <li><code>400</code> <code>{ "errors": { "Prompt": ["…"] } }</code> &mdash; prompt missing or outside 5&ndash;4000 characters.</li>
           <li><code>403</code> <code>{ "error": { "status": 403, "message": "…" } }</code> &mdash; missing <code>payroll:write</code> scope, or Payroll not in the plan.</li>
-          <li><code>409</code> <code>{ "error": "…" }</code> &mdash; Xero is not connected, AI is not configured, the AI service failed, or its answer could not be read as rules (reword the prompt and retry).</li>
+          <li><code>409</code> <code>{ "error": "…" }</code> &mdash; Xero is not connected, AI is not configured or the server has AI switched off (<code>"AI features are turned off on this server."</code>), the AI service failed, or its answer could not be read as rules (reword the prompt and retry).</li>
         </ul>
 
         <h3>Things that bite</h3>

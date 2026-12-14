@@ -40,6 +40,19 @@ namespace AltomateHR.Api.Modules.Payroll;
 //   • CP38 is a court-ordered arrears instalment and is filed SEPARATELY
 //     from PCB. A row with CP38 but no PCB still belongs in the file, which
 //     is why the skip test below checks both.
+//
+// CIMB VARIANT (RenderCimb) — for CIMB BizChannel's IRB CP39 upload, which
+// takes this same file with a longer header. Laid out from a file Ayu Borneo
+// uploaded to CIMB (Oct 2026); CIMB rejected the 57-char header above as
+// "Line 1 : Line Length is too short". Detail rows are unchanged.
+//
+// HEADER (137 chars):
+//   001      "H"
+//   002-011  HQ employer number      BLANK
+//   012-057  as the LHDN header      branch number, year, month, totals
+//   058-097  blank                   40 spaces
+//   098-112  Contact phone           15, digits, left — Form E's Contact phone
+//   113-137  Contact person          25, left — Form E's Declarant name
 public static class PcbCp39Txt
 {
     public const string ContentType = "text/plain";
@@ -47,7 +60,15 @@ public static class PcbCp39Txt
     private const int HeaderWidth = 57;
     private const int DetailWidth = 136;
 
-    public static StatutoryFileResult Render(StatutoryRunPayload payload)
+    private const int CimbHeaderWidth = 137;
+    private const int CimbPhoneWidth = 15;
+    private const int CimbContactWidth = 25;
+
+    public static StatutoryFileResult Render(StatutoryRunPayload payload) => Render(payload, cimb: false);
+
+    public static StatutoryFileResult RenderCimb(StatutoryRunPayload payload) => Render(payload, cimb: true);
+
+    private static StatutoryFileResult Render(StatutoryRunPayload payload, bool cimb)
     {
         var employerNo = StatutoryFileFields.DigitsOnly(payload.CompanyInfo?.EmployerTin);
         if (employerNo.Length == 0)
@@ -68,8 +89,40 @@ public static class PcbCp39Txt
                 + "goes in the file header, so LHDN rejects the whole submission rather than a row.");
         }
 
+        // CIMB's header names who to call about the upload. Checked before the
+        // rows: a missing setting is one fix for the whole file.
+        var cimbPhone = string.Empty;
+        var cimbContact = string.Empty;
+        if (cimb)
+        {
+            cimbPhone = CimbPhone(payload.CompanyInfo?.Phone);
+            if (cimbPhone.Length == 0)
+            {
+                return StatutoryFileResult.Refused(
+                    "Contact phone is missing. CIMB's PCB file carries it in the header — set it in "
+                    + "Payroll Settings → Form E (LHDN) → Employer details.");
+            }
+            if (cimbPhone.Length > CimbPhoneWidth)
+            {
+                return StatutoryFileResult.Refused(
+                    $"Contact phone \"{payload.CompanyInfo?.Phone}\" is longer than the {CimbPhoneWidth} "
+                    + "digits CIMB's PCB file takes. Correct it in Payroll Settings → Form E (LHDN) → "
+                    + "Employer details.");
+            }
+
+            cimbContact = PrintableAscii(payload.CompanyInfo?.DeclarantName);
+            if (cimbContact.Length == 0)
+            {
+                return StatutoryFileResult.Refused(
+                    "Declarant name is missing. CIMB's PCB file carries it in the header as the "
+                    + "contact person — set it in Payroll Settings → Form E (LHDN) → Form E "
+                    + "declarant and tax agent.");
+            }
+        }
+
         // No separate HQ field is captured yet. LHDN's guidance for a
         // single-branch employer is that branch and HQ are the same number.
+        // CIMB's upload leaves it blank.
         var hqNo = employerNo;
 
         var details = new StringBuilder();
@@ -146,9 +199,9 @@ public static class PcbCp39Txt
 
         // The header carries the totals, so it can only be written once the
         // detail rows are known.
-        var header = new StringBuilder(HeaderWidth)
+        var header = new StringBuilder(cimb ? CimbHeaderWidth : HeaderWidth)
             .Append('H')
-            .Append(StatutoryFileFields.PadZero(hqNo, 10))
+            .Append(cimb ? new string(' ', 10) : StatutoryFileFields.PadZero(hqNo, 10))
             .Append(StatutoryFileFields.PadZero(employerNo, 10))
             .Append(StatutoryFileFields.PadZero(payload.Run.PeriodYear, 4))
             .Append(payload.Run.PeriodMonth.ToString("D2"))
@@ -157,9 +210,26 @@ public static class PcbCp39Txt
             .Append(StatutoryFileFields.PadZero(cp38TotalSen, 10))
             .Append(StatutoryFileFields.PadZero(cp38Count, 5));
 
-        var text = Exactly(header.ToString(), HeaderWidth)
+        if (cimb)
+        {
+            header.Append(new string(' ', 40))
+                  .Append(StatutoryFileFields.PadRight(cimbPhone, CimbPhoneWidth))
+                  .Append(StatutoryFileFields.PadRight(cimbContact, CimbContactWidth));
+        }
+
+        var text = Exactly(header.ToString(), cimb ? CimbHeaderWidth : HeaderWidth)
                    + StatutoryFileFields.LineEnding
                    + details;
+
+        // CIMB's own name for the upload (CIBBMY is its SWIFT code, IRB the
+        // Inland Revenue Board), then the employer and period as LHDN's name
+        // has them, so two months' files can't be mixed up.
+        if (cimb)
+        {
+            var cimbName =
+                $"CIBBMY_IRB_CP39_{StatutoryFileFields.PadZero(employerNo, 10)}{payload.Run.PeriodMonth:D2}{payload.Run.PeriodYear:D4}.txt";
+            return StatutoryFileResult.Text(cimbName, text, ContentType);
+        }
 
         // The 10-digit employer number, the month, then the year — the order of
         // LHDN MTD Spec 2026, Exhibit 4 ("xxxxxxxxxxmm_yyyy.txt") but WITHOUT
@@ -249,6 +319,24 @@ public static class PcbCp39Txt
     private static bool IsMalaysian(StatutoryEmployeeRow row) =>
         row.IdType != Employees.Entities.IdType.PASSPORT
         && (row.HasPr || (row.Nationality ?? string.Empty).ToLowerInvariant() == "malaysian");
+
+    // Digits only, in the local form CIMB's sample carries ("0391338889"): a
+    // number saved with its country code ("+60 88-123 456") drops the 60 for
+    // the leading 0. A local Malaysian number always starts 0, so a leading
+    // 60 is never part of it.
+    private static string CimbPhone(string? phone)
+    {
+        var digits = StatutoryFileFields.DigitsOnly(phone);
+        return digits.StartsWith("60", StringComparison.Ordinal) ? "0" + digits[2..] : digits;
+    }
+
+    // The file is UTF-8 and CIMB counts widths in bytes, so an accented
+    // letter ("Chloé") would push the header past 137. Anything outside
+    // printable ASCII becomes a space, as in CIMB's salary file.
+    private static string PrintableAscii(string? value) =>
+        string.Join(" ", new string((value ?? string.Empty)
+                .Select(c => c is >= ' ' and <= '~' ? c : ' ').ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     private static string Exactly(string line, int width) =>
         line.Length == width ? line : line.PadRight(width, ' ')[..width];

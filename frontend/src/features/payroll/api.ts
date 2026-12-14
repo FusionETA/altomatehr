@@ -858,6 +858,11 @@ export const downloadPerkesoSkbbkTxt = (runId: string) =>
 export const downloadPcbTxt = (runId: string) =>
   download(`/payroll/runs/${runId}/files/pcb`, "PCB.txt");
 
+// The same CP39 file with CIMB BizChannel's header, for its IRB CP39 upload.
+// Not in the statutory zip: it's the PCB filing again, for a different portal.
+export const downloadPcbCimbTxt = (runId: string) =>
+  download(`/payroll/runs/${runId}/files/pcb-cimb`, "PCB_CIMB.txt");
+
 // The four statutory uploads in one zip. A file that couldn't be produced is
 // left out and its key listed in `skipped` ("epf", "socso-eis",
 // "socso-eis-skbbk", "pcb"); its reason comes from downloading it alone.
@@ -878,6 +883,7 @@ export type CombinableFile =
   | "socso-eis"
   | "socso-eis-skbbk"
   | "pcb"
+  | "pcb-cimb"
   | "summary"
   | "summary-xlsx";
 

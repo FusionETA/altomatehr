@@ -11,6 +11,7 @@ import {
   downloadPayrollSummary,
   downloadPayrollSummaryXlsx,
   downloadPcbDetails,
+  downloadPcbCimbTxt,
   downloadPcbTxt,
   downloadTp1Claims,
   downloadPerkesoSkbbkTxt,
@@ -79,6 +80,9 @@ type Item = {
   // The file's key in the statutory zip, for the four agency uploads that
   // the zip button bundles.
   zipKey?: string;
+  // Another portal's copy of a file above, which only some companies use:
+  // ticked on its own, never by Select all.
+  alternative?: boolean;
 };
 
 // Always offered, whatever the company's payroll bank: the people the bank file
@@ -179,6 +183,16 @@ const ITEMS: Item[] = [
     portal: "LHDN e-PCB",
     download: (runId) => downloadPcbTxt(runId),
     zipKey: "pcb",
+  },
+  {
+    key: "pcb-cimb",
+    group: "STATUTORY",
+    title: "PCB / MTD TXT (CIMB)",
+    description:
+      "The same PCB file for paying through CIMB BizChannel's IRB CP39 upload instead of LHDN e-PCB. Its header carries the Contact phone and Declarant name from Payroll Settings → Form E (LHDN).",
+    portal: "CIMB BizChannel",
+    download: (runId) => downloadPcbCimbTxt(runId),
+    alternative: true,
   },
   {
     key: "tp1-claims",
@@ -644,7 +658,8 @@ function DownloadsModal({ run, onClose }: { run: PayrollRun; onClose: () => void
     }
   }
 
-  const allPicked = picked.size > 0 && picked.size === items.length;
+  const everyday = items.filter((item) => !item.alternative);
+  const allPicked = picked.size > 0 && everyday.every((item) => picked.has(item.key));
 
   return (
     <ModalPortal label={`Download files for ${run.label}`} onClose={onClose}>
@@ -677,11 +692,11 @@ function DownloadsModal({ run, onClose }: { run: PayrollRun; onClose: () => void
             <CheckBox
               checked={allPicked}
               onChange={() =>
-                setPicked(allPicked ? new Set() : new Set(items.map((item) => item.key)))
+                setPicked(allPicked ? new Set() : new Set(everyday.map((item) => item.key)))
               }
               ariaLabel="Select all files"
             />
-            Select all ({items.length})
+            Select all ({everyday.length})
           </label>
           <span className="text-muted-foreground">
             {picked.size > 0 ? `${picked.size} selected` : "none"}
