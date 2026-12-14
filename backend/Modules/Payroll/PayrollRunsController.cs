@@ -250,6 +250,12 @@ public class PayrollRunsController : ControllerBase
     [HttpGet("{id}/files/pcb")]
     public Task<IActionResult> PcbTxt(string id) => File(_statutory.RenderPcbTxtAsync(id));
 
+    // The PCB file above with CIMB BizChannel's header, for its IRB CP39 upload.
+    [RequireScope("payroll:read")]
+    [PayrollRunInScope(IncludeReads = true)]
+    [HttpGet("{id}/files/pcb-cimb")]
+    public Task<IActionResult> PcbCimbTxt(string id) => File(_statutory.RenderPcbCimbTxtAsync(id));
+
     // GET /payroll/runs/{id}/files/statutory — the four files above in one zip.
     //
     // A file that can't be produced is left out and its key named in
@@ -416,7 +422,7 @@ public class PayrollRunsController : ControllerBase
 
     // GET /payroll/runs/month/{year}/{month}/files/{file}?runs=a,b — several of
     // the month's approved runs as ONE statutory file ("epf", "socso-eis",
-    // "socso-eis-skbbk", "pcb"), "statutory" for the four in a zip, or the
+    // "socso-eis-skbbk", "pcb", "pcb-cimb"), "statutory" for the four in a zip, or the
     // payroll summary of those runs ("summary", "summary-xlsx"). For a
     // company that submits some of its runs together. It holds every chosen
     // run's people, so it needs access to all employees, like the month summary.
@@ -431,7 +437,7 @@ public class PayrollRunsController : ControllerBase
         // The payroll summary of the same runs: "summary" (PDF) or "summary-xlsx".
         if (file is "summary" or "summary-xlsx")
             return await File(_statutory.RenderCombinedSummaryAsync(year, month, ids, xlsx: file == "summary-xlsx"));
-        if (!StatutoryFileService.CombinableFiles.Contains(file)) return NotFound();
+        if (!StatutoryFileService.CombinableSingleFiles.Contains(file)) return NotFound();
         return await File(_statutory.RenderCombinedFileAsync(year, month, ids, file));
     }
 

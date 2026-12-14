@@ -855,6 +855,124 @@ public class StatutoryFileTests
         Assert.Contains("E-number", result.Error);
     }
 
+    // ─── CIMB CP39 PCB TXT ──────────────────────────────────────────────
+
+    private static PayrollCompanyInfo CimbCompanyInfo(
+        string? phone = "03-9133 8889", string? declarantName = "HENG TEIK KUNG") => new()
+    {
+        OrganizationId = "org-1",
+        EmployerTin = "E9174709301",
+        Phone = phone,
+        DeclarantName = declarantName,
+    };
+
+    private static StatutoryEmployeeRow CimbRow(string name, string tin, string ic, decimal pcb, string code) =>
+        Row(name: name, incomeTaxNumber: tin, idNumber: ic, employeeCode: code,
+            payslip: Payslip(pcb: pcb, name: name));
+
+    // The October 2026 file Ayu Borneo uploaded to CIMB BizChannel, byte for
+    // byte: same detail rows as LHDN's, a 137-char header with the HQ number
+    // blank and the contact phone and person at the end.
+    [Fact]
+    public void PcbCimbTxt_MatchesTheFileCimbAccepted()
+    {
+        var payload = Payload([
+                CimbRow("ESTHER JOHN", "IG50096807010", "000328121878", 32.05m, "00003"),
+                CimbRow("NUR SAKINAH BINTI SAIT", "IG56422707020", "970920125234", 44.15m, "00004"),
+                CimbRow("NURUL FERAH AIN BINTI TUNGGI", "IG56950905100", "991220126642", 62.25m, "00009"),
+                CimbRow("SHERLYN PINUS", "IG50982102020", "020802120206", 17.50m, "00007"),
+                CimbRow("SYLVERTINUS MERIS", "IG28759455060", "960917126421", 15.25m, "00002"),
+                CimbRow("ZICOCHITO AU", "IG50755427020", "011229120785", 102.95m, "00020"),
+            ],
+            companyInfo: CimbCompanyInfo(), year: 2026, month: 10);
+
+        var expected = string.Join("\r\n",
+            "H          9174709301202610000002741500006000000000000000                                        0391338889     HENG TEIK KUNG           ",
+            "D50096807010ESTHER JOHN                                                             000328121878              000032050000000000003     ",
+            "D56422707020NUR SAKINAH BINTI SAIT                                                  970920125234              000044150000000000004     ",
+            "D56950905100NURUL FERAH AIN BINTI TUNGGI                                            991220126642              000062250000000000009     ",
+            "D50982102020SHERLYN PINUS                                                           020802120206              000017500000000000007     ",
+            "D28759455060SYLVERTINUS MERIS                                                       960917126421              000015250000000000002     ",
+            "D50755427020ZICOCHITO AU                                                            011229120785              000102950000000000020     ",
+            "");
+
+        var result = PcbCp39Txt.RenderCimb(payload);
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(expected, System.Text.Encoding.UTF8.GetString(result.Content!));
+        Assert.Equal("CIBBMY_IRB_CP39_9174709301102026.txt", result.FileName);
+    }
+
+    // Same rows, same totals — only the header differs from LHDN's file.
+    [Fact]
+    public void PcbCimbTxt_KeepsLhdnsDetailRows()
+    {
+        var payload = Payload(companyInfo: CimbCompanyInfo());
+
+        var lhdn = Lines(PcbCp39Txt.Render(payload));
+        var cimb = Lines(PcbCp39Txt.RenderCimb(payload));
+
+        Assert.Equal(lhdn[1..], cimb[1..]);
+        Assert.Equal(lhdn[0][11..57], cimb[0][11..57]);
+    }
+
+    [Theory]
+    [InlineData("+60 3-9133 8889", "0391338889")]
+    [InlineData("603-91338889", "0391338889")]
+    [InlineData("012-345 6789", "0123456789")]
+    public void PcbCimbTxt_WritesThePhoneAsLocalDigits(string stored, string filed)
+    {
+        var header = Lines(PcbCp39Txt.RenderCimb(Payload(companyInfo: CimbCompanyInfo(phone: stored))))[0];
+
+        Assert.Equal(137, header.Length);
+        Assert.Equal(filed.PadRight(15), header[97..112]);
+    }
+
+    [Fact]
+    public void PcbCimbTxt_CutsALongContactNameToItsField()
+    {
+        var header = Lines(PcbCp39Txt.RenderCimb(Payload(
+            companyInfo: CimbCompanyInfo(declarantName: "  Muhammad Hafiz Bin Abdul Rahman  "))))[0];
+
+        Assert.Equal(137, header.Length);
+        Assert.Equal("Muhammad Hafiz Bin Abdul ", header[112..137]);
+    }
+
+    [Theory]
+    [InlineData(null, "HENG TEIK KUNG", "Contact phone")]
+    [InlineData("  ", "HENG TEIK KUNG", "Contact phone")]
+    [InlineData("03-9133 8889", null, "Declarant name")]
+    [InlineData("03-9133 8889", " ", "Declarant name")]
+    public void PcbCimbTxt_RefusesWithoutTheContactDetails(string? phone, string? declarant, string named)
+    {
+        var result = PcbCp39Txt.RenderCimb(Payload(
+            companyInfo: CimbCompanyInfo(phone: phone, declarantName: declarant)));
+
+        Assert.False(result.Ok);
+        Assert.Contains(named, result.Error);
+        Assert.Contains("Form E (LHDN)", result.Error);
+    }
+
+    [Fact]
+    public void PcbCimbTxt_RefusesAPhoneTooLongForItsField()
+    {
+        var result = PcbCp39Txt.RenderCimb(Payload(
+            companyInfo: CimbCompanyInfo(phone: "03-9133 8889 ext 123456")));
+
+        Assert.False(result.Ok);
+        Assert.Contains("Contact phone", result.Error);
+    }
+
+    // LHDN's file doesn't carry them, so it mustn't start needing them.
+    [Fact]
+    public void PcbTxt_DoesNotNeedTheCimbContactDetails()
+    {
+        var result = PcbCp39Txt.Render(Payload(
+            companyInfo: CimbCompanyInfo(phone: null, declarantName: null)));
+
+        Assert.True(result.Ok, result.Error);
+    }
+
     // ─── Readiness ──────────────────────────────────────────────────────
 
     // The previous system's normaliseTaxRef: ASCII letters, whitespace and

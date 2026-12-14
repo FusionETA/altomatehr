@@ -762,6 +762,7 @@ const COMBINABLE: { file: CombinableFile; title: string; hint: string }[] = [
   { file: "socso-eis", title: "SOCSO + EIS TXT (v1)", hint: "PERKESO ASSIST, periods before Jun 2026." },
   { file: "socso-eis-skbbk", title: "SOCSO + EIS + SKBBK TXT (ASSIST 2.0)", hint: "PERKESO ASSIST 2.0, from Jun 2026." },
   { file: "pcb", title: "PCB / MTD TXT (CP39)", hint: "LHDN e-PCB." },
+  { file: "pcb-cimb", title: "PCB / MTD TXT (CIMB)", hint: "CIMB BizChannel IRB CP39 upload." },
   { file: "summary", title: "Payroll summary (PDF)", hint: "The same runs' summary, to check against the files above." },
   { file: "summary-xlsx", title: "Payroll summary (Excel)", hint: "The same summary as a workbook." },
 ];

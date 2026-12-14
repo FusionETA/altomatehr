@@ -11,6 +11,7 @@ import {
   downloadPayrollSummary,
   downloadPayrollSummaryXlsx,
   downloadPcbDetails,
+  downloadPcbCimbTxt,
   downloadPcbTxt,
   downloadTp1Claims,
   downloadPerkesoSkbbkTxt,
@@ -179,6 +180,15 @@ const ITEMS: Item[] = [
     portal: "LHDN e-PCB",
     download: (runId) => downloadPcbTxt(runId),
     zipKey: "pcb",
+  },
+  {
+    key: "pcb-cimb",
+    group: "STATUTORY",
+    title: "PCB / MTD TXT (CIMB)",
+    description:
+      "The same PCB file for paying through CIMB BizChannel's IRB CP39 upload instead of LHDN e-PCB. Its header carries the Contact phone and Declarant name from Payroll Settings → Form E (LHDN).",
+    portal: "CIMB BizChannel",
+    download: (runId) => downloadPcbCimbTxt(runId),
   },
   {
     key: "tp1-claims",

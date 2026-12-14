@@ -98,6 +98,9 @@ public class StatutoryFileService : IStatutoryFileService
     public async Task<StatutoryFileResult> RenderPcbTxtAsync(string runId) =>
         await RenderAsync(runId, PcbCp39Txt.Render);
 
+    public async Task<StatutoryFileResult> RenderPcbCimbTxtAsync(string runId) =>
+        await RenderAsync(runId, PcbCp39Txt.RenderCimb);
+
     public async Task<PayrollRunReadiness.Result?> GetReadinessAsync(string runId)
     {
         var payload = await LoadAsync(runId);
@@ -162,6 +165,11 @@ public class StatutoryFileService : IStatutoryFileService
     // The files that can be combined, by their zip keys.
     public static readonly string[] CombinableFiles = ["epf", "socso-eis", "socso-eis-skbbk", "pcb"];
 
+    // What can be downloaded combined on its own: the above, plus the CIMB
+    // copy of the PCB file. That one stays out of the zips — it is the same
+    // filing as "pcb", for a different portal, and only some companies use it.
+    public static readonly string[] CombinableSingleFiles = [.. CombinableFiles, "pcb-cimb"];
+
     private sealed record CombinedPayload(
         StatutoryRunPayload Payload,
         IReadOnlyDictionary<string, IReadOnlyList<Entities.PayslipLineItem>> LineItems,
@@ -170,7 +178,7 @@ public class StatutoryFileService : IStatutoryFileService
     public async Task<StatutoryFileResult> RenderCombinedFileAsync(
         int year, int month, IReadOnlyList<string> runIds, string file)
     {
-        if (!CombinableFiles.Contains(file, StringComparer.Ordinal)) return NotFound();
+        if (!CombinableSingleFiles.Contains(file, StringComparer.Ordinal)) return NotFound();
         var (combined, refused) = await LoadCombinedAsync(year, month, runIds);
         return refused ?? RenderCombined(file, combined!);
     }
@@ -201,6 +209,7 @@ public class StatutoryFileService : IStatutoryFileService
             "socso-eis" => PerkesoContributionTxt.Render(combined.Payload, PerkesoLayout.SocsoEis, combined.LineItems),
             "socso-eis-skbbk" => PerkesoContributionTxt.Render(combined.Payload, PerkesoLayout.SocsoEisSkbbk, combined.LineItems),
             "pcb" => PcbCp39Txt.Render(combined.Payload),
+            "pcb-cimb" => PcbCp39Txt.RenderCimb(combined.Payload),
             _ => NotFound(),
         };
         return CombinedTagged(result, combined.Runs);
