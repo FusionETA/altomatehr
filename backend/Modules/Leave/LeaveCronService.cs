@@ -1,6 +1,7 @@
 using AltomateHR.Api.Modules.Employees;
 using AltomateHR.Api.Modules.Leave.Entities;
 using AltomateHR.Api.Modules.Policies;
+using AltomateHR.Api.Modules.Policies.Entities;
 
 namespace AltomateHR.Api.Modules.Leave;
 
@@ -95,8 +96,8 @@ public class LeaveCronService : ILeaveCronService
         var prevRows = (await _entitlements.GetByYearAsync(prevYear))
             .ToDictionary(r => (r.EmployeeId, r.LeaveTypeId));
         var existing = (await _entitlements.GetByYearAsync(targetYear))
-            .Select(r => (r.EmployeeId, r.LeaveTypeId))
-            .ToHashSet();
+            .GroupBy(r => (r.EmployeeId, r.LeaveTypeId))
+            .ToDictionary(g => g.Key, g => g.First());
         // Keyed by org too: the cron spans tenants, and one person can hold a
         // profile in more than one company.
         var profileJoinDates = _profiles is null
@@ -107,6 +108,7 @@ public class LeaveCronService : ILeaveCronService
 
         var created = 0;
         var skipped = 0;
+        var toppedUp = 0;
 
         foreach (var member in members)
         {
@@ -118,13 +120,31 @@ public class LeaveCronService : ILeaveCronService
             foreach (var type in ctx.TypesById.Values.Where(
                          t => !t.IsArchived && t.OrganizationId == member.OrganizationId))
             {
-                if (existing.Contains((member.UserId, type.Id)))
+                prevRows.TryGetValue((member.UserId, type.Id), out var prev);
+
+                if (existing.TryGetValue((member.UserId, type.Id), out var opened))
                 {
                     skipped++;                  // already opened — idempotent re-run
+                    // Opened early (leave booked ahead, or an admin set next
+                    // year's days in advance): it was opened before last year
+                    // closed, so it has no carry-forward yet. Add it once —
+                    // a row that has any carried days, or an expiry, has it.
+                    if (type.CarryForward && prev is not null
+                        && opened.CarriedDays == 0 && opened.CarriedExpiresAt is null && !opened.CarriedExpired)
+                    {
+                        var openedMethod = ctx.Resolve(member.OrganizationId, member.UserId, type, opened.AccrualMethod);
+                        var (carry, expires) = CarryForward(type, prev, openedMethod, ctx, targetYear);
+                        if (carry > 0)
+                        {
+                            opened.CarriedDays = carry;
+                            opened.CarriedExpiresAt = expires;
+                            opened.UpdatedAt = now;
+                            toppedUp++;
+                        }
+                    }
                     continue;
                 }
 
-                prevRows.TryGetValue((member.UserId, type.Id), out var prev);
 
                 // Policy / type figure, lifted to the Employment Act minimum for
                 // their completed years of service on 1 January of the new year.
@@ -157,7 +177,7 @@ public class LeaveCronService : ILeaveCronService
             }
         }
 
-        if (created > 0) await _entitlements.SaveAsync();
+        if (created > 0 || toppedUp > 0) await _entitlements.SaveAsync();
         return new RolloverResult(true, created, skipped, targetYear);
     }
 
@@ -218,8 +238,8 @@ public class LeaveCronService : ILeaveCronService
             .GroupBy(e => (e.PolicyId, e.LeaveTypeId))
             .ToDictionary(g => g.Key, g => g.First().AccrualMethod);
         var policyDays = policyRows
-            .GroupBy(e => (e.PolicyId, e.LeaveTypeId))
-            .ToDictionary(g => g.Key, g => g.Select(e => (e.EffectiveFromYear, e.DefaultDays)).ToList());
+            .GroupBy(e => e.PolicyId)
+            .ToDictionary(g => g.Key, g => g.ToList());
 
         // Used days come from APPROVED applications rather than a denormalised
         // column, so they can never drift out of step with the applications.
@@ -235,7 +255,7 @@ public class LeaveCronService : ILeaveCronService
         Dictionary<string, LeaveType> TypesById,
         Dictionary<(string OrganizationId, string UserId), string?> PolicyByEmployee,
         Dictionary<(string, string), LeaveAccrualMethod?> PolicyMethods,
-        Dictionary<(string, string), List<(int? FromYear, double Days)>> PolicyDays,
+        Dictionary<string, List<PolicyLeaveEntitlement>> PolicyDays,
         Dictionary<(string, string), double> Used)
     {
         public double UsedDays(string employeeId, string leaveTypeId) =>
@@ -263,10 +283,19 @@ public class LeaveCronService : ILeaveCronService
         {
             var policyId = PolicyByEmployee.GetValueOrDefault((organizationId, employeeId));
             if (policyId is not null
-                && PolicyDays.TryGetValue((policyId, type.Id), out var figures)
-                && LeaveDaysSchedule.Pick(figures, year) is { } days)
+                && PolicyDays.TryGetValue(policyId, out var rows)
+                && PolicyFor(policyId, rows, year).TryGetValue(type.Id, out var days))
                 return days;
             return LeaveDaysSchedule.ForYear(type, year);
+        }
+
+        // A policy's set for a year, resolved once per (policy, year).
+        private readonly Dictionary<(string, int), IReadOnlyDictionary<string, double>> _sets = [];
+        private IReadOnlyDictionary<string, double> PolicyFor(string policyId, List<PolicyLeaveEntitlement> rows, int year)
+        {
+            if (!_sets.TryGetValue((policyId, year), out var set))
+                _sets[(policyId, year)] = set = LeaveDaysSchedule.PolicyDaysForYear(rows, year);
+            return set;
         }
     }
 }

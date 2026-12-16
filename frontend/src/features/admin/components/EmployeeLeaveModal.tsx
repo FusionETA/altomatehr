@@ -25,6 +25,7 @@ import {
 import { ApplyOnBehalfModal } from "./ApplyOnBehalfModal";
 import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import { Skeleton } from "@/shared/components/Skeleton";
+import { currentLeaveYear } from "@/features/leave/lib/leave-days-changes";
 
 const CARD = "rounded-[22px] border border-border/70 bg-card/70 p-5";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -36,7 +37,7 @@ function message(err: unknown, fallback: string) {
 export function EmployeeLeaveModal({
   employee,
   types,
-  year,
+  year: pageYear,
   onClose,
   onBalancesUpdated,
 }: {
@@ -46,7 +47,16 @@ export function EmployeeLeaveModal({
   onClose: () => void;
   onBalancesUpdated: (employeeId: string, balances: LeaveBalance[]) => void;
 }) {
+  // Year tabs: the year the Balances page is on, this year and next — so an
+  // admin can set someone's whole set of days for next year ahead of time.
+  const thisYear = currentLeaveYear();
+  const yearTabs = [...new Set([pageYear, thisYear, thisYear + 1])].sort((a, b) => a - b);
+  const [year, setYear] = useState(pageYear);
   const [balances, setBalances] = useState<LeaveBalance[]>(employee.balances);
+  const [loadingYear, setLoadingYear] = useState(false);
+  // leaveTypeId -> what the admin has typed for this year (the whole set is saved at once).
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [savingSet, setSavingSet] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyTypeId, setBusyTypeId] = useState<string | null>(null);
   const [seeding, setSeeding] = useState(false);
@@ -73,22 +83,71 @@ export function EmployeeLeaveModal({
     return balances.find((b) => b.leaveTypeId === typeId);
   }
 
-  async function refreshBalances() {
-    const result = await getEmployeeLeaveBalances(employee.userId, year);
+  async function refreshBalances(forYear = year) {
+    const result = await getEmployeeLeaveBalances(employee.userId, forYear);
     setBalances(result.data);
-    onBalancesUpdated(employee.userId, result.data);
+    // The Balances grid behind this shows the page's year only.
+    if (forYear === pageYear) onBalancesUpdated(employee.userId, result.data);
   }
 
-  async function handleSave(typeId: string, entitledDays: number, accrualMethod: LeaveAccrualMethod | null) {
-    setBusyTypeId(typeId);
+  async function switchYear(next: number) {
+    if (next === year) return;
+    setYear(next);
+    setError(null);
+    setLoadingYear(true);
+    try {
+      await refreshBalances(next);
+    } catch (e) {
+      setError(message(e, `Could not load ${next}.`));
+    } finally {
+      setLoadingYear(false);
+    }
+  }
+
+  // The drafts follow what is stored whenever the balances reload.
+  useEffect(() => {
+    setDrafts(
+      Object.fromEntries(
+        balances.map((b) => [
+          b.leaveTypeId,
+          { days: String(b.entitlementDays), method: (b.accrualMethod as LeaveAccrualMethod) ?? "LUMP_SUM" },
+        ]),
+      ),
+    );
+  }, [balances]);
+
+  const isAnnualType = (t: LeaveType) => t.code.toUpperCase() === "ANNUAL";
+
+  // The year's whole set in one go: every leave type whose days (or, for
+  // annual leave, accrual) the admin changed. Unchanged ones aren't written,
+  // so a year not opened yet keeps following the policy for them.
+  async function handleSaveSet() {
+    const changed = shownTypes.filter((t) => {
+      const d = drafts[t.id];
+      const b = balanceFor(t.id);
+      if (!d) return false;
+      if (!b) return d.days.trim() !== "";
+      return Number(d.days) !== b.entitlementDays || (isAnnualType(t) && d.method !== b.accrualMethod);
+    });
+    if (changed.length === 0) return;
+    setSavingSet(true);
     setError(null);
     try {
-      await setLeaveEntitlement(employee.userId, typeId, { entitledDays, accrualMethod }, year);
+      for (const t of changed) {
+        const d = drafts[t.id];
+        await setLeaveEntitlement(
+          employee.userId,
+          t.id,
+          { entitledDays: Number(d.days) || 0, accrualMethod: isAnnualType(t) ? d.method : null },
+          year,
+        );
+      }
       await refreshBalances();
     } catch (e) {
-      setError(message(e, "Could not save this entitlement."));
+      setError(message(e, `Could not save the ${year} entitlements.`));
+      await refreshBalances().catch(() => undefined);
     } finally {
-      setBusyTypeId(null);
+      setSavingSet(false);
     }
   }
 
@@ -213,9 +272,29 @@ export function EmployeeLeaveModal({
         </div>
 
         <section className={`mt-4 ${CARD}`}>
+          <div role="tablist" className="mb-3 flex flex-wrap gap-2">
+            {yearTabs.map((y) => (
+              <button
+                key={y}
+                type="button"
+                role="tab"
+                aria-selected={y === year}
+                disabled={loadingYear || savingSet}
+                onClick={() => switchYear(y)}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                  y === year
+                    ? "bg-primary text-primary-foreground"
+                    : "border border-border/60 bg-card text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {y}
+                {y === thisYear + 1 ? <span className="ml-1 opacity-75">· next year</span> : null}
+              </button>
+            ))}
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              Entitlements
+              Entitlements — {year}
             </p>
             {anyUnopened ? (
               <button
@@ -230,18 +309,40 @@ export function EmployeeLeaveModal({
             ) : null}
           </div>
 
+          {year > thisYear ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Setting {year} now opens just the leave types you change; the rest are opened from the policy at the
+              January rollover, which also adds any days carried forward from {year - 1}.
+            </p>
+          ) : null}
+
           <div className="mt-3 space-y-3">
-            {shownTypes.map((type) => (
-              <EntitlementRow
-                key={type.id}
-                type={type}
-                balance={balanceFor(type.id)}
-                busy={busyTypeId === type.id}
-                onSave={(days, method) => handleSave(type.id, days, method)}
-                onReset={() => handleReset(type.id)}
-              />
-            ))}
+            {loadingYear ? (
+              <Skeleton className="h-16 w-full" />
+            ) : (
+              shownTypes.map((type) => (
+                <EntitlementRow
+                  key={type.id}
+                  type={type}
+                  balance={balanceFor(type.id)}
+                  draft={drafts[type.id] ?? { days: String(type.defaultDays), method: "LUMP_SUM" }}
+                  busy={busyTypeId === type.id || savingSet}
+                  onChange={(d) => setDrafts((m) => ({ ...m, [type.id]: d }))}
+                  onReset={() => handleReset(type.id)}
+                />
+              ))
+            )}
           </div>
+
+          <button
+            type="button"
+            disabled={savingSet || loadingYear}
+            onClick={handleSaveSet}
+            className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-sm transition hover:opacity-90 disabled:opacity-50"
+          >
+            {savingSet ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : null}
+            Save {year} entitlements
+          </button>
         </section>
 
         <section className={`mt-4 ${CARD}`}>
@@ -339,29 +440,26 @@ export function EmployeeLeaveModal({
   );
 }
 
+type Draft = { days: string; method: LeaveAccrualMethod };
+
 function EntitlementRow({
   type,
   balance,
+  draft,
   busy,
-  onSave,
+  onChange,
   onReset,
 }: {
   type: LeaveType;
   balance: LeaveBalance | undefined;
+  draft: Draft;
   busy: boolean;
-  onSave: (entitledDays: number, accrualMethod: LeaveAccrualMethod | null) => void;
+  onChange: (draft: Draft) => void;
   onReset: () => void;
 }) {
   const isAnnual = type.code.toUpperCase() === "ANNUAL";
-  const [days, setDays] = useState(String(balance?.entitlementDays ?? type.defaultDays));
-  const [method, setMethod] = useState<LeaveAccrualMethod>(
-    (balance?.accrualMethod as LeaveAccrualMethod) ?? "LUMP_SUM",
-  );
-
-  useEffect(() => {
-    setDays(String(balance?.entitlementDays ?? type.defaultDays));
-    if (balance?.accrualMethod) setMethod(balance.accrualMethod as LeaveAccrualMethod);
-  }, [balance?.entitlementDays, balance?.accrualMethod, type.defaultDays]);
+  const days = draft.days;
+  const method = draft.method;
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl bg-surface-low p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -394,12 +492,13 @@ function EntitlementRow({
           type="number"
           min="0"
           step="0.5"
+          aria-label={`${type.name} days`}
           value={days}
-          onChange={(e) => setDays(e.target.value)}
+          onChange={(e) => onChange({ ...draft, days: e.target.value })}
           className="h-10 w-24 rounded-xl border border-border bg-card px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         />
         {isAnnual ? (
-          <Select value={method} onValueChange={(v) => setMethod(v as LeaveAccrualMethod)}>
+          <Select value={method} onValueChange={(v) => onChange({ ...draft, method: v as LeaveAccrualMethod })}>
             <SelectTrigger className="h-10 w-[140px]">
               <SelectValue />
             </SelectTrigger>
@@ -409,15 +508,6 @@ function EntitlementRow({
             </SelectContent>
           </Select>
         ) : null}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onSave(Number(days) || 0, isAnnual ? method : null)}
-          className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition hover:opacity-90 disabled:opacity-50"
-        >
-          {busy ? <LoaderCircle className="h-3 w-3 animate-spin" /> : null}
-          Save
-        </button>
         <button
           type="button"
           disabled={busy}

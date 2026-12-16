@@ -336,8 +336,9 @@ public class FahCompanyChanges : IFahCompanyChanges
         return null;
     }
 
-    // Given days replace the starting point's for that leave type — its dated
-    // changes included, so "18 days" means 18 in every year.
+    // Given days replace the starting point's for that leave type in every
+    // year's set (the base and each "from year" set), so "18 days" means 18
+    // in every year.
     private static string? ApplyLeaveDays(List<FahLeaveDays> days, List<FahLeaveDaysChange> changes, JsonElement leave)
     {
         if (leave.ValueKind == JsonValueKind.Null) return null;
@@ -349,8 +350,12 @@ public class FahCompanyChanges : IFahCompanyChanges
                 return "Each of leaveDays needs a leaveType name and a number of days.";
             if (n is < 0 or > 366) return $"{n} days of {type} a year isn't possible.";
             days.RemoveAll(x => Same(x.LeaveType, type));
-            changes.RemoveAll(x => Same(x.LeaveType, type));
             days.Add(new FahLeaveDays(type, n));
+            foreach (var year in changes.Select(c => c.FromYear).Distinct().ToList())
+            {
+                changes.RemoveAll(x => x.FromYear == year && Same(x.LeaveType, type));
+                changes.Add(new FahLeaveDaysChange(type, year, n));
+            }
         }
         return null;
     }

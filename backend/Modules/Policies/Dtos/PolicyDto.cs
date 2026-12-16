@@ -10,9 +10,10 @@ public class PolicyLeaveEntitlementDto
     public double DefaultDays { get; set; }
 }
 
-// A dated change to the policy's figure for a leave type: DefaultDays from
-// FromYear on. Allowed with or without a base figure — without one, earlier
-// years use the leave type's own figure.
+// One leave type's days in the policy's set from FromYear. The rows sharing a
+// FromYear are that year's whole set: it applies from FromYear until a later
+// set, and a leave type left out of it uses the leave type's own days from
+// that year (not the policy's earlier figure).
 public class PolicyLeaveEntitlementChangeDto
 {
     [Required]
@@ -79,7 +80,7 @@ public class PolicyDto
     public bool Temporary { get; set; }
     // Base figures, one per leave type the policy overrides.
     public List<PolicyLeaveEntitlementDto> LeaveEntitlements { get; set; } = [];
-    // Dated changes ("from 2027: 14 days"), by leave type then year.
+    // Later years' sets ("from 2027"), one row per leave type in each set.
     public List<PolicyLeaveEntitlementChangeDto> LeaveEntitlementChanges { get; set; } = [];
 }
 
@@ -131,8 +132,8 @@ public class SavePolicyDto
 
     public List<PolicyLeaveEntitlementDto> LeaveEntitlements { get; set; } = [];
 
-    // Dated changes. Null (or left out) = keep the policy's changes as they
-    // are; a list replaces them. A new change must start next year or later;
-    // one whose year has started can have its days edited but not be removed.
+    // Later years' sets. Null (or left out) = keep them as they are; a list
+    // replaces them. A new set must start next year or later; a set whose
+    // year has started can be edited but not removed (keep at least one row).
     public List<PolicyLeaveEntitlementChangeDto>? LeaveEntitlementChanges { get; set; }
 }

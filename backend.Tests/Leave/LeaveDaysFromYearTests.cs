@@ -57,24 +57,26 @@ public class LeaveDaysFromYearTests : IDisposable
     }
 
     [Fact]
-    public void APolicyChangeWithoutABase_LeavesEarlierYearsToTheType()
+    public void APolicysYearSet_AppliesAsAWhole()
     {
         PolicyLeaveEntitlement[] rows =
         [
-            new() { LeaveTypeId = "t-al", EffectiveFromYear = 2027, DefaultDays = 14 },
-            new() { LeaveTypeId = "t-mc", DefaultDays = 20 },
-            new() { LeaveTypeId = "t-mc", EffectiveFromYear = 2028, DefaultDays = 22 },
+            new() { LeaveTypeId = "t-mc", DefaultDays = 20 },                              // base set
+            new() { LeaveTypeId = "t-al", EffectiveFromYear = 2027, DefaultDays = 14 },    // 2027 set: AL only
+            new() { LeaveTypeId = "t-mc", EffectiveFromYear = 2028, DefaultDays = 22 },    // 2028 set: MC only
         ];
 
         var in2026 = LeaveDaysSchedule.PolicyDaysForYear(rows, 2026);
         var in2027 = LeaveDaysSchedule.PolicyDaysForYear(rows, 2027);
         var in2028 = LeaveDaysSchedule.PolicyDaysForYear(rows, 2028);
 
-        Assert.False(in2026.ContainsKey("t-al"));          // the type's own figure
+        Assert.Equal(["t-mc"], in2026.Keys);              // AL: the type's own figure
         Assert.Equal(20, in2026["t-mc"]);
-        Assert.Equal(14, in2027["t-al"]);
-        Assert.Equal(20, in2027["t-mc"]);
+        Assert.Equal(["t-al"], in2027.Keys);              // MC left blank in 2027: the type's own,
+        Assert.Equal(14, in2027["t-al"]);                 // not the base set's 20
+        Assert.Equal(["t-mc"], in2028.Keys);
         Assert.Equal(22, in2028["t-mc"]);
+        Assert.Equal(22, LeaveDaysSchedule.PolicyDaysForYear(rows, 2040)["t-mc"]);   // a set lasts until the next
     }
 
     [Fact]
@@ -194,6 +196,22 @@ public class LeaveDaysFromYearTests : IDisposable
         var edited = await Policies(In2028).UpdateAsync("pol-1", PolicyWith(12, (2027, 15)));
         Assert.True(edited.Ok, edited.Error);
         Assert.Equal(15, (await Policies(In2028).GetLeaveEntitlementsAsync("usr-1", 2028))["t-al"]);
+    }
+
+    [Fact]
+    public async Task InAStartedSet_ATypeCanBeBlanked_ButTheSetCantBeRemoved()
+    {
+        var both = PolicyWith(12, (2027, 14));
+        both.LeaveEntitlementChanges!.Add(new() { LeaveTypeId = "t-mc", FromYear = 2027, DefaultDays = 20 });
+        Assert.True((await Policies(In2026).UpdateAsync("pol-1", both)).Ok);
+
+        // 2028: the 2027 set has started. Blanking MC in it is an edit…
+        var edited = await Policies(In2028).UpdateAsync("pol-1", PolicyWith(12, (2027, 14)));
+        Assert.True(edited.Ok, edited.Error);
+        // …emptying it is removing it.
+        var removed = await Policies(In2028).UpdateAsync("pol-1", PolicyWith(12));
+        Assert.False(removed.Ok);
+        Assert.Contains("from 2027 have already started", removed.Error);
     }
 
     [Fact]

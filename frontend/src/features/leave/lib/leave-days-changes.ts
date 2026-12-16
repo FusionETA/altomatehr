@@ -1,10 +1,9 @@
-// Leave-day figures dated "from year Y" — the frontend half of the backend's
-// LeaveDaysSchedule. A leave type (and a policy, per leave type) has a BASE
-// figure plus optional changes; a year uses the latest change that has
-// started, else the base. Rules the server enforces:
-//   - a NEW change starts next year or later (this year is changed by editing
-//     the figure itself, as before);
-//   - a change whose year has started can't be removed, only have its days edited.
+// Leave days in whole per-year SETS — the frontend half of the backend's
+// LeaveDaysSchedule. The base set, plus sets "from 2027", …; a year uses the
+// latest set that has started by it, else the base. Rules the server enforces:
+//   - a NEW year's set starts next year or later (this year is changed by
+//     editing the days in force, as before);
+//   - a set whose year has started can't be removed, only have its days edited.
 
 export type LeaveDaysChange = { fromYear: number; defaultDays: number };
 
@@ -15,29 +14,26 @@ export function currentLeaveYear(now = new Date()): number {
   return Number(yearInMalaysia.format(now));
 }
 
-/** Has this change's year already started? Then it can't be removed. */
-export function hasStarted(change: LeaveDaysChange, year = currentLeaveYear()): boolean {
-  return change.fromYear <= year;
-}
-
 /** The figure a year gets: the latest change that has started by it, else the base. */
 export function daysForYear(baseDays: number, changes: LeaveDaysChange[], year: number): number {
   const started = changes.filter((c) => c.fromYear <= year).sort((a, b) => b.fromYear - a.fromYear);
   return started[0]?.defaultDays ?? baseDays;
 }
 
-const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
-
-/** "12 days · from 2027: 14 days". `base` may be a label ("Type default") instead of a number. */
-export function formatDaysSchedule(base: number | string, changes: LeaveDaysChange[]): string {
-  const head = typeof base === "number" ? days(base) : base;
-  const tail = [...changes]
-    .sort((a, b) => a.fromYear - b.fromYear)
-    .map((c) => `from ${c.fromYear}: ${days(c.defaultDays)}`);
-  return [head, ...tail].join(" · ");
+/** Which year set applies to `year`: the latest from-year <= year, else null (the base set). */
+export function setInForce(years: number[], year = currentLeaveYear()): number | null {
+  const started = years.filter((y) => y <= year);
+  return started.length ? Math.max(...started) : null;
 }
 
-/** The latest change that has started — the figure in force now — if any. */
-export function changeInForce(changes: LeaveDaysChange[], year = currentLeaveYear()): LeaveDaysChange | undefined {
-  return [...changes].filter((c) => c.fromYear <= year).sort((a, b) => b.fromYear - a.fromYear)[0];
+/** Tab label for a year set: "From 2027"; the base set is "Up to 2026" once a later set exists. */
+export function setLabel(year: number | null, years: number[]): string {
+  if (year !== null) return `From ${year}`;
+  return years.length ? `Up to ${Math.min(...years) - 1}` : "Every year";
+}
+
+/** A year inside the base set's span, for showing what it gives. */
+export function baseSpanYear(years: number[], year = currentLeaveYear()): number {
+  const first = years.length ? Math.min(...years) : Infinity;
+  return first <= year ? first - 1 : year;
 }
