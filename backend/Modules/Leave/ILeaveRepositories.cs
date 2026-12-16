@@ -9,6 +9,9 @@ public interface ILeaveTypeRepository
     Task<LeaveType?> GetByCodeAsync(string code);
     Task<LeaveType> AddAsync(LeaveType type);
     Task UpdateAsync(LeaveType type);
+    // Replaces the type's dated day changes with `changes` (and its loaded
+    // DaysChanges with them).
+    Task ReplaceDaysChangesAsync(LeaveType type, IEnumerable<LeaveTypeDaysChange> changes);
 }
 
 // Entitlement rows are read by the CRONS, which run unauthenticated — so the

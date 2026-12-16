@@ -49,18 +49,22 @@ public interface IPolicyService
             new Dictionary<string, EmployeePolicy>(StringComparer.Ordinal));
     // Whether attendance geofence enforcement applies to this employee.
     Task<bool> RequiresGeofenceAsync(string employeeId);
-    // Per-leave-type entitlement overrides for the employee's policy.
-    Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId);
+    // Per-leave-type entitlement overrides for the employee's policy, as they
+    // stand for leave year `year` (the policy's dated changes resolved —
+    // LeaveDaysSchedule). A type absent from the result has no policy figure
+    // for that year: the leave type's own applies.
+    Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId, int year);
     // Same, for MANY employees at once. Each distinct policy is loaded once, so
     // the org-wide balances grid costs a handful of queries instead of 2 per head.
     Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>>
-        GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds);
+        GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds, int year);
 
     // Every policy in EVERY org — for the tenant-spanning attendance sweep,
     // which runs with no request context.
     Task<IReadOnlyList<EmployeePolicy>> GetAllAcrossOrgsAsync();
 
     // The raw policy-level leave entitlement rows, for the leave cron's bulk read.
+    // Dated: resolve a year's figures with LeaveDaysSchedule.PolicyDaysForYear.
     Task<IReadOnlyList<PolicyLeaveEntitlement>> GetAllPolicyEntitlementsAsync();
 }
 

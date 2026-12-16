@@ -3,7 +3,9 @@ import { apiGet, apiPost, apiPut } from "@/shared/lib/api-client";
 export type SalaryType = "HOURLY" | "MONTHLY";
 export type OtMethod = "CASH" | "TIME_BANK";
 
+// The policy's base figure for a leave type, and its dated changes ("from 2027: 14").
 export type PolicyLeaveEntitlement = { leaveTypeId: string; defaultDays: number };
+export type PolicyLeaveEntitlementChange = { leaveTypeId: string; fromYear: number; defaultDays: number };
 
 export type Policy = {
   id: string;
@@ -42,6 +44,7 @@ export type Policy = {
   overtimeRates: PolicyOvertimeRate[];
   otSalaryThreshold: number | null;
   leaveEntitlements: PolicyLeaveEntitlement[];
+  leaveEntitlementChanges: PolicyLeaveEntitlementChange[];
 };
 
 export type SavePolicy = {
@@ -75,6 +78,8 @@ export type SavePolicy = {
   overtimeRates: PolicyOvertimeRate[];
   otSalaryThreshold: number | null;
   leaveEntitlements: PolicyLeaveEntitlement[];
+  // Omit to leave the policy's dated changes as they are; a list replaces them.
+  leaveEntitlementChanges?: PolicyLeaveEntitlementChange[];
 };
 
 // A policy's take on one of the company's own overtime types.

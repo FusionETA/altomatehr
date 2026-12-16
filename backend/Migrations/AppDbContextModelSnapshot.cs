@@ -2298,6 +2298,41 @@ namespace AltomateHR.Api.Migrations
                     b.ToTable("LeaveTypes");
                 });
 
+            modelBuilder.Entity("AltomateHR.Api.Modules.Leave.Entities.LeaveTypeDaysChange", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<double>("Days")
+                        .HasColumnType("double");
+
+                    b.Property<int>("FromYear")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LeaveTypeId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("OrganizationId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LeaveTypeId", "FromYear")
+                        .IsUnique();
+
+                    b.ToTable("LeaveTypeDaysChanges");
+                });
+
             modelBuilder.Entity("AltomateHR.Api.Modules.NotificationSettings.Entities.NotificationSetting", b =>
                 {
                     b.Property<string>("Id")
@@ -4375,6 +4410,9 @@ namespace AltomateHR.Api.Migrations
                     b.Property<double>("DefaultDays")
                         .HasColumnType("double");
 
+                    b.Property<int?>("EffectiveFromYear")
+                        .HasColumnType("int");
+
                     b.Property<string>("LeaveTypeId")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -4395,7 +4433,7 @@ namespace AltomateHR.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PolicyId", "LeaveTypeId")
+                    b.HasIndex("PolicyId", "LeaveTypeId", "EffectiveFromYear")
                         .IsUnique();
 
                     b.ToTable("PolicyLeaveEntitlements");
@@ -5117,6 +5155,20 @@ namespace AltomateHR.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("XeroOwnerSettings");
+                });
+
+            modelBuilder.Entity("AltomateHR.Api.Modules.Leave.Entities.LeaveTypeDaysChange", b =>
+                {
+                    b.HasOne("AltomateHR.Api.Modules.Leave.Entities.LeaveType", null)
+                        .WithMany("DaysChanges")
+                        .HasForeignKey("LeaveTypeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AltomateHR.Api.Modules.Leave.Entities.LeaveType", b =>
+                {
+                    b.Navigation("DaysChanges");
                 });
 #pragma warning restore 612, 618
         }

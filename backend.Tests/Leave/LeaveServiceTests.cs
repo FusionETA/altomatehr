@@ -537,6 +537,98 @@ public class LeaveServiceTests
         Assert.Equal(14, al.RemainingDays);
     }
 
+    // ── dated leave days ("from next year") ────────────────────────
+    [Fact]
+    public async Task GetBalancesAsync_AnUnopenedYear_UsesThatYearsFigure()
+    {
+        var type = MakeType("t-al", "AL", 12);
+        type.DaysChanges = [new() { FromYear = Year + 1, Days = 14 }];
+        var service = MakeService(types: [type]);
+
+        Assert.Equal(12, (await service.GetBalancesAsync("usr-emp", Year)).Single().EntitlementDays);
+        Assert.Equal(14, (await service.GetBalancesAsync("usr-emp", Year + 1)).Single().EntitlementDays);
+    }
+
+    [Fact]
+    public async Task GetBalancesAsync_APolicyChangeFromNextYear_DoesNotMoveThisYear()
+    {
+        var policy = new FakePolicyService(
+        [
+            new PolicyLeaveEntitlement { LeaveTypeId = "t-al", DefaultDays = 12 },
+            new PolicyLeaveEntitlement { LeaveTypeId = "t-al", EffectiveFromYear = Year + 1, DefaultDays = 14 },
+        ]);
+        var service = MakeService(types: [MakeType("t-al", "AL", 10)], policy: policy);
+
+        var thisYear = (await service.GetBalancesAsync("usr-emp", Year)).Single();
+        var nextYear = (await service.GetBalancesAsync("usr-emp", Year + 1)).Single();
+
+        Assert.False(thisYear.IsOpened);
+        Assert.Equal(12, thisYear.EntitlementDays);
+        Assert.Equal(14, nextYear.EntitlementDays);
+        // The org-wide grid resolves the same way.
+        var grid = (await service.GetOrgBalancesAsync(Year + 1)).Single(r => r.UserId == "usr-emp");
+        Assert.Equal(14, grid.Balances.Single().EntitlementDays);
+    }
+
+    [Fact]
+    public async Task GetBalancesAsync_AStoredRow_IsNotMovedByAChange()
+    {
+        var row = new LeaveEntitlement
+        {
+            EmployeeId = "usr-emp", LeaveTypeId = "t-al", Year = Year + 1,
+            EntitledDays = 12, AccruedDays = 12,
+        };
+        var type = MakeType("t-al", "AL", 12);
+        type.DaysChanges = [new() { FromYear = Year + 1, Days = 14 }];
+        var service = MakeService(types: [type], entitlementRows: [row]);
+
+        Assert.Equal(12, (await service.GetBalancesAsync("usr-emp", Year + 1)).Single().EntitlementDays);
+    }
+
+    [Fact]
+    public async Task SeedAndReset_UseTheFigureForTheRowsYear()
+    {
+        var type = MakeType("t-al", "AL", 12);
+        type.DaysChanges = [new() { FromYear = Year + 1, Days = 14 }];
+        var rows = new List<LeaveEntitlement>();
+        var service = MakeService(types: [type], entitlementRows: rows);
+
+        await service.SeedEntitlementsAsync("usr-emp", Year + 1);
+        var balance = (await service.GetBalancesAsync("usr-emp", Year + 1)).Single();
+        Assert.True(balance.IsOpened);
+        Assert.Equal(14, balance.EntitlementDays);
+
+        await service.SetEntitlementAsync("usr-emp", "t-al", Year + 1, new SetEntitlementDto { EntitledDays = 20 });
+        var reset = await service.ResetEntitlementAsync("usr-emp", "t-al", Year + 1);
+        Assert.Equal(14, reset.Balance!.EntitlementDays);
+    }
+
+    [Fact]
+    public async Task RecomputeProRated_ComparesARowWithItsOwnYearsFigure()
+    {
+        // This year's figure is 14 (a change that came into force this year,
+        // over a base of 12). A row opened at 14 is the system's figure, not a
+        // hand edit — so a join-date change re-derives its accrual. Measured
+        // against the base 12 it would look customised and be skipped.
+        var type = ProRatedType("t-al", 12);
+        type.DaysChanges = [new() { FromYear = Year, Days = 14 }];
+        var row = new LeaveEntitlement
+        {
+            EmployeeId = "usr-emp", LeaveTypeId = "t-al", Year = Year,
+            EntitledDays = 14, AccruedDays = 14,    // stale: a June joiner hasn't earned it all
+        };
+        var service = MakeService(
+            types: [type],
+            entitlementRows: [row],
+            memberships: new FakeMembershipRepository(("usr-emp", new DateTime(Year, 6, 1))));
+
+        var touched = await service.RecomputeProRatedAccrualAsync("usr-emp", Year, null);
+
+        Assert.Equal(1, touched);
+        Assert.Equal(14, row.EntitledDays);
+        Assert.True(row.AccruedDays < 14);
+    }
+
     // ── Employment Act floor (StatutoryLeaveMinimum) ────────────────
     private static readonly DateTime LongServiceJoin = new(2012, 3, 1);   // 5+ years
 
@@ -2096,6 +2188,11 @@ public class LeaveServiceTests
         public Task<LeaveType?> GetByCodeAsync(string code) => Task.FromResult(_types.FirstOrDefault(t => t.Code == code));
         public Task<LeaveType> AddAsync(LeaveType type) { _types.Add(type); return Task.FromResult(type); }
         public Task UpdateAsync(LeaveType type) => Task.CompletedTask;
+        public Task ReplaceDaysChangesAsync(LeaveType type, IEnumerable<LeaveTypeDaysChange> changes)
+        {
+            type.DaysChanges = [.. changes];
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeLeaveApplicationRepository : ILeaveApplicationRepository
@@ -2166,7 +2263,12 @@ public class LeaveServiceTests
             Task.FromResult(rows.Where(r => r.EmployeeId == employeeId && r.Year == year).ToList());
         public Task<List<LeaveEntitlement>> GetCarryExpiringAsync(DateTime asOf) =>
             Task.FromResult(new List<LeaveEntitlement>());
-        public Task AddAsync(LeaveEntitlement e) => Task.CompletedTask;
+        // Kept only when the test handed in a List it wants to watch.
+        public Task AddAsync(LeaveEntitlement e)
+        {
+            if (rows is List<LeaveEntitlement> list) list.Add(e);
+            return Task.CompletedTask;
+        }
         public Task SaveAsync() => Task.CompletedTask;
     }
 
@@ -2314,16 +2416,26 @@ public class LeaveServiceTests
 
     private sealed class FakePolicyService : IPolicyService
     {
-        private readonly IReadOnlyDictionary<string, double> _entitlements;
-        public FakePolicyService(IReadOnlyDictionary<string, double>? entitlements = null) =>
-            _entitlements = entitlements ?? new Dictionary<string, double>();
+        // The policy's figures for a year: flat (the same every year), or
+        // resolved from dated policy rows the way PolicyService does.
+        private readonly Func<int, IReadOnlyDictionary<string, double>> _entitlements;
+        public FakePolicyService(IReadOnlyDictionary<string, double>? entitlements = null)
+        {
+            var flat = entitlements ?? new Dictionary<string, double>();
+            _entitlements = _ => flat;
+        }
+        public FakePolicyService(IEnumerable<PolicyLeaveEntitlement> rows)
+        {
+            var list = rows.ToList();
+            _entitlements = year => LeaveDaysSchedule.PolicyDaysForYear(list, year);
+        }
 
-        public Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId) =>
-            Task.FromResult(_entitlements);
+        public Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId, int year) =>
+            Task.FromResult(_entitlements(year));
         public Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>>
-            GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds) =>
+            GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds, int year) =>
             Task.FromResult<IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>>(
-                employeeIds.Distinct().ToDictionary(id => id, _ => _entitlements));
+                employeeIds.Distinct().ToDictionary(id => id, _ => _entitlements(year)));
         public Task<IReadOnlyDictionary<string, EmployeePolicy>>
             GetEffectivePoliciesForEmployeesAsync(IEnumerable<string> employeeIds) =>
             Task.FromResult<IReadOnlyDictionary<string, EmployeePolicy>>(

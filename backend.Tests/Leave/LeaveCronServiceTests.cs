@@ -154,6 +154,131 @@ public class LeaveCronServiceTests
         Assert.All(_repo.Rows, r => Assert.Equal("org-1", r.OrganizationId));  // stamped explicitly
     }
 
+    // ── dated leave days ("from 2027") at rollover ───────────────────
+    [Fact]
+    public async Task Rollover_Into2027_UsesThe2027Figure_AndLeaves2026Untouched()
+    {
+        var row2026 = Entitlement("e1", "t-al", entitled: 12, accrued: 12);
+        var type = Type("t-al", LeaveAccrualMethod.LUMP_SUM);           // 12, the base
+        type.DaysChanges = [new() { FromYear = 2028, Days = 20 }];      // not reached yet
+        var svc = MakeService(
+            types: [type],
+            rows: [row2026],
+            memberships: [Membership("e1", "pol-1"), Membership("e2", null)],
+            policyOverrides:
+            [
+                new() { PolicyId = "pol-1", LeaveTypeId = "t-al", DefaultDays = 12 },
+                new() { PolicyId = "pol-1", LeaveTypeId = "t-al", EffectiveFromYear = 2027, DefaultDays = 14 },
+            ]);
+
+        await svc.RunYearRolloverAsync(2027, Now);
+
+        Assert.Equal((12.0, 12.0), (row2026.EntitledDays, row2026.AccruedDays));   // 2026 as it was
+        var opened = _repo.Rows.Where(r => r.Year == 2027).ToDictionary(r => r.EmployeeId);
+        Assert.Equal(14, opened["e1"].EntitledDays);    // the policy's 2027 change
+        Assert.Equal(14, opened["e1"].AccruedDays);
+        Assert.Equal(12, opened["e2"].EntitledDays);    // no policy: the type's base until 2028
+    }
+
+    [Fact]
+    public async Task Rollover_SomeoneWithNoPolicy_GetsTheirCompanysDefaultPolicy()
+    {
+        // As PolicyService resolves it (and the balances screen projects it):
+        // unassigned staff are on the company's default policy.
+        var svc = MakeService(
+            types: [Type("t-al", LeaveAccrualMethod.LUMP_SUM)],
+            rows: [],
+            memberships: [Membership("e1", null)],
+            policyOverrides: [new() { PolicyId = "pol-default", LeaveTypeId = "t-al", EffectiveFromYear = 2027, DefaultDays = 20 }],
+            policies: [new EmployeePolicy { Id = "pol-default", OrganizationId = "org-1", IsDefault = true }]);
+
+        await svc.RunYearRolloverAsync(2027, Now);
+
+        Assert.Equal(20, Assert.Single(_repo.Rows).EntitledDays);
+    }
+
+    [Fact]
+    public async Task Rollover_SomeoneInTwoCompanies_GetsEachCompanysOwnPolicy()
+    {
+        // The background run spans companies; one person's policy in company A
+        // must not decide their days in company B.
+        var typeA = Type("t-a", LeaveAccrualMethod.LUMP_SUM);
+        var typeB = Type("t-b", LeaveAccrualMethod.LUMP_SUM);
+        typeB.OrganizationId = "org-2";
+        var inA = Membership("e1", "pol-a");
+        var inB = Membership("e1", null);
+        inB.OrganizationId = "org-2";
+        var svc = MakeService(
+            types: [typeA, typeB],
+            rows: [],
+            memberships: [inA, inB],
+            policyOverrides:
+            [
+                new() { PolicyId = "pol-a", LeaveTypeId = "t-a", DefaultDays = 30 },
+                new() { PolicyId = "pol-a", LeaveTypeId = "t-b", DefaultDays = 30 },
+            ],
+            policies:
+            [
+                new EmployeePolicy { Id = "pol-a", OrganizationId = "org-1" },
+                new EmployeePolicy { Id = "pol-b", OrganizationId = "org-2", IsDefault = true },
+            ]);
+
+        await svc.RunYearRolloverAsync(2027, Now);
+
+        Assert.Equal(30, _repo.Rows.Single(r => r.OrganizationId == "org-1").EntitledDays);
+        Assert.Equal(12, _repo.Rows.Single(r => r.OrganizationId == "org-2").EntitledDays);   // type's own
+    }
+
+    [Fact]
+    public async Task Rollover_UsesTheTypesChange_ForTheYearBeingOpened()
+    {
+        var type = Type("t-al", LeaveAccrualMethod.LUMP_SUM);
+        type.DaysChanges = [new() { FromYear = 2027, Days = 15 }];
+        var svc = MakeService(types: [type], rows: [], memberships: [Membership("e1", null)]);
+
+        await svc.RunYearRolloverAsync(2027, Now);
+
+        Assert.Equal(15, Assert.Single(_repo.Rows).EntitledDays);
+    }
+
+    [Fact]
+    public async Task Rollover_ADatedPolicyRow_DoesNotBreakTheAccrualOverride()
+    {
+        // The accrual override lives on the base row; a dated row beside it
+        // (no method) must neither clash nor clear it.
+        var svc = MakeService(
+            types: [Type("t-al", LeaveAccrualMethod.LUMP_SUM)],
+            rows: [],
+            memberships: [Membership("e1", "pol-1")],
+            policyOverrides:
+            [
+                new() { PolicyId = "pol-1", LeaveTypeId = "t-al", DefaultDays = 12, AccrualMethod = LeaveAccrualMethod.PRO_RATED },
+                new() { PolicyId = "pol-1", LeaveTypeId = "t-al", EffectiveFromYear = 2027, DefaultDays = 24 },
+            ]);
+
+        await svc.RunYearRolloverAsync(2027, Now);
+
+        var row = Assert.Single(_repo.Rows);
+        Assert.Equal(24, row.EntitledDays);
+        Assert.Equal(0, row.AccruedDays);       // PRO_RATED from the base row: starts empty
+    }
+
+    [Fact]
+    public async Task Rollover_TheStatutoryFloorStillLiftsADatedFigure()
+    {
+        var veteran = Membership("e1", "pol-1");
+        veteran.JoinDate = new DateTime(2012, 3, 1);   // 5+ years → 16
+        var svc = MakeService(
+            types: [Type("t-al", LeaveAccrualMethod.LUMP_SUM)],
+            rows: [],
+            memberships: [veteran],
+            policyOverrides: [new() { PolicyId = "pol-1", LeaveTypeId = "t-al", EffectiveFromYear = 2027, DefaultDays = 10 }]);
+
+        await svc.RunYearRolloverAsync(2027, Now);
+
+        Assert.Equal(16, Assert.Single(_repo.Rows).EntitledDays);
+    }
+
     // ── Employment Act floor at rollover ────────────────────────────
     [Fact]
     public async Task Rollover_LiftsAnnualLeaveToTheStatutoryMinimum_ForLongService()
@@ -310,14 +435,15 @@ public class LeaveCronServiceTests
         IEnumerable<OrganizationMembership>? memberships = null,
         IEnumerable<PolicyLeaveEntitlement>? policyOverrides = null,
         IEnumerable<LeaveApplication>? apps = null,
-        IEmployeeProfileService? profiles = null)
+        IEmployeeProfileService? profiles = null,
+        IEnumerable<EmployeePolicy>? policies = null)
     {
         _repo = new FakeEntitlementRepo(rows);
         return new LeaveCronService(
             _repo,
             new FakeTypeRepo(types),
             new FakeAppRepo(apps ?? []),
-            new FakePolicyService(policyOverrides ?? []),
+            new FakePolicyService(policyOverrides ?? [], policies),
             TestDirectory.Over(new FakeMembershipRepo(memberships ?? [])),
             profiles);
     }
@@ -396,18 +522,27 @@ public class LeaveCronServiceTests
         public Task<LeaveType?> GetByCodeAsync(string code) => Task.FromResult(_types.FirstOrDefault(t => t.Code == code));
         public Task<LeaveType> AddAsync(LeaveType t) { _types.Add(t); return Task.FromResult(t); }
         public Task UpdateAsync(LeaveType t) => Task.CompletedTask;
+        public Task ReplaceDaysChangesAsync(LeaveType type, IEnumerable<LeaveTypeDaysChange> changes)
+        {
+            type.DaysChanges = [.. changes];
+            return Task.CompletedTask;
+        }
     }
 
     // LeaveCronService asks the Policies SERVICE now, not its repository, so the
     // fake moved up a layer. Only the bulk entitlement read is exercised here.
-    private sealed class FakePolicyService(IEnumerable<PolicyLeaveEntitlement> rows)
+    private sealed class FakePolicyService(
+        IEnumerable<PolicyLeaveEntitlement> rows, IEnumerable<EmployeePolicy>? policies = null)
         : IPolicyService
     {
         public Task<IReadOnlyList<PolicyLeaveEntitlement>> GetAllPolicyEntitlementsAsync() =>
             Task.FromResult<IReadOnlyList<PolicyLeaveEntitlement>>(rows.ToList());
 
+        // The policies given, else one (non-default, org-1) per policy the rows name.
         public Task<IReadOnlyList<EmployeePolicy>> GetAllAcrossOrgsAsync() =>
-            Task.FromResult<IReadOnlyList<EmployeePolicy>>([]);
+            Task.FromResult<IReadOnlyList<EmployeePolicy>>(policies?.ToList()
+                ?? [.. rows.Select(r => r.PolicyId).Distinct()
+                        .Select(id => new EmployeePolicy { Id = id, OrganizationId = "org-1" })]);
         Task<IEnumerable<PolicyDto>> IPolicyService.GetAllAsync() =>
             Task.FromResult<IEnumerable<PolicyDto>>([]);
         public Task<PolicySaveResult> CreateAsync(SavePolicyDto dto) => throw new NotSupportedException();
@@ -421,10 +556,10 @@ public class LeaveCronServiceTests
             Task.FromResult<IReadOnlyDictionary<string, EmployeePolicy>>(
                 new Dictionary<string, EmployeePolicy>());
         public Task<bool> RequiresGeofenceAsync(string employeeId) => Task.FromResult(false);
-        public Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId) =>
+        public Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId, int year) =>
             Task.FromResult<IReadOnlyDictionary<string, double>>(new Dictionary<string, double>());
         public Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>>
-            GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds) =>
+            GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds, int year) =>
             Task.FromResult<IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>>(
                 new Dictionary<string, IReadOnlyDictionary<string, double>>());
     

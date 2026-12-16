@@ -3,9 +3,25 @@ using AltomateHR.Api.Modules.Policies.Entities;
 
 namespace AltomateHR.Api.Modules.Policies.Dtos;
 
+// The policy's BASE figure for a leave type.
 public class PolicyLeaveEntitlementDto
 {
     public string LeaveTypeId { get; set; } = string.Empty;
+    public double DefaultDays { get; set; }
+}
+
+// A dated change to the policy's figure for a leave type: DefaultDays from
+// FromYear on. Allowed with or without a base figure — without one, earlier
+// years use the leave type's own figure.
+public class PolicyLeaveEntitlementChangeDto
+{
+    [Required]
+    public string LeaveTypeId { get; set; } = string.Empty;
+
+    [Range(2000, 2100)]
+    public int FromYear { get; set; }
+
+    [Range(0, 365)]
     public double DefaultDays { get; set; }
 }
 
@@ -61,7 +77,10 @@ public class PolicyDto
     public List<PolicyOvertimeRateDto> OvertimeRates { get; set; } = [];
     public decimal? OtSalaryThreshold { get; set; }
     public bool Temporary { get; set; }
+    // Base figures, one per leave type the policy overrides.
     public List<PolicyLeaveEntitlementDto> LeaveEntitlements { get; set; } = [];
+    // Dated changes ("from 2027: 14 days"), by leave type then year.
+    public List<PolicyLeaveEntitlementChangeDto> LeaveEntitlementChanges { get; set; } = [];
 }
 
 // Create/update a policy. Id / IsArchived / org are server-controlled.
@@ -111,4 +130,9 @@ public class SavePolicyDto
     public bool Temporary { get; set; }
 
     public List<PolicyLeaveEntitlementDto> LeaveEntitlements { get; set; } = [];
+
+    // Dated changes. Null (or left out) = keep the policy's changes as they
+    // are; a list replaces them. A new change must start next year or later;
+    // one whose year has started can have its days edited but not be removed.
+    public List<PolicyLeaveEntitlementChangeDto>? LeaveEntitlementChanges { get; set; }
 }

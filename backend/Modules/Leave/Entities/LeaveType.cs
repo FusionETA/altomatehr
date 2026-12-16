@@ -22,8 +22,14 @@ public class LeaveType : ITenantScoped
 
     public bool Paid { get; set; } = true;
 
-    // Annual entitlement in days. Typically 0 for unpaid types.
+    // Annual entitlement in days. Typically 0 for unpaid types. The BASE
+    // figure: DaysChanges can change it from a given year on, so read it
+    // through LeaveDaysSchedule.ForYear(type, year), never directly.
     public double DefaultDays { get; set; }
+
+    // Dated changes to DefaultDays ("14 days from 2027"). Loaded with the type
+    // by LeaveTypeRepository; empty when there are none.
+    public List<LeaveTypeDaysChange> DaysChanges { get; set; } = [];
 
     // --- Accrual + carry-forward config ---
 

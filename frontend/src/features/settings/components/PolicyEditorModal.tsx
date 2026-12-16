@@ -10,6 +10,8 @@ import {
   type SavePolicy,
 } from "@/features/policies/api";
 import type { LeaveType } from "@/features/leave/api";
+import { BaseDaysWarning, LeaveDaysChangesEditor } from "@/features/leave/components/LeaveDaysChangesEditor";
+import { formatDaysSchedule, type LeaveDaysChange } from "@/features/leave/lib/leave-days-changes";
 import {
   Select,
   SelectContent,
@@ -133,6 +135,15 @@ export function PolicyEditorModal({
   const [ents, setEnts] = useState<Record<string, string>>(() =>
     Object.fromEntries((policy?.leaveEntitlements ?? []).map((e) => [e.leaveTypeId, String(e.defaultDays)])),
   );
+  // leaveTypeId -> dated changes to this policy's figure ("from 2027: 14").
+  const [changes, setChanges] = useState<Record<string, LeaveDaysChange[]>>(() => {
+    const byType: Record<string, LeaveDaysChange[]> = {};
+    for (const c of policy?.leaveEntitlementChanges ?? [])
+      (byType[c.leaveTypeId] ??= []).push({ fromYear: c.fromYear, defaultDays: c.defaultDays });
+    return byType;
+  });
+  // What the base inputs held when the dialog opened — editing one shows a warning.
+  const [initialEnts] = useState(ents);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -159,7 +170,11 @@ export function PolicyEditorModal({
       .filter(([, v]) => v.trim() !== "")
       .map(([leaveTypeId, v]) => ({ leaveTypeId, defaultDays: Number(v) }));
 
-    const body: SavePolicy = { ...form, name: form.name.trim(), leaveEntitlements };
+    const leaveEntitlementChanges = Object.entries(changes).flatMap(([leaveTypeId, list]) =>
+      list.map((c) => ({ leaveTypeId, fromYear: c.fromYear, defaultDays: c.defaultDays })),
+    );
+
+    const body: SavePolicy = { ...form, name: form.name.trim(), leaveEntitlements, leaveEntitlementChanges };
     try {
       const saved = policy ? await updatePolicy(policy.id, body) : await createPolicy(body);
       onSaved(saved);
@@ -419,32 +434,51 @@ export function PolicyEditorModal({
             <div className="space-y-2">
               <p className={SECTION}>Leave entitlements</p>
               <p className="text-xs text-muted-foreground">
-                Days per year for this policy. Leave blank to inherit the leave type's default.
+                Days per year for this policy. Leave blank to inherit the leave type's default. To
+                change the days from next year without touching this year, use "Change from a year".
               </p>
               <p className="text-xs text-muted-foreground">
                 Staff automatically get at least the Employment Act minimum for their years of service:
                 annual 8 / 12 / 16 and sick 14 / 18 / 22 days (under 2, 2 to 5, and 5+ years).
               </p>
               <div className="space-y-2">
-                {leaveTypes.map((t) => (
-                  <div
-                    key={t.id}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-white/40 px-4 py-2"
-                  >
-                    <span className="text-sm font-medium text-foreground">
-                      {t.name} <span className="text-xs text-muted-foreground">(default {t.defaultDays})</span>
-                    </span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.5"
-                      placeholder={String(t.defaultDays)}
-                      value={ents[t.id] ?? ""}
-                      onChange={(e) => setEnts((m) => ({ ...m, [t.id]: e.target.value }))}
-                      className="h-10 w-24 rounded-2xl border border-border bg-white/80 px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    />
-                  </div>
-                ))}
+                {leaveTypes.map((t) => {
+                  const typeChanges = changes[t.id] ?? [];
+                  const baseEdited = policy !== null && (ents[t.id] ?? "") !== (initialEnts[t.id] ?? "");
+                  return (
+                    <div key={t.id} className="space-y-2 rounded-2xl border border-border/60 bg-white/40 px-4 py-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-sm font-medium text-foreground">
+                          {t.name}{" "}
+                          <span className="text-xs text-muted-foreground">
+                            (default{" "}
+                            {t.defaultDaysChanges?.length
+                              ? formatDaysSchedule(t.defaultDays, t.defaultDaysChanges)
+                              : t.defaultDays}
+                            )
+                          </span>
+                        </span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.5"
+                          aria-label={`${t.name} days`}
+                          placeholder={String(t.defaultDays)}
+                          value={ents[t.id] ?? ""}
+                          onChange={(e) => setEnts((m) => ({ ...m, [t.id]: e.target.value }))}
+                          className="h-10 w-24 shrink-0 rounded-2xl border border-border bg-white/80 px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        />
+                      </div>
+                      {baseEdited ? <BaseDaysWarning changes={typeChanges} /> : null}
+                      {t.paid ? (
+                        <LeaveDaysChangesEditor
+                          changes={typeChanges}
+                          onChange={(next) => setChanges((m) => ({ ...m, [t.id]: next }))}
+                        />
+                      ) : null}
+                    </div>
+                  );
+                })}
                 {leaveTypes.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No leave types yet — add them under the Leave tab.</p>
                 ) : null}

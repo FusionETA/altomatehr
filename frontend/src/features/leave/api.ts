@@ -1,4 +1,5 @@
 import type { BulkResult } from "@/shared/lib/use-bulk-selection";
+import type { LeaveDaysChange } from "@/features/leave/lib/leave-days-changes";
 import {
   apiGet,
   apiGetBlob,
@@ -19,7 +20,10 @@ export type LeaveType = {
   code: string;
   name: string;
   paid: boolean;
+  /** The base figure: years before the earliest of defaultDaysChanges. */
   defaultDays: number;
+  /** "From year Y: N days", oldest first. */
+  defaultDaysChanges: LeaveDaysChange[];
   isArchived: boolean;
   accrualMethod: "LUMP_SUM" | "PRO_RATED";
   carryForward: boolean;
@@ -36,6 +40,8 @@ export type SaveLeaveType = {
   name: string;
   paid: boolean;
   defaultDays: number;
+  // Omit to leave the type's dated changes as they are; a list replaces them.
+  defaultDaysChanges?: LeaveDaysChange[];
   // Backend restricts PRO_RATED and carryForward=true to the ANNUAL code —
   // omit these and it defaults to LUMP_SUM / no carry-forward.
   accrualMethod?: "LUMP_SUM" | "PRO_RATED";

@@ -994,10 +994,10 @@ public class EmployeeImportTests
         public Task<IReadOnlyDictionary<string, EmployeePolicy>> GetEffectivePoliciesForEmployeesAsync(
             IEnumerable<string> employeeIds) => throw new NotSupportedException();
         public Task<bool> RequiresGeofenceAsync(string employeeId) => throw new NotSupportedException();
-        public Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId) =>
+        public Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId, int year) =>
             throw new NotSupportedException();
         public Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>>
-            GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds) =>
+            GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds, int year) =>
             throw new NotSupportedException();
         public Task<IReadOnlyList<EmployeePolicy>> GetAllAcrossOrgsAsync() => throw new NotSupportedException();
         public Task<IReadOnlyList<PolicyLeaveEntitlement>> GetAllPolicyEntitlementsAsync() =>

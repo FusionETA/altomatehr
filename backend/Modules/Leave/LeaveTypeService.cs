@@ -6,8 +6,13 @@ namespace AltomateHR.Api.Modules.Leave;
 public class LeaveTypeService : ILeaveTypeService
 {
     private readonly ILeaveTypeRepository _repo;
+    private readonly TimeProvider _clock;
 
-    public LeaveTypeService(ILeaveTypeRepository repo) => _repo = repo;
+    public LeaveTypeService(ILeaveTypeRepository repo, TimeProvider? clock = null)
+    {
+        _repo = repo;
+        _clock = clock ?? TimeProvider.System;
+    }
 
     public async Task<IEnumerable<LeaveTypeDto>> GetAllAsync() =>
         (await _repo.GetAllAsync()).Select(ToDto);
@@ -76,6 +81,8 @@ public class LeaveTypeService : ILeaveTypeService
         var code = dto.Code.Trim();
         if (await _repo.GetByCodeAsync(code) is not null)
             return new LeaveTypeSaveResult(false, null, $"A leave type with code \"{code}\" already exists.");
+        if (ChangesProblem(dto, []) is { } changesProblem)
+            return new LeaveTypeSaveResult(false, null, changesProblem);
 
         var now = DateTime.UtcNow;
         var type = new LeaveType
@@ -94,6 +101,8 @@ public class LeaveTypeService : ILeaveTypeService
             UpdatedAt = now,
         };
         await _repo.AddAsync(type);
+        if (dto.DefaultDaysChanges is { Count: > 0 } changes)
+            await _repo.ReplaceDaysChangesAsync(type, ToEntities(changes, [], now));
         return new LeaveTypeSaveResult(true, ToDto(type), null);
     }
 
@@ -110,6 +119,8 @@ public class LeaveTypeService : ILeaveTypeService
         var clash = await _repo.GetByCodeAsync(code);
         if (clash is not null && clash.Id != id)
             return new LeaveTypeSaveResult(false, null, $"A leave type with code \"{code}\" already exists.");
+        if (ChangesProblem(dto, type.DaysChanges) is { } changesProblem)
+            return new LeaveTypeSaveResult(false, null, changesProblem);
 
         type.Code = code;
         type.Name = dto.Name.Trim();
@@ -123,6 +134,9 @@ public class LeaveTypeService : ILeaveTypeService
         type.EligibleGender = dto.EligibleGender;
         type.UpdatedAt = DateTime.UtcNow;
         await _repo.UpdateAsync(type);
+        // Null = the caller said nothing about them: left as they are.
+        if (dto.DefaultDaysChanges is { } changes)
+            await _repo.ReplaceDaysChangesAsync(type, ToEntities(changes, type.DaysChanges, type.UpdatedAt));
         return new LeaveTypeSaveResult(true, ToDto(type), null);
     }
 
@@ -170,9 +184,39 @@ public class LeaveTypeService : ILeaveTypeService
 
         if (dto.DefaultDays < 0) return "Default days cannot be negative";
 
+        if (!dto.Paid && dto.DefaultDaysChanges?.Any(c => c.DefaultDays != 0) == true)
+            return "Unpaid leave cannot have entitlement days";
+
         if (dto.MaxCarryForwardDays is < 0) return "Max carry-forward days cannot be negative";
 
         return null;
+    }
+
+    // The dated-change rules (LeaveDaysSchedule.ChangesProblem) against what is
+    // stored. Null changes = left as they are, nothing to check.
+    private string? ChangesProblem(SaveLeaveTypeDto dto, IEnumerable<LeaveTypeDaysChange> stored)
+    {
+        if (dto.DefaultDaysChanges is null) return null;
+        var name = string.IsNullOrWhiteSpace(dto.Name) ? dto.Code.Trim() : dto.Name.Trim();
+        return LeaveDaysSchedule.ChangesProblem(
+            [.. dto.DefaultDaysChanges.Select(c => (name, c.FromYear, c.DefaultDays))],
+            [.. stored.Select(c => (name, c.FromYear))],
+            LeaveDaysSchedule.CurrentYear(_clock.GetUtcNow()),
+            key => key);
+    }
+
+    // Keeps the stored row's CreatedAt for a change that was already there.
+    private static List<LeaveTypeDaysChange> ToEntities(
+        IEnumerable<LeaveDaysChangeDto> changes, IEnumerable<LeaveTypeDaysChange> stored, DateTime now)
+    {
+        var created = stored.ToDictionary(c => c.FromYear, c => c.CreatedAt);
+        return [.. changes.OrderBy(c => c.FromYear).Select(c => new LeaveTypeDaysChange
+        {
+            FromYear = c.FromYear,
+            Days = c.DefaultDays,
+            CreatedAt = created.TryGetValue(c.FromYear, out var at) ? at : now,
+            UpdatedAt = now,
+        })];
     }
 
     // UNPAID is structural: the apply path exempts unpaid types from the
@@ -186,6 +230,9 @@ public class LeaveTypeService : ILeaveTypeService
         Name = t.Name,
         Paid = t.Paid,
         DefaultDays = t.DefaultDays,
+        DefaultDaysChanges = [.. t.DaysChanges
+            .OrderBy(c => c.FromYear)
+            .Select(c => new LeaveDaysChangeDto { FromYear = c.FromYear, DefaultDays = c.Days })],
         IsArchived = t.IsArchived,
         AccrualMethod = t.AccrualMethod,
         CarryForward = t.CarryForward,
