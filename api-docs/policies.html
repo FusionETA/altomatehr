@@ -146,7 +146,7 @@
             <tr><td><code>otSalaryThreshold</code></td><td>number | null</td><td>Salary ceiling for overtime eligibility, if any.</td></tr>
             <tr><td><code>temporary</code></td><td>boolean</td><td></td></tr>
             <tr><td><code>leaveEntitlements</code></td><td>object[]</td><td>Base days per leave type for this policy: <code>{ "leaveTypeId": string, "defaultDays": number }</code>.</td></tr>
-            <tr><td><code>leaveEntitlementChanges</code></td><td>object[]</td><td>Dated changes: <code>{ "leaveTypeId": string, "fromYear": number, "defaultDays": number }</code>, that many days from leave year <code>fromYear</code> on. The figure for year Y is the change with the greatest <code>fromYear</code> &le; Y, else the base. A change may exist without a base figure for its type; earlier years then use the leave type's own figure. Balances already opened never change.</td></tr>
+            <tr><td><code>leaveEntitlementChanges</code></td><td>object[]</td><td>Dated sets: <code>{ "leaveTypeId": string, "fromYear": number, "defaultDays": number }</code>. The rows sharing a <code>fromYear</code> are that year's <strong>whole set</strong>. Year Y uses the set with the greatest <code>fromYear</code> &le; Y (else the base <code>leaveEntitlements</code>) as a whole: a leave type left out of that set uses the leave type's own days from that year, not the policy's earlier figure. Earlier years than the first set use the base. Balances already opened never change.</td></tr>
             </tbody>
           </table>
         </div>
@@ -188,7 +188,7 @@
             <tr><td><code>otSalaryThreshold</code></td><td>number | null</td><td>No</td><td>0 to 99999999.99.</td></tr>
             <tr><td><code>temporary</code></td><td>boolean</td><td>No</td><td>Default <code>false</code>.</td></tr>
             <tr><td><code>leaveEntitlements</code></td><td>object[]</td><td>No</td><td><code>{ "leaveTypeId": string, "defaultDays": number }</code>. Rows with an empty <code>leaveTypeId</code> are dropped. The leave type id is not checked against the company's leave types. Default <code>[]</code>.</td></tr>
-            <tr><td><code>leaveEntitlementChanges</code></td><td>object[] | null</td><td>No</td><td><code>{ "leaveTypeId": string, "fromYear": number (2000–2100), "defaultDays": number (0–365) }</code>. <strong>Omitted or <code>null</code> keeps the stored changes; a list (even <code>[]</code>) replaces them.</strong> A new change must start next year or later (Malaysian time); creating a policy may use any year. A change whose year has started can have its days edited but can't be removed. Two changes for one type and year are refused. A rule broken is <code>400</code> <code>{ "message": "…" }</code>.</td></tr>
+            <tr><td><code>leaveEntitlementChanges</code></td><td>object[] | null</td><td>No</td><td><code>{ "leaveTypeId": string, "fromYear": number (2000–2100), "defaultDays": number (0–365) }</code>. <strong>Omitted or <code>null</code> keeps the stored changes; a list (even <code>[]</code>) replaces them.</strong> Validation is per set: a new set year must be next year or later (Malaysian time); creating a policy may include any year. A set whose year has started can't be removed (keep at least one row in it), but its rows can be changed or left out. Two rows for one type and year are refused. A rule broken is <code>400</code> <code>{ "message": "…" }</code>.</td></tr>
             </tbody>
           </table>
         </div>

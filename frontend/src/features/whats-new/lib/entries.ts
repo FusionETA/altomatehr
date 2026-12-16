@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: c4c46f7
+// whats-new-covered-up-to: 8d3442d
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -31,16 +31,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-16",
     new: [
-      admins("Leave types and policies can now change their days from a later year. On Leave → Types, or in System Settings → Policies, use 'Change from a year' to pick the year and the days."),
-      admins("A change for a future year can be removed. Once its year has started, you can still edit its days."),
+      admins("Leave days are now set per year, for all leave types at once. Use the year tabs on Leave → Types and in System Settings → Policies, and '+ From a year' to add one."),
+      admins("A year that hasn't started can be removed. Once it has started, you can still edit its days."),
     ],
     improved: [
-      admins("Editing a base leave figure now warns you that it changes every year not yet opened, this year included. Use 'Change from a year' to change later years only."),
-      admins("Balances already opened keep their days when a change starts. If someone booked next year's leave early, reset their balance under Balances to apply the new figure."),
-      admins("FAH's copy-policy now copies these from-year changes too."),
+      admins("A new year's tab starts as a copy of the days in force, so you only type what changes. A leave type left blank in a year uses its own days that year."),
+      admins("Editing the base figure changes every year not yet opened, this year too. To change only later years, add a '+ From a year' tab instead."),
+      admins("On an employee's leave, the year tabs save that year's entitlements in one go. Only the types you change are opened early; the rest open at the January rollover."),
+      admins("Balances already opened keep their days when a change is saved. If someone booked next year's leave early, reset their balance under Balances to apply the new figure."),
     ],
     fixed: [
       admins("The January year rollover now gives staff with no policy assigned their company's default policy's days. Before, they got the leave type's own default."),
+      "If next year's leave balance was opened early, by booking leave ahead or an admin setting it, the January rollover now still adds the carry-forward from the year before.",
     ],
   },
   {
