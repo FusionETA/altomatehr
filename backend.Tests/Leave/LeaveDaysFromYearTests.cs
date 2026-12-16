@@ -260,6 +260,29 @@ public class LeaveDaysFromYearTests : IDisposable
     }
 
     [Fact]
+    public async Task ATypeAddedLater_MayJoinAYearTheCompanySetAlreadyHas()
+    {
+        // The 2027 set was made in 2026; in 2028 a new paid type is added and
+        // given its 2027 figure (the year in force) — that's editing the days
+        // in force, not scheduling a new year.
+        await Types(In2026).UpdateAsync("t-al", TypeWith(12, [(2027, 14)]));
+        _db.LeaveTypes.Add(new LeaveType { Id = "t-st", OrganizationId = "org-1", Code = "ST", Name = "Study", DefaultDays = 5 });
+        await _db.SaveChangesAsync();
+
+        var study = TypeWith(5, [(2027, 6)]);
+        study.Code = "ST";
+        study.Name = "Study";
+        var joined = await Types(In2028).UpdateAsync("t-st", study);
+        Assert.True(joined.Ok, joined.Error);
+
+        // A started year nobody has is still refused.
+        var other = TypeWith(5, [(2027, 6), (2028, 7)]);
+        other.Code = "ST";
+        other.Name = "Study";
+        Assert.Contains("next year (2029)", (await Types(In2028).UpdateAsync("t-st", other)).Error);
+    }
+
+    [Fact]
     public async Task UnpaidLeave_CannotBeGivenDaysFromAYear()
     {
         var dto = TypeWith(0, [(2027, 5)]);

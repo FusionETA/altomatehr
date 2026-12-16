@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileText, LoaderCircle, Sparkles, UserPlus, X } from "lucide-react";
 import {
   exportEmployeeLeaveSummary,
@@ -56,6 +56,9 @@ export function EmployeeLeaveModal({
   const [loadingYear, setLoadingYear] = useState(false);
   // leaveTypeId -> what the admin has typed for this year (the whole set is saved at once).
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  // Rows the admin has typed into and not saved: a reload (another row's
+  // Reset, a seed, leave applied on their behalf) must not wipe them.
+  const dirty = useRef(new Set<string>());
   const [savingSet, setSavingSet] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyTypeId, setBusyTypeId] = useState<string | null>(null);
@@ -92,6 +95,7 @@ export function EmployeeLeaveModal({
 
   async function switchYear(next: number) {
     if (next === year) return;
+    dirty.current.clear();   // another year's set: nothing typed carries over
     setYear(next);
     setError(null);
     setLoadingYear(true);
@@ -104,13 +108,16 @@ export function EmployeeLeaveModal({
     }
   }
 
-  // The drafts follow what is stored whenever the balances reload.
+  // The drafts follow what is stored whenever the balances reload — except
+  // rows with unsaved typing.
   useEffect(() => {
-    setDrafts(
+    setDrafts((current) =>
       Object.fromEntries(
         balances.map((b) => [
           b.leaveTypeId,
-          { days: String(b.entitlementDays), method: (b.accrualMethod as LeaveAccrualMethod) ?? "LUMP_SUM" },
+          dirty.current.has(b.leaveTypeId) && current[b.leaveTypeId]
+            ? current[b.leaveTypeId]
+            : { days: String(b.entitlementDays), method: (b.accrualMethod as LeaveAccrualMethod) ?? "LUMP_SUM" },
         ]),
       ),
     );
@@ -141,6 +148,7 @@ export function EmployeeLeaveModal({
           { entitledDays: Number(d.days) || 0, accrualMethod: isAnnualType(t) ? d.method : null },
           year,
         );
+        dirty.current.delete(t.id);
       }
       await refreshBalances();
     } catch (e) {
@@ -327,8 +335,14 @@ export function EmployeeLeaveModal({
                   balance={balanceFor(type.id)}
                   draft={drafts[type.id] ?? { days: String(type.defaultDays), method: "LUMP_SUM" }}
                   busy={busyTypeId === type.id || savingSet}
-                  onChange={(d) => setDrafts((m) => ({ ...m, [type.id]: d }))}
-                  onReset={() => handleReset(type.id)}
+                  onChange={(d) => {
+                    dirty.current.add(type.id);
+                    setDrafts((m) => ({ ...m, [type.id]: d }));
+                  }}
+                  onReset={() => {
+                    dirty.current.delete(type.id);
+                    handleReset(type.id);
+                  }}
                 />
               ))
             )}

@@ -132,8 +132,10 @@ public class LeaveCronService : ILeaveCronService
                     if (type.CarryForward && prev is not null
                         && opened.CarriedDays == 0 && opened.CarriedExpiresAt is null && !opened.CarriedExpired)
                     {
-                        var openedMethod = ctx.Resolve(member.OrganizationId, member.UserId, type, opened.AccrualMethod);
-                        var (carry, expires) = CarryForward(type, prev, openedMethod, ctx, targetYear);
+                        // Last year's leftover is measured by LAST year's
+                        // method (as when the row is created), not the new row's.
+                        var prevMethod = ctx.Resolve(prev, type);
+                        var (carry, expires) = CarryForward(type, prev, prevMethod, ctx, targetYear);
                         if (carry > 0)
                         {
                             opened.CarriedDays = carry;

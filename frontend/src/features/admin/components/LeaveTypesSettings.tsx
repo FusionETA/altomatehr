@@ -192,7 +192,8 @@ export function LeaveTypesSettings() {
     () =>
       [
         ...new Set([
-          ...types.filter((t) => !t.isArchived).flatMap((t) => (t.defaultDaysChanges ?? []).map((c) => c.fromYear)),
+          // Paid types only: an unpaid type keeps zeroed rows that aren't a set.
+          ...types.filter((t) => t.paid && !t.isArchived).flatMap((t) => (t.defaultDaysChanges ?? []).map((c) => c.fromYear)),
           ...pendingYears,
         ]),
       ].sort((a, b) => a - b),
@@ -204,7 +205,7 @@ export function LeaveTypesSettings() {
     if (tab === undefined && query.data)
       setTab(
         setInForce(
-          query.data.filter((t) => !t.isArchived).flatMap((t) => (t.defaultDaysChanges ?? []).map((c) => c.fromYear)),
+          query.data.filter((t) => t.paid && !t.isArchived).flatMap((t) => (t.defaultDaysChanges ?? []).map((c) => c.fromYear)),
         ),
       );
   }, [tab, query.data]);
@@ -707,7 +708,11 @@ function YearSetTable({
       const updated: LeaveType[] = [];
       for (const t of paidTypes) {
         const days = Number(values[t.id]);
-        if (storedFor(t)?.defaultDays === days) continue;
+        const stored = storedFor(t);
+        if (stored?.defaultDays === days) continue;
+        // No row in this year's set and still the figure it gets anyway: leave
+        // it alone (a type added after the set was made).
+        if (!stored && saved && daysForYear(t.defaultDays, t.defaultDaysChanges ?? [], year) === days) continue;
         const others = (t.defaultDaysChanges ?? []).filter((c) => c.fromYear !== year);
         updated.push(await updateLeaveType(t.id, saveBody(t, [...others, { fromYear: year, defaultDays: days }])));
       }

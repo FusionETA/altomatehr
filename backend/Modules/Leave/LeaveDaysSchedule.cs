@@ -110,7 +110,8 @@ public static class LeaveDaysSchedule
         IReadOnlyCollection<(string Key, int FromYear)> stored,
         int currentYear,
         Func<string, string> label,
-        bool bySet = false)
+        bool bySet = false,
+        IReadOnlySet<int>? companySetYears = null)
     {
         foreach (var c in incoming)
         {
@@ -142,7 +143,11 @@ public static class LeaveDaysSchedule
         var storedSet = stored.Select(s => (s.Key, s.FromYear)).ToHashSet();
         var incomingSet = incoming.Select(c => (c.Key, c.FromYear)).ToHashSet();
 
-        var tooEarly = incoming.FirstOrDefault(c => c.FromYear <= currentYear && !storedSet.Contains((c.Key, c.FromYear)));
+        // A type may join a started year the company's set already has (a type
+        // added since, say): that is editing the days in force for that year.
+        var tooEarly = incoming.FirstOrDefault(c => c.FromYear <= currentYear
+            && !storedSet.Contains((c.Key, c.FromYear))
+            && companySetYears?.Contains(c.FromYear) != true);
         if (tooEarly != default)
             return $"A change for {label(tooEarly.Key)} must start next year ({currentYear + 1}) or later. "
                 + $"To change {currentYear}, edit the days themselves.";

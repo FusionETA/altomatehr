@@ -130,7 +130,7 @@ public class LeaveTypeService : ILeaveTypeService
                 .Where(c => c.FromYear <= thisYear)
                 .Select(c => new LeaveDaysChangeDto { FromYear = c.FromYear, DefaultDays = 0 })];
         }
-        if (ChangesProblem(dto, type.DaysChanges) is { } changesProblem)
+        if (await ChangesProblemAsync(dto, type) is { } changesProblem)
             return new LeaveTypeSaveResult(false, null, changesProblem);
 
         type.Code = code;
@@ -205,8 +205,21 @@ public class LeaveTypeService : ILeaveTypeService
 
     // The dated-change rules (LeaveDaysSchedule.ChangesProblem) against what is
     // stored. Null changes = left as they are, nothing to check.
+    // An existing type: its own stored changes, plus the years the company's
+    // set already has (another paid type has a row for), which it may join.
+    private async Task<string?> ChangesProblemAsync(SaveLeaveTypeDto dto, LeaveType type)
+    {
+        if (dto.DefaultDaysChanges is null) return null;
+        var companyYears = (await _repo.GetAllAsync())
+            .Where(t => t.Paid && t.Id != type.Id)
+            .SelectMany(t => t.DaysChanges.Select(c => c.FromYear))
+            .ToHashSet();
+        return ChangesProblem(dto, type.DaysChanges, companyYears);
+    }
+
     // `stored` null = a type being created: nothing to protect.
-    private string? ChangesProblem(SaveLeaveTypeDto dto, IEnumerable<LeaveTypeDaysChange>? stored)
+    private string? ChangesProblem(
+        SaveLeaveTypeDto dto, IEnumerable<LeaveTypeDaysChange>? stored, IReadOnlySet<int>? companyYears = null)
     {
         if (dto.DefaultDaysChanges is null) return null;
         var name = string.IsNullOrWhiteSpace(dto.Name) ? dto.Code.Trim() : dto.Name.Trim();
@@ -216,7 +229,8 @@ public class LeaveTypeService : ILeaveTypeService
                 ? [.. dto.DefaultDaysChanges.Select(c => (name, c.FromYear))]
                 : [.. stored.Select(c => (name, c.FromYear))],
             LeaveDaysSchedule.CurrentYear(_clock.GetUtcNow()),
-            key => key);
+            key => key,
+            companySetYears: companyYears);
     }
 
     // Keeps the stored row's CreatedAt for a change that was already there.

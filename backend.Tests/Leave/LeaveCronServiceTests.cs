@@ -254,6 +254,29 @@ public class LeaveCronServiceTests
     }
 
     [Fact]
+    public async Task Rollover_CarryForAnEarlyRow_UsesLastYearsMethod()
+    {
+        // 2026 was PRO_RATED (6 of 12 accrued, 2 used): 4 days are left. The
+        // 2027 row was opened early with the employee switched to LUMP_SUM;
+        // that must not count 2026 as if all 12 had been earned.
+        var type = CarryType("t-al", maxCarry: null, expiryMonth: null);
+        type.AccrualMethod = LeaveAccrualMethod.PRO_RATED;
+        var prev = Entitlement("e1", "t-al", entitled: 12, accrued: 6);
+        var early = Entitlement("e1", "t-al", entitled: 12, accrued: 12);
+        early.Year = 2027;
+        early.AccrualMethod = LeaveAccrualMethod.LUMP_SUM;
+        var svc = MakeService(
+            types: [type],
+            rows: [prev, early],
+            memberships: [Membership("e1", null)],
+            apps: [Approved("e1", "t-al", 2, 2026)]);
+
+        await svc.RunYearRolloverAsync(2027, Now);
+
+        Assert.Equal(4, early.CarriedDays);
+    }
+
+    [Fact]
     public async Task Rollover_APolicysYearSet_AppliesAsAWhole()
     {
         // Full-time's 2027 set leaves Annual blank: from 2027 Annual is the
