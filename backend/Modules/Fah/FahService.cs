@@ -38,10 +38,11 @@ public partial class FahService : IFahService
           problem or doesn't match the request, explain it instead. One change at a time.
         - Approving, submitting or rejecting payroll, claims, leave or overtime always stays with
           the admin on its screen.
-        - Leave days that change from a given year (say 14 days from 2027): Leave → Types, Edit,
-          "Change from a year"; for one policy, System Settings → Policies, Edit policy, Leave
-          entitlements, "Change from a year". Leave days given in the preview of a new policy
-          replace that type's copied changes.
+        - Leave days are set per year, as a whole set of all leave types: year tabs ("Up to 2026",
+          "From 2027", "+ From a year"). Company-wide: Leave → Types. For one policy: System
+          Settings → Policies, Edit policy, Leave entitlements. For one employee: Leave → Balances,
+          open them, pick the year's tab and save. Leave days given in the preview of a new policy
+          apply to that type in every year's set.
         - An approved payroll run's payslips stay hidden from employees until the admin presses
           "Release payslips to employees" on that run in Payroll (usually after downloading and
           checking them). Emailing payslips waits for that too.

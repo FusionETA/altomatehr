@@ -10,8 +10,13 @@ import {
   type SavePolicy,
 } from "@/features/policies/api";
 import type { LeaveType } from "@/features/leave/api";
-import { BaseDaysWarning, LeaveDaysChangesEditor } from "@/features/leave/components/LeaveDaysChangesEditor";
-import { formatDaysSchedule, type LeaveDaysChange } from "@/features/leave/lib/leave-days-changes";
+import { BaseDaysWarning, LeaveYearTabs } from "@/features/leave/components/LeaveYearTabs";
+import {
+  baseSpanYear,
+  currentLeaveYear,
+  daysForYear,
+  setInForce,
+} from "@/features/leave/lib/leave-days-changes";
 import {
   Select,
   SelectContent,
@@ -131,19 +136,49 @@ export function PolicyEditorModal({
   const [form, setForm] = useState<SavePolicy>(() =>
     policy ? { ...policy, description: policy.description ?? "" } : { ...empty },
   );
-  // leaveTypeId -> override input value ("" = inherit the type's default).
-  const [ents, setEnts] = useState<Record<string, string>>(() =>
-    Object.fromEntries((policy?.leaveEntitlements ?? []).map((e) => [e.leaveTypeId, String(e.defaultDays)])),
-  );
-  // leaveTypeId -> dated changes to this policy's figure ("from 2027: 14").
-  const [changes, setChanges] = useState<Record<string, LeaveDaysChange[]>>(() => {
-    const byType: Record<string, LeaveDaysChange[]> = {};
+  // The policy's leave days as whole sets, one per year: "base" (up to the
+  // first later set) and "2027", … Each is leaveTypeId -> input ("" = the
+  // leave type's own days for that year).
+  const [sets, setSets] = useState<Record<string, Record<string, string>>>(() => {
+    const byYear: Record<string, Record<string, string>> = {
+      base: Object.fromEntries((policy?.leaveEntitlements ?? []).map((e) => [e.leaveTypeId, String(e.defaultDays)])),
+    };
     for (const c of policy?.leaveEntitlementChanges ?? [])
-      (byType[c.leaveTypeId] ??= []).push({ fromYear: c.fromYear, defaultDays: c.defaultDays });
-    return byType;
+      (byYear[String(c.fromYear)] ??= {})[c.leaveTypeId] = String(c.defaultDays);
+    return byYear;
   });
-  // What the base inputs held when the dialog opened — editing one shows a warning.
-  const [initialEnts] = useState(ents);
+  const years = Object.keys(sets).filter((k) => k !== "base").map(Number).sort((a, b) => a - b);
+  // Open on the set in force this year, so the figures staff get now come first.
+  const [tab, setTab] = useState<number | null>(() => setInForce(years));
+  // What the base set held when the dialog opened — editing it shows a warning.
+  const [initialBase] = useState(() => JSON.stringify(sets.base));
+  const tabKey = tab === null ? "base" : String(tab);
+  const current = sets[tabKey] ?? {};
+  // The year a tab's blanks stand for, to show the leave type's own days then.
+  const tabYear = tab ?? baseSpanYear(years);
+  const baseEdited =
+    policy !== null &&
+    JSON.stringify(Object.fromEntries(Object.entries(sets.base).filter(([, v]) => v.trim() !== ""))) !==
+      JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(initialBase) as Record<string, string>)));
+
+  const setDays = (typeId: string, value: string) =>
+    setSets((m) => ({ ...m, [tabKey]: { ...(m[tabKey] ?? {}), [typeId]: value } }));
+
+  // A new year starts as a copy of the set in force that year.
+  function addYear(year: number) {
+    const from = setInForce(years, year);
+    setSets((m) => ({ ...m, [String(year)]: { ...(m[from === null ? "base" : String(from)] ?? {}) } }));
+    setTab(year);
+  }
+
+  function removeYear(year: number) {
+    setSets((m) => {
+      const next = { ...m };
+      delete next[String(year)];
+      return next;
+    });
+    setTab(setInForce(years.filter((y) => y !== year)));
+  }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -166,12 +201,20 @@ export function PolicyEditorModal({
     setSaving(true);
     setError(null);
 
-    const leaveEntitlements = Object.entries(ents)
-      .filter(([, v]) => v.trim() !== "")
-      .map(([leaveTypeId, v]) => ({ leaveTypeId, defaultDays: Number(v) }));
+    const filled = (set: Record<string, string> | undefined) =>
+      Object.entries(set ?? {}).filter(([, v]) => v.trim() !== "");
+    const leaveEntitlements = filled(sets.base).map(([leaveTypeId, v]) => ({ leaveTypeId, defaultDays: Number(v) }));
 
-    const leaveEntitlementChanges = Object.entries(changes).flatMap(([leaveTypeId, list]) =>
-      list.map((c) => ({ leaveTypeId, fromYear: c.fromYear, defaultDays: c.defaultDays })),
+    // A later year's set needs at least one figure — an empty one can't be stored.
+    const empty = years.find((y) => filled(sets[String(y)]).length === 0);
+    if (empty !== undefined) {
+      setError(`Fill in at least one leave type for ${empty}, or remove ${empty}.`);
+      setTab(empty);
+      setSaving(false);
+      return;
+    }
+    const leaveEntitlementChanges = years.flatMap((y) =>
+      filled(sets[String(y)]).map(([leaveTypeId, v]) => ({ leaveTypeId, fromYear: y, defaultDays: Number(v) })),
     );
 
     const body: SavePolicy = { ...form, name: form.name.trim(), leaveEntitlements, leaveEntitlementChanges };
@@ -434,48 +477,41 @@ export function PolicyEditorModal({
             <div className="space-y-2">
               <p className={SECTION}>Leave entitlements</p>
               <p className="text-xs text-muted-foreground">
-                Days per year for this policy. Leave blank to inherit the leave type's default. To
-                change the days from next year without touching this year, use "Change from a year".
+                Days per year for this policy, as a whole set for all leave types. Leave one blank to use
+                the leave type's own days. To change the days from next year without touching this year,
+                add "From a year": it starts as a copy of the days in force.
               </p>
               <p className="text-xs text-muted-foreground">
                 Staff automatically get at least the Employment Act minimum for their years of service:
                 annual 8 / 12 / 16 and sick 14 / 18 / 22 days (under 2, 2 to 5, and 5+ years).
               </p>
+              <LeaveYearTabs years={years} selected={tab} onSelect={setTab} onAdd={addYear} onRemove={removeYear} />
+              {tab === null && baseEdited ? <BaseDaysWarning years={years} /> : null}
               <div className="space-y-2">
                 {leaveTypes.map((t) => {
-                  const typeChanges = changes[t.id] ?? [];
-                  const baseEdited = policy !== null && (ents[t.id] ?? "") !== (initialEnts[t.id] ?? "");
+                  const own = daysForYear(t.defaultDays, t.defaultDaysChanges ?? [], tabYear);
                   return (
-                    <div key={t.id} className="space-y-2 rounded-2xl border border-border/60 bg-white/40 px-4 py-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm font-medium text-foreground">
-                          {t.name}{" "}
-                          <span className="text-xs text-muted-foreground">
-                            (default{" "}
-                            {t.defaultDaysChanges?.length
-                              ? formatDaysSchedule(t.defaultDays, t.defaultDaysChanges)
-                              : t.defaultDays}
-                            )
-                          </span>
+                    <div
+                      key={t.id}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-white/40 px-4 py-2"
+                    >
+                      <span className="text-sm font-medium text-foreground">
+                        {t.name}{" "}
+                        <span className="text-xs text-muted-foreground">
+                          (type's own {own}
+                          {tab === null && tabYear !== currentLeaveYear() ? ` in ${tabYear}` : ""})
                         </span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.5"
-                          aria-label={`${t.name} days`}
-                          placeholder={String(t.defaultDays)}
-                          value={ents[t.id] ?? ""}
-                          onChange={(e) => setEnts((m) => ({ ...m, [t.id]: e.target.value }))}
-                          className="h-10 w-24 shrink-0 rounded-2xl border border-border bg-white/80 px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                        />
-                      </div>
-                      {baseEdited ? <BaseDaysWarning changes={typeChanges} /> : null}
-                      {t.paid ? (
-                        <LeaveDaysChangesEditor
-                          changes={typeChanges}
-                          onChange={(next) => setChanges((m) => ({ ...m, [t.id]: next }))}
-                        />
-                      ) : null}
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        aria-label={`${t.name} days`}
+                        placeholder={String(own)}
+                        value={current[t.id] ?? ""}
+                        onChange={(e) => setDays(t.id, e.target.value)}
+                        className="h-10 w-24 shrink-0 rounded-2xl border border-border bg-white/80 px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      />
                     </div>
                   );
                 })}

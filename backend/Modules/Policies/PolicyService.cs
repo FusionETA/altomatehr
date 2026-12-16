@@ -361,7 +361,8 @@ public class PolicyService : IPolicyService
                 : [.. stored.Where(e => e.EffectiveFromYear is not null)
                             .Select(e => (e.LeaveTypeId, e.EffectiveFromYear!.Value))],
             LeaveDaysSchedule.CurrentYear(_clock.GetUtcNow()),
-            _ => "this leave type");
+            _ => "this leave type",
+            bySet: true);
     }
 
     // Writes the policy's whole leave-day set: base figures from

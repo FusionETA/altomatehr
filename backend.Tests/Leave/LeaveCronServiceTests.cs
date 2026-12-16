@@ -230,6 +230,74 @@ public class LeaveCronServiceTests
     }
 
     [Fact]
+    public async Task Rollover_AddsCarryForward_ToARowOpenedEarly_Once()
+    {
+        // The 2027 row was opened in December (leave booked ahead, or an admin
+        // set the employee's 2027 days): it has no carry-forward yet.
+        var prev = Entitlement("e1", "t-al", entitled: 12, accrued: 12);          // 2026, nothing used
+        var early = Entitlement("e1", "t-al", entitled: 15, accrued: 15);
+        early.Year = 2027;
+        var svc = MakeService(
+            types: [CarryType("t-al", maxCarry: 5, expiryMonth: 3)],
+            rows: [prev, early],
+            memberships: [Membership("e1", null)]);
+
+        var first = await svc.RunYearRolloverAsync(2027, Now);
+        var second = await svc.RunYearRolloverAsync(2027, Now);
+
+        Assert.Equal((0, 1), (first.Created, first.Skipped));
+        Assert.Equal(5, early.CarriedDays);                       // capped at 5
+        Assert.Equal(new DateTime(2027, 3, 1, 0, 0, 0, DateTimeKind.Utc), early.CarriedExpiresAt);
+        Assert.Equal(15, early.EntitledDays);                     // the admin's figure kept
+        Assert.Equal(0, second.Created);
+        Assert.Equal(5, early.CarriedDays);                       // not added twice
+    }
+
+    [Fact]
+    public async Task Rollover_CarryForAnEarlyRow_UsesLastYearsMethod()
+    {
+        // 2026 was PRO_RATED (6 of 12 accrued, 2 used): 4 days are left. The
+        // 2027 row was opened early with the employee switched to LUMP_SUM;
+        // that must not count 2026 as if all 12 had been earned.
+        var type = CarryType("t-al", maxCarry: null, expiryMonth: null);
+        type.AccrualMethod = LeaveAccrualMethod.PRO_RATED;
+        var prev = Entitlement("e1", "t-al", entitled: 12, accrued: 6);
+        var early = Entitlement("e1", "t-al", entitled: 12, accrued: 12);
+        early.Year = 2027;
+        early.AccrualMethod = LeaveAccrualMethod.LUMP_SUM;
+        var svc = MakeService(
+            types: [type],
+            rows: [prev, early],
+            memberships: [Membership("e1", null)],
+            apps: [Approved("e1", "t-al", 2, 2026)]);
+
+        await svc.RunYearRolloverAsync(2027, Now);
+
+        Assert.Equal(4, early.CarriedDays);
+    }
+
+    [Fact]
+    public async Task Rollover_APolicysYearSet_AppliesAsAWhole()
+    {
+        // Full-time's 2027 set leaves Annual blank: from 2027 Annual is the
+        // type's own 12, not the base set's 18.
+        var svc = MakeService(
+            types: [Type("t-al", LeaveAccrualMethod.LUMP_SUM), Type("t-mc", LeaveAccrualMethod.LUMP_SUM)],
+            rows: [],
+            memberships: [Membership("e1", "pol-1")],
+            policyOverrides:
+            [
+                new() { PolicyId = "pol-1", LeaveTypeId = "t-al", DefaultDays = 18 },
+                new() { PolicyId = "pol-1", LeaveTypeId = "t-mc", EffectiveFromYear = 2027, DefaultDays = 20 },
+            ]);
+
+        await svc.RunYearRolloverAsync(2027, Now);
+
+        Assert.Equal(12, _repo.Rows.Single(r => r.LeaveTypeId == "t-al").EntitledDays);
+        Assert.Equal(20, _repo.Rows.Single(r => r.LeaveTypeId == "t-mc").EntitledDays);
+    }
+
+    [Fact]
     public async Task Rollover_UsesTheTypesChange_ForTheYearBeingOpened()
     {
         var type = Type("t-al", LeaveAccrualMethod.LUMP_SUM);

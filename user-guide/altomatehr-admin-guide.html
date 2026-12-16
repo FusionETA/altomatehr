@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: c4c46f7
+  user-guide-covered-up-to: 8d3442d
 -->
 <html lang="en">
 <head>
@@ -591,9 +591,10 @@
           choose another.</p>
         <p>Under <strong>Leave entitlements</strong> you set the days per year for each leave type, or leave a box blank to
           use the leave type's default. A line there reminds you that staff always get at least the Employment Act
-          minimum for their years of service, whatever the policy says (see <a href="#leave">Leave</a>). Under each
-          leave type's days box, <span class="btn-name">Change from a year</span> lets you set different days from a later
-          year (see <a href="#leave-from-year">Days that change from a year</a>).</p>
+          minimum for their years of service, whatever the policy says (see <a href="#leave">Leave</a>). Year tabs
+          above the leave types let you set different days from a later year (see
+          <a href="#leave-from-year">Days that change from a year</a>); each type shows its own days as a hint, and a blank
+          box means the leave type's own days from that year.</p>
         <p>Every admin can edit the policies their access covers, so there's nothing to switch on for Policies in an admin's
           access. An admin limited to some policies sees only those; a policy that also applies to the
           company's admins or owner shows <em>Owner only</em> where <span class="btn-name">Edit</span> would be. Only the
@@ -661,7 +662,7 @@
           <p class="shot-cap">Policies</p>
         </div>
         <div class="shot-item">
-          <img src="shots/admin/policy-editor-leave.png" alt="The Edit policy window at Leave entitlements, with the Employment Act minimum note and a Change from a year link under each leave type's days" loading="lazy">
+          <img src="shots/admin/policy-editor-leave.png" alt="The Edit policy window at Leave entitlements, with the Employment Act minimum note, the year tabs (Up to 2026, From 2027, From a year) and each leave type showing its own days as a hint" loading="lazy">
           <p class="shot-cap">Leave entitlements in a policy</p>
         </div>
         <div class="shot-item">
@@ -1565,28 +1566,37 @@
         <em>Below the Employment Act minimum of N days. Reset to apply it.</em> — press <span class="btn-name">Reset</span>
         to bring them up to it.</li>
       <li><strong>Types</strong> — your leave types (code, name, annual days, paid or unpaid, and who it's <strong>For</strong>),
-        and for Annual Leave: lump sum or pro-rated, and carry-forward with its expiry month and maximum days. A type
-        with days that change from a later year shows it in the <em>Annual days</em> column, for example
-        <em>14 days · from 2028: 16 days</em>.</li>
+        and for Annual Leave: lump sum or pro-rated, and carry-forward with its expiry month and maximum days. Year tabs
+        above the table set the days from a later year (see below).</li>
     </ul>
     <h3 id="leave-from-year">Days that change from a year</h3>
-    <p>To give a leave type different days from next year, without touching this year:</p>
+    <p>Leave days are set as a whole set for each year, all leave types together. To give people different days from next
+      year, without touching this year:</p>
     <ol>
-      <li>Under <em>Leave</em> → <em>Types</em>, press <span class="btn-name">Edit</span> on the type's row. A
-        <strong>Days from a later year</strong> box opens below the row.</li>
-      <li>Press <span class="btn-name">Change from a year</span>, pick the year (next year or later) and the days, then
-        <span class="btn-name">Add</span>.</li>
-      <li>Press <span class="btn-name">Save</span> on the row.</li>
+      <li>Under <em>Leave</em> → <em>Types</em>, look at the tabs above the types table. They read
+        <span class="btn-name">Every year</span> when there's no later set, or <span class="btn-name">Up to 2026</span>
+        once there is, then <span class="btn-name">From 2027</span> and so on.</li>
+      <li>Press <span class="btn-name">+ From a year</span>, pick the year (next year or later) and press
+        <span class="btn-name">Add</span>. The new year starts as a copy of the days in force.</li>
+      <li>On the new tab, change the <em>Days from 2027</em> of any paid leave type, then press
+        <span class="btn-name">Add the days from 2027</span>. Once saved, the button reads
+        <span class="btn-name">Save the days from 2027</span>.</li>
     </ol>
-    <p>A change that hasn't started yet can be removed with its <strong>×</strong>. Once its year has started it shows
-      <em>in force — can't be removed</em>, but you can still edit its days. Anyone whose balance for that year is
-      already open (say they booked leave early) keeps the figure it opened with until you press
-      <span class="btn-name">Reset</span> on their row under <em>Balances</em>. When the year changes over in January, the new
-      year opens with the figure for that year.</p>
-    <p>If you change the type's ordinary days instead, a warning says it applies to every year not yet opened (this year
-      too, for anyone whose balance isn't open yet). Use <span class="btn-name">Change from a year</span> to change only
-      from next year. The same <span class="btn-name">Change from a year</span> control is under each leave type in a
-      policy's <strong>Leave entitlements</strong>.</p>
+    <p>A year that hasn't started has <span class="btn-name">Remove 2027</span>. Once a year has started its tab shows
+      <em>· in force</em>: you can edit its days but not remove it. A note on the tab reminds you that anyone whose balance
+      for that year is already open (say they booked leave early) keeps the figure it opened with until you press
+      <span class="btn-name">Reset</span> on their row under <em>Balances</em>. When the year changes over in January,
+      the new year opens with the days for that year.</p>
+    <p>The first tab is the usual table. If you edit a type's <em>Annual days</em> there, a warning says it changes every
+      year not yet opened (this year too, for anyone whose balance isn't open yet). Use
+      <span class="btn-name">+ From a year</span> to change only from next year. The same tabs are in a policy's
+      <strong>Leave entitlements</strong>, where a blank box means the leave type's own days from that year, and under
+      <em>Balances</em> for one person's entitlements (see below).</p>
+    <p>To set one person's days, open them under <em>Balances</em>. Year tabs at the top show this year and
+      <em>next year</em> (for example <em>2026</em> and <em>2027 · next year</em>). Each row has the days (and the accrual
+      for Annual Leave) and a <span class="btn-name">Reset</span> button. Press <span class="btn-name">Save 2027 entitlements</span>
+      to save the whole year's set at once. On the next-year tab a note says that only the leave types you change are
+      opened now; the rest open at the January rollover, which also adds any days carried forward.</p>
     <h3>Employment Act minimum for annual and sick leave</h3>
     <p>Whatever your policy or leave type says, nobody gets less annual or sick leave than the Employment Act
       requires for their years of service. The days are counted on 1 January of the leave year, from the join date on the
@@ -1724,8 +1734,12 @@
           <p class="shot-cap">Types</p>
         </div>
         <div class="shot-item">
-          <img src="shots/admin/leave-types-from-year.png" alt="Leave → Types with Annual Leave open for editing and the Days from a later year box showing a change from 2027 to 16 days" loading="lazy">
-          <p class="shot-cap">Days from a later year</p>
+          <img src="shots/admin/leave-types-from-year.png" alt="Leave → Types on the From 2027 tab: tabs Up to 2026, From 2027 and From a year, a table of every paid leave type with a Days from 2027 box, Remove 2027, and the Add the days from 2027 button" loading="lazy">
+          <p class="shot-cap">Leave days from a year</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/admin/leave-employee-next-year.png" alt="One person's leave window on the 2027 next year tab, with Seed defaults for 2027, the note about the January rollover, each leave type's days and a Reset button" loading="lazy">
+          <p class="shot-cap">One person's days for next year</p>
         </div>
         <div class="shot-item">
           <img src="shots/admin/leave-statutory-minimum.png" alt="One person's leave window with Annual Leave showing the line Raised to the Employment Act minimum of 8 days for their years of service" loading="lazy">

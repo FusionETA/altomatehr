@@ -1121,6 +1121,20 @@ const admin = {
     await shoot(page, "admin", "leave-statutory-minimum");
     await page.keyboard.press("Escape");
   },
+  // Leave → Balances → Evan Employee → the "next year" tab (nothing saved).
+  "leave-employee-next-year": async (page) => {
+    await inDemoCo(page);
+    await go(page, "leave");
+    await clickText(page, "Balances");
+    await page.getByText(/Showing \d+ of \d+/).first().waitFor({ timeout: 15000 });
+    await settle(page, 1000);
+    await clickText(page, "Evan Employee");
+    await page.getByRole("tab", { name: /next year/ }).click();
+    await page.getByText(/opens just the leave types you change/).first().waitFor({ timeout: 15000 });
+    await settle(page, 1000);
+    await shoot(page, "admin", "leave-employee-next-year");
+    await page.keyboard.press("Escape");
+  },
   // System Settings → Policies → Edit on the default policy, scrolled to Leave entitlements.
   "policy-editor-leave": async (page) => {
     const switcher = page.getByRole("button", { name: "Switch company" });
@@ -1134,6 +1148,9 @@ const admin = {
     await page.getByText("Leave entitlements", { exact: true }).first().waitFor({ timeout: 15000 });
     await settle(page, 800);
     await scrollTo(page, "Leave entitlements", 60, true);
+    await page.getByRole("button", { name: "From a year" }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await settle(page, 600);
     await shoot(page, "admin", "policy-editor-leave");
     await page.keyboard.press("Escape");
   },
@@ -1154,26 +1171,22 @@ const admin = {
     await scrollTo(page, "Paid leave", 150, true);
     await shoot(page, "admin", "leave-types");
   },
-  // Leave > Types with Annual Leave open for editing and a change from next year
-  // added (not saved).
+  // Leave > Types on the "From <next year>" tab: every paid type's days from
+  // that year, freshly added from "+ From a year" (not saved).
   "leave-types-from-year": async (page) => {
     await inDemoCo(page);
     await go(page, "leave");
     await clickText(page, "Types");
     await page.getByRole("columnheader", { name: "For" }).waitFor({ timeout: 15000 });
     await settle(page, 800);
-    const row = page.getByRole("row").filter({ hasText: "Annual Leave" }).first();
-    await row.getByRole("button", { name: "Edit" }).click();
-    await page.getByText("Days from a later year").waitFor({ timeout: 10000 });
-    await page.getByRole("button", { name: "Change from a year" }).click();
-    const y = new Date().getFullYear() + 1;
-    await page.getByLabel("From year").fill(String(y));
-    await page.getByLabel("Days from that year").fill("16");
+    await page.getByRole("button", { name: "From a year" }).click();
     await page.getByRole("button", { name: "Add", exact: true }).click();
+    const y = new Date().getFullYear() + 1;
+    await page.getByText(`Days from ${y}`).first().waitFor({ timeout: 10000 });
+    await page.getByLabel(`Annual Leave days from ${y}`).fill("16");
     await settle(page, 600);
-    await scrollTo(page, "Days from a later year", 300, true);
+    await scrollTo(page, "Up to", 120, false);
     await shoot(page, "admin", "leave-types-from-year");
-    await page.getByRole("button", { name: "Cancel" }).filter({ visible: true }).first().click();
   },
   // The Edit leave dialog on an approved, not-yet-started leave, changed to a
   // morning off. Nothing is saved.

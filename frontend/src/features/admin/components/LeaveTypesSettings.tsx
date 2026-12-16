@@ -19,12 +19,8 @@ import {
 } from "@/shared/components/ui/select";
 import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import { SkeletonPanel } from "@/shared/components/Skeleton";
-import { BaseDaysWarning, LeaveDaysChangesEditor } from "@/features/leave/components/LeaveDaysChangesEditor";
-import {
-  formatDaysSchedule,
-  hasStarted,
-  type LeaveDaysChange,
-} from "@/features/leave/lib/leave-days-changes";
+import { BaseDaysWarning, LeaveYearTabs } from "@/features/leave/components/LeaveYearTabs";
+import { daysForYear, setInForce, type LeaveDaysChange } from "@/features/leave/lib/leave-days-changes";
 
 const CARD =
   "rounded-[28px] border border-border/70 bg-card/90 p-5 shadow-ambient backdrop-blur-sm sm:p-6";
@@ -74,8 +70,6 @@ type Draft = {
   carryExpiryMonth: number | null;
   maxCarryForwardDays: number | null;
   forWhom: ForWhom;
-  // Dated changes to the days ("from 2027: 14"), edited below the row.
-  changes: LeaveDaysChange[];
 };
 const emptyDraft: Draft = {
   code: "",
@@ -87,7 +81,6 @@ const emptyDraft: Draft = {
   carryExpiryMonth: null,
   maxCarryForwardDays: null,
   forWhom: "ALL",
-  changes: [],
 };
 
 export function LeaveTypesSettings() {
@@ -159,7 +152,6 @@ export function LeaveTypesSettings() {
       carryExpiryMonth: type.carryExpiryMonth,
       maxCarryForwardDays: type.maxCarryForwardDays,
       forWhom: toForWhom(type.eligibleGender),
-      changes: type.defaultDaysChanges ?? [],
     });
     setError(null);
   }
@@ -180,11 +172,8 @@ export function LeaveTypesSettings() {
         maxCarryForwardDays: edit.maxCarryForwardDays,
         prorateFirstYear: types.find((t) => t.id === id)?.prorateFirstYear ?? false,
         eligibleGender: fromForWhom(edit.forWhom),
-        // Unpaid leave gives no days: future changes go, started ones drop to 0
-        // (they can't be removed).
-        defaultDaysChanges: edit.paid
-          ? edit.changes
-          : edit.changes.filter((c) => hasStarted(c)).map((c) => ({ ...c, defaultDays: 0 })),
+        // Later years' days are left as they are (edited on their own tabs);
+        // made unpaid, the server drops them.
       });
       setTypes((cur) => cur.map((t) => (t.id === updated.id ? updated : t)));
       setEditingId(null);
@@ -192,6 +181,55 @@ export function LeaveTypesSettings() {
       setError(message(err, "Could not save changes."));
     } finally {
       setSavingEdit(false);
+    }
+  }
+
+  // The company's leave days as whole sets per year: the base set (each
+  // type's own days) and every year a later set starts. A year just added
+  // and not saved yet is pending until its set is saved.
+  const [pendingYears, setPendingYears] = useState<number[]>([]);
+  const years = useMemo(
+    () =>
+      [
+        ...new Set([
+          // Paid types only: an unpaid type keeps zeroed rows that aren't a set.
+          ...types.filter((t) => t.paid && !t.isArchived).flatMap((t) => (t.defaultDaysChanges ?? []).map((c) => c.fromYear)),
+          ...pendingYears,
+        ]),
+      ].sort((a, b) => a - b),
+    [types, pendingYears],
+  );
+  const [tab, setTab] = useState<number | null | undefined>(undefined);
+  // Open on the set in force this year, once the types have loaded.
+  useEffect(() => {
+    if (tab === undefined && query.data)
+      setTab(
+        setInForce(
+          query.data.filter((t) => t.paid && !t.isArchived).flatMap((t) => (t.defaultDaysChanges ?? []).map((c) => c.fromYear)),
+        ),
+      );
+  }, [tab, query.data]);
+  const [removing, setRemoving] = useState(false);
+
+  async function removeYear(year: number) {
+    setRemoving(true);
+    setError(null);
+    try {
+      const updated: LeaveType[] = [];
+      for (const type of types.filter((t) => (t.defaultDaysChanges ?? []).some((c) => c.fromYear === year)))
+        updated.push(
+          await updateLeaveType(
+            type.id,
+            saveBody(type, (type.defaultDaysChanges ?? []).filter((c) => c.fromYear !== year)),
+          ),
+        );
+      setTypes((cur) => cur.map((t) => updated.find((u) => u.id === t.id) ?? t));
+      setPendingYears((cur) => cur.filter((y) => y !== year));
+      setTab(setInForce(years.filter((y) => y !== year)));
+    } catch (err) {
+      setError(message(err, `Could not remove ${year}.`));
+    } finally {
+      setRemoving(false);
     }
   }
 
@@ -209,9 +247,10 @@ export function LeaveTypesSettings() {
           type, set an override under{" "}
           <span className="font-semibold text-foreground">System Settings → Policies</span>. To
           adjust one employee's entitlement instead, open them from the{" "}
-          <span className="font-semibold text-foreground">Balances</span> tab. To change a type's days
-          from next year without touching this year, choose{" "}
-          <span className="font-semibold text-foreground">Edit → Change from a year</span>.
+          <span className="font-semibold text-foreground">Balances</span> tab. To change the days from
+          next year without touching this year, add{" "}
+          <span className="font-semibold text-foreground">From a year</span> above the table: it is a
+          whole set of every leave type's days from that year.
         </p>
       </div>
 
@@ -285,11 +324,34 @@ export function LeaveTypesSettings() {
         </button>
       </form>
 
-      <div className={CARD}>
+      <div className={`${CARD} space-y-4`}>
+        {!loading && types.length > 0 ? (
+          <LeaveYearTabs
+            years={years}
+            selected={tab ?? null}
+            onSelect={setTab}
+            onAdd={(year) => {
+              setPendingYears((cur) => [...cur, year]);
+              setTab(year);
+            }}
+            onRemove={removeYear}
+            disabled={removing}
+          />
+        ) : null}
         {loading ? (
           <SkeletonPanel />
         ) : types.length === 0 ? (
           <p className="text-sm text-muted-foreground">No leave types yet.</p>
+        ) : tab != null ? (
+          <YearSetTable
+            key={tab}
+            year={tab}
+            types={types}
+            onSaved={(updated) => {
+              setTypes((cur) => cur.map((t) => updated.find((u) => u.id === t.id) ?? t));
+              setPendingYears((cur) => cur.filter((y) => y !== tab));
+            }}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[680px] text-sm">
@@ -307,7 +369,7 @@ export function LeaveTypesSettings() {
                 {types.map((type) =>
                   editingId === type.id ? (
                     <Fragment key={type.id}>
-                    <tr className="border-b-0">
+                    <tr className="border-b border-border/60">
                       <td className="px-3 py-2">
                         <input
                           className={INPUT}
@@ -368,18 +430,11 @@ export function LeaveTypesSettings() {
                         </div>
                       </td>
                     </tr>
-                    {edit.paid ? (
+                    {edit.paid && Number(edit.defaultDays) !== type.defaultDays ? (
                       <tr className="border-b border-border/60">
                         <td colSpan={6} className="px-3 pb-4">
-                          <div className="max-w-xl space-y-2 rounded-2xl bg-surface-low p-3">
-                            <p className={LABEL}>Days from a later year</p>
-                            {Number(edit.defaultDays) !== type.defaultDays ? (
-                              <BaseDaysWarning changes={edit.changes} />
-                            ) : null}
-                            <LeaveDaysChangesEditor
-                              changes={edit.changes}
-                              onChange={(changes) => setEdit({ ...edit, changes })}
-                            />
+                          <div className="max-w-xl">
+                            <BaseDaysWarning years={years} />
                           </div>
                         </td>
                       </tr>
@@ -398,13 +453,7 @@ export function LeaveTypesSettings() {
                       <td className="px-3 py-3 text-xs text-muted-foreground">
                         {type.paid ? "Paid" : "Unpaid"}
                       </td>
-                      <td className="px-3 py-3">
-                        {!type.paid
-                          ? "—"
-                          : type.defaultDaysChanges?.length
-                            ? formatDaysSchedule(type.defaultDays, type.defaultDaysChanges)
-                            : type.defaultDays}
-                      </td>
+                      <td className="px-3 py-3">{type.paid ? type.defaultDays : "—"}</td>
                       <td className="px-3 py-3 text-xs text-muted-foreground">
                         {FOR_LABEL[toForWhom(type.eligibleGender)]}
                       </td>
@@ -599,6 +648,125 @@ function AnnualLeaveCard({
       >
         {saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
         Save settings
+      </button>
+    </div>
+  );
+}
+
+// The full PUT body for a type, with its later years' days replaced.
+function saveBody(type: LeaveType, defaultDaysChanges: LeaveDaysChange[]) {
+  return {
+    code: type.code,
+    name: type.name,
+    paid: type.paid,
+    defaultDays: type.defaultDays,
+    accrualMethod: type.accrualMethod,
+    carryForward: type.carryForward,
+    carryExpiryMonth: type.carryExpiryMonth,
+    maxCarryForwardDays: type.maxCarryForwardDays,
+    prorateFirstYear: type.prorateFirstYear,
+    eligibleGender: type.eligibleGender,
+    defaultDaysChanges,
+  };
+}
+
+// One later year's whole set: every paid leave type's days from `year`. A
+// year not saved yet starts as a copy of the days in force that year, so only
+// what differs needs typing. Saving writes each type whose figure changed.
+function YearSetTable({
+  year,
+  types,
+  onSaved,
+}: {
+  year: number;
+  types: LeaveType[];
+  onSaved: (updated: LeaveType[]) => void;
+}) {
+  const paidTypes = types.filter((t) => t.paid && !t.isArchived);
+  const storedFor = (t: LeaveType) => (t.defaultDaysChanges ?? []).find((c) => c.fromYear === year);
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      paidTypes.map((t) => [t.id, String(storedFor(t)?.defaultDays ?? daysForYear(t.defaultDays, t.defaultDaysChanges ?? [], year))]),
+    ),
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const saved = paidTypes.some((t) => storedFor(t));
+
+  async function save() {
+    const bad = paidTypes.find((t) => {
+      const v = values[t.id] ?? "";
+      return v.trim() === "" || Number(v) < 0 || Number(v) > 365;
+    });
+    if (bad) {
+      setError(`Give ${bad.name} a number of days from 0 to 365.`);
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const updated: LeaveType[] = [];
+      for (const t of paidTypes) {
+        const days = Number(values[t.id]);
+        const stored = storedFor(t);
+        if (stored?.defaultDays === days) continue;
+        // No row in this year's set and still the figure it gets anyway: leave
+        // it alone (a type added after the set was made).
+        if (!stored && saved && daysForYear(t.defaultDays, t.defaultDaysChanges ?? [], year) === days) continue;
+        const others = (t.defaultDaysChanges ?? []).filter((c) => c.fromYear !== year);
+        updated.push(await updateLeaveType(t.id, saveBody(t, [...others, { fromYear: year, defaultDays: days }])));
+      }
+      onSaved(updated);
+    } catch (err) {
+      setError(message(err, `Could not save the days from ${year}.`));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[480px] text-sm">
+          <thead>
+            <tr className="border-b border-border/60">
+              <th className={TH}>Code</th>
+              <th className={TH}>Name</th>
+              <th className={TH}>Days from {year}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paidTypes.map((t) => (
+              <tr key={t.id} className="border-b border-border/60">
+                <td className="px-3 py-2 font-mono text-xs">{t.code}</td>
+                <td className="px-3 py-2 font-semibold text-foreground">{t.name}</td>
+                <td className="px-3 py-2">
+                  <input
+                    className={`${INPUT} max-w-[140px]`}
+                    type="number"
+                    min="0"
+                    max="365"
+                    step="0.5"
+                    aria-label={`${t.name} days from ${year}`}
+                    value={values[t.id] ?? ""}
+                    onChange={(e) => setValues((m) => ({ ...m, [t.id]: e.target.value }))}
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">Unpaid leave gives no days, so it isn't listed.</p>
+      {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
+      <button
+        type="button"
+        disabled={saving}
+        onClick={save}
+        className="inline-flex items-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-[0_12px_30px_rgba(76,26,134,0.18)] transition hover:opacity-90 disabled:opacity-50"
+      >
+        {saving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
+        {saved ? `Save the days from ${year}` : `Add the days from ${year}`}
       </button>
     </div>
   );

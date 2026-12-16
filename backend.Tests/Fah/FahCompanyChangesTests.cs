@@ -88,7 +88,7 @@ public class FahCompanyChangesTests : IClassFixture<FahCompanyChangesTests.App>
     }
 
     [Fact]
-    public async Task ANewPolicy_GivenDaysForAType_DropsThatTypesCopiedChanges()
+    public async Task ANewPolicy_GivenDaysForAType_SetsThemInEveryYearsSet()
     {
         var o = await _app.SeedAsync();
         await _app.AddLeaveChangeAsync(o.Alpha, "Full-time", "Annual Leave", 2099, 25);
@@ -97,12 +97,13 @@ public class FahCompanyChangesTests : IClassFixture<FahCompanyChangesTests.App>
         var (plan, _) = await _app.AsOwnerAsync(o.Alpha, c => c.PrepareAsync(IFahCompanyChanges.CreatePolicyTool, Input(
             """{"name":"Short","basedOn":"Full-time","leaveDays":[{"leaveType":"annual leave","days":8}]}"""), o.Companies));
 
-        Assert.Contains("Changes: Hospitalisation from 2099: 70.", plan!.Settings);   // annual's own 8 every year
+        // "8 days" is 8 in the base set and in the 2099 set alike.
+        Assert.Contains("Changes: annual leave from 2099: 8, Hospitalisation from 2099: 70.", plan!.Settings);
         var (_, made) = await _app.AsOwnerAsync(o.Alpha, c => c.RunAsync(plan));
         Assert.True(made);
         var created = (await _app.PoliciesAsync(o.Alpha)).Single(p => p.Name == "Short");
-        Assert.Equal([2099], (await _app.EntitlementsAsync(created.Id))
-            .Where(r => r.EffectiveFromYear is not null).Select(r => r.EffectiveFromYear!.Value));
+        Assert.Equal([(null, 8.0), (null, 60.0), (2099, 8.0), (2099, 70.0)], (await _app.EntitlementsAsync(created.Id))
+            .Select(r => (r.EffectiveFromYear, r.DefaultDays)).OrderBy(r => r.EffectiveFromYear ?? 0).ThenBy(r => r.DefaultDays));
     }
 
     [Fact]
