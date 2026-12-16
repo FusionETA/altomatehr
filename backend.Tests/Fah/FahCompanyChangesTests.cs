@@ -64,6 +64,48 @@ public class FahCompanyChangesTests : IClassFixture<FahCompanyChangesTests.App>
     }
 
     [Fact]
+    public async Task CopyingAPolicy_CarriesItsDatedLeaveDayChanges()
+    {
+        var o = await _app.SeedAsync();
+        // One change already in force and one to come: a new policy takes both.
+        await _app.AddLeaveChangeAsync(o.Alpha, "Full-time", "Annual Leave", 2025, 20);
+        await _app.AddLeaveChangeAsync(o.Alpha, "Full-time", "Annual Leave", 2099, 25);
+
+        var (plan, error) = await _app.AsOwnerAsync(o.Alpha, c => c.PrepareAsync(
+            IFahCompanyChanges.CopyPolicyTool, Input("""{"policy":"full-time","to":["Beta"]}"""), o.Companies));
+        Assert.Null(error);
+        Assert.Contains("Leave-day changes: Annual Leave from 2025: 20, Annual Leave from 2099: 25.",
+            Assert.Single(plan!.Steps).Detail);
+
+        var (text, made) = await _app.AsOwnerAsync(o.Alpha, c => c.RunAsync(plan));
+
+        Assert.True(made, text);
+        var copied = (await _app.PoliciesAsync(o.Beta)).Single(p => p.Name == "Full-time");
+        var rows = await _app.EntitlementsAsync(copied.Id);
+        Assert.All(rows, r => Assert.Equal(o.BetaAnnual, r.LeaveTypeId));
+        Assert.Equal([(null, 18.0), (2025, 20.0), (2099, 25.0)],
+            rows.OrderBy(r => r.EffectiveFromYear ?? 0).Select(r => (r.EffectiveFromYear, r.DefaultDays)));
+    }
+
+    [Fact]
+    public async Task ANewPolicy_GivenDaysForAType_DropsThatTypesCopiedChanges()
+    {
+        var o = await _app.SeedAsync();
+        await _app.AddLeaveChangeAsync(o.Alpha, "Full-time", "Annual Leave", 2099, 25);
+        await _app.AddLeaveChangeAsync(o.Alpha, "Full-time", "Hospitalisation", 2099, 70);
+
+        var (plan, _) = await _app.AsOwnerAsync(o.Alpha, c => c.PrepareAsync(IFahCompanyChanges.CreatePolicyTool, Input(
+            """{"name":"Short","basedOn":"Full-time","leaveDays":[{"leaveType":"annual leave","days":8}]}"""), o.Companies));
+
+        Assert.Contains("Changes: Hospitalisation from 2099: 70.", plan!.Settings);   // annual's own 8 every year
+        var (_, made) = await _app.AsOwnerAsync(o.Alpha, c => c.RunAsync(plan));
+        Assert.True(made);
+        var created = (await _app.PoliciesAsync(o.Alpha)).Single(p => p.Name == "Short");
+        Assert.Equal([2099], (await _app.EntitlementsAsync(created.Id))
+            .Where(r => r.EffectiveFromYear is not null).Select(r => r.EffectiveFromYear!.Value));
+    }
+
+    [Fact]
     public async Task ACompanyWhereTheyreOnlyAnAdmin_IsSkipped_AndSaysWhy()
     {
         var o = await _app.SeedAsync();
@@ -489,6 +531,23 @@ public class FahCompanyChangesTests : IClassFixture<FahCompanyChangesTests.App>
             using var scope = Services.CreateScope();
             return await scope.ServiceProvider.GetRequiredService<AppDbContext>().PolicyLeaveEntitlements
                 .IgnoreQueryFilters().Where(e => e.PolicyId == policyId).ToListAsync();
+        }
+
+        // A dated leave-day change ("from Y: N days") on a company's policy.
+        public async Task AddLeaveChangeAsync(string organizationId, string policyName, string leaveTypeName, int fromYear, double days)
+        {
+            using var scope = Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var policy = await db.EmployeePolicies.IgnoreQueryFilters()
+                .SingleAsync(p => p.OrganizationId == organizationId && p.Name == policyName);
+            var type = await db.LeaveTypes.IgnoreQueryFilters()
+                .SingleAsync(t => t.OrganizationId == organizationId && t.Name == leaveTypeName);
+            db.PolicyLeaveEntitlements.Add(new PolicyLeaveEntitlement
+            {
+                OrganizationId = organizationId, PolicyId = policy.Id, LeaveTypeId = type.Id,
+                EffectiveFromYear = fromYear, DefaultDays = days,
+            });
+            await db.SaveChangesAsync();
         }
 
         public async Task<User?> UserAsync(string email)

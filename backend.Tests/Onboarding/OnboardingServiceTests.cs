@@ -284,6 +284,11 @@ public class OnboardingServiceTests
             Task.FromResult(types.FirstOrDefault(t => t.Code == code));
         public Task<LeaveType> AddAsync(LeaveType type) { types.Add(type); return Task.FromResult(type); }
         public Task DeleteAsync(LeaveType type) { types.Remove(type); return Task.CompletedTask; }
+        public Task ReplaceDaysChangesAsync(LeaveType type, IEnumerable<LeaveTypeDaysChange> changes)
+        {
+            type.DaysChanges = [.. changes];
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class StubPayrollSettings(Fixture fx) : IPayrollSettingsRepository

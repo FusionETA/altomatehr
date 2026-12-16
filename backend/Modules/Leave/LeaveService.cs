@@ -189,7 +189,7 @@ public class LeaveService : ILeaveService
         var appsByEmployee = (await _apps.GetAllAsync())
             .GroupBy(a => a.EmployeeId)
             .ToDictionary(g => g.Key, g => g.ToList());
-        var entitlements = await _policies.GetLeaveEntitlementsForEmployeesAsync(userIds);
+        var entitlements = await _policies.GetLeaveEntitlementsForEmployeesAsync(userIds, year);
         var genders = _profiles is null
             ? new Dictionary<string, Employees.Entities.Gender>()
             : await _profiles.GetGendersAsync();
@@ -690,9 +690,10 @@ public class LeaveService : ILeaveService
         var type = await _types.GetByIdAsync(leaveTypeId);
         if (type is null) return new LeaveEntitlementResult(false, null, "Leave type not found");
 
-        var overrides = await _policies.GetLeaveEntitlementsAsync(employeeId);
+        // The figure for THIS row's year: a dated change ("from 2027") counts.
+        var overrides = await _policies.GetLeaveEntitlementsAsync(employeeId, year);
         var days = StatutoryLeaveMinimum.Apply(
-            overrides.GetValueOrDefault(leaveTypeId, type.DefaultDays),
+            LeaveDaysSchedule.Configured(overrides, type, year),
             type, await JoinDateOfAsync(employeeId), year, type.AccrualMethod);
 
         return await SetEntitlementAsync(employeeId, leaveTypeId, year,
@@ -720,7 +721,8 @@ public class LeaveService : ILeaveService
         if (membership is null) return 0;
 
         var typesById = (await _types.GetAllAsync()).ToDictionary(t => t.Id);
-        var overrides = await _policies.GetLeaveEntitlementsAsync(employeeId);
+        // Every row here is `year`'s, so "the system's figure" is that year's.
+        var overrides = await _policies.GetLeaveEntitlementsAsync(employeeId, year);
         var rows = await _entitlements.GetForEmployeeYearAsync(employeeId, year);
         var joinDate = await JoinDateOfAsync(employeeId);
 
@@ -738,7 +740,7 @@ public class LeaveService : ILeaveService
 
             // Resolved the way the row would have been opened, statutory floor
             // included — otherwise every floored row would look hand-edited.
-            var configured = overrides.GetValueOrDefault(type.Id, type.DefaultDays);
+            var configured = LeaveDaysSchedule.Configured(overrides, type, row.Year);
             var resolvedDays = StatutoryLeaveMinimum.Apply(configured, type, joinDate, year, type.AccrualMethod);
             var previousDays = StatutoryLeaveMinimum.Apply(configured, type, previousJoinDate, year, type.AccrualMethod);
             if (Math.Abs(row.EntitledDays - resolvedDays) > Tolerance
@@ -995,7 +997,7 @@ public class LeaveService : ILeaveService
     {
         var types = (await _types.GetAllAsync()).Where(t => !t.IsArchived).ToList();
         var apps = await _apps.GetByEmployeeAsync(employeeId);
-        var overrides = await _policies.GetLeaveEntitlementsAsync(employeeId);
+        var overrides = await _policies.GetLeaveEntitlementsAsync(employeeId, year);
         var rows = (await _entitlements.GetForEmployeeYearAsync(employeeId, year))
             .ToDictionary(e => e.LeaveTypeId);
         return BuildBalances(
@@ -1034,10 +1036,12 @@ public class LeaveService : ILeaveService
             rows.TryGetValue(t.Id, out var row);
             var opened = row is not null;
 
-            // What the policy / type configures, and the Employment Act floor
-            // for their service. An unopened year projects the floored figure,
-            // exactly what the rollover or EnsureEntitlementAsync would store.
-            var configured = overrides.GetValueOrDefault(t.Id, t.DefaultDays);
+            // What the policy / type configures FOR THIS YEAR (overrides are
+            // already the year's; the type's dated changes resolve here), and
+            // the Employment Act floor for their service. An unopened year
+            // projects the floored figure, exactly what the rollover or
+            // EnsureEntitlementAsync would store.
+            var configured = LeaveDaysSchedule.Configured(overrides, t, year);
             var method = row?.AccrualMethod ?? t.AccrualMethod;
             var statutoryMin = StatutoryLeaveMinimum.MinimumFor(t.Code, joinDate, year, method);
             var entitled = row?.EntitledDays
@@ -1426,11 +1430,12 @@ public class LeaveService : ILeaveService
             .FirstOrDefault(e => e.LeaveTypeId == type.Id);
         if (existing is not null) return existing;
 
-        // Policy override, else the type default — lifted to the Employment Act
-        // minimum for their years of service (annual / sick leave only).
-        var overrides = await _policies.GetLeaveEntitlementsAsync(employeeId);
+        // Policy override, else the type default, as configured for `year` —
+        // lifted to the Employment Act minimum for their years of service
+        // (annual / sick leave only).
+        var overrides = await _policies.GetLeaveEntitlementsAsync(employeeId, year);
         var entitled = StatutoryLeaveMinimum.Apply(
-            overrides.GetValueOrDefault(type.Id, type.DefaultDays),
+            LeaveDaysSchedule.Configured(overrides, type, year),
             type, await JoinDateOfAsync(employeeId), year, type.AccrualMethod);
         var now = DateTime.UtcNow;
 

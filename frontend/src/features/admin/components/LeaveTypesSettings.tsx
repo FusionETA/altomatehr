@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Info, LoaderCircle, Plus } from "lucide-react";
 import {
   archiveLeaveType,
@@ -19,6 +19,12 @@ import {
 } from "@/shared/components/ui/select";
 import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import { SkeletonPanel } from "@/shared/components/Skeleton";
+import { BaseDaysWarning, LeaveDaysChangesEditor } from "@/features/leave/components/LeaveDaysChangesEditor";
+import {
+  formatDaysSchedule,
+  hasStarted,
+  type LeaveDaysChange,
+} from "@/features/leave/lib/leave-days-changes";
 
 const CARD =
   "rounded-[28px] border border-border/70 bg-card/90 p-5 shadow-ambient backdrop-blur-sm sm:p-6";
@@ -68,6 +74,8 @@ type Draft = {
   carryExpiryMonth: number | null;
   maxCarryForwardDays: number | null;
   forWhom: ForWhom;
+  // Dated changes to the days ("from 2027: 14"), edited below the row.
+  changes: LeaveDaysChange[];
 };
 const emptyDraft: Draft = {
   code: "",
@@ -79,6 +87,7 @@ const emptyDraft: Draft = {
   carryExpiryMonth: null,
   maxCarryForwardDays: null,
   forWhom: "ALL",
+  changes: [],
 };
 
 export function LeaveTypesSettings() {
@@ -150,6 +159,7 @@ export function LeaveTypesSettings() {
       carryExpiryMonth: type.carryExpiryMonth,
       maxCarryForwardDays: type.maxCarryForwardDays,
       forWhom: toForWhom(type.eligibleGender),
+      changes: type.defaultDaysChanges ?? [],
     });
     setError(null);
   }
@@ -170,6 +180,11 @@ export function LeaveTypesSettings() {
         maxCarryForwardDays: edit.maxCarryForwardDays,
         prorateFirstYear: types.find((t) => t.id === id)?.prorateFirstYear ?? false,
         eligibleGender: fromForWhom(edit.forWhom),
+        // Unpaid leave gives no days: future changes go, started ones drop to 0
+        // (they can't be removed).
+        defaultDaysChanges: edit.paid
+          ? edit.changes
+          : edit.changes.filter((c) => hasStarted(c)).map((c) => ({ ...c, defaultDays: 0 })),
       });
       setTypes((cur) => cur.map((t) => (t.id === updated.id ? updated : t)));
       setEditingId(null);
@@ -194,7 +209,9 @@ export function LeaveTypesSettings() {
           type, set an override under{" "}
           <span className="font-semibold text-foreground">System Settings → Policies</span>. To
           adjust one employee's entitlement instead, open them from the{" "}
-          <span className="font-semibold text-foreground">Balances</span> tab.
+          <span className="font-semibold text-foreground">Balances</span> tab. To change a type's days
+          from next year without touching this year, choose{" "}
+          <span className="font-semibold text-foreground">Edit → Change from a year</span>.
         </p>
       </div>
 
@@ -289,7 +306,8 @@ export function LeaveTypesSettings() {
               <tbody>
                 {types.map((type) =>
                   editingId === type.id ? (
-                    <tr key={type.id} className="border-b border-border/60">
+                    <Fragment key={type.id}>
+                    <tr className="border-b-0">
                       <td className="px-3 py-2">
                         <input
                           className={INPUT}
@@ -350,6 +368,23 @@ export function LeaveTypesSettings() {
                         </div>
                       </td>
                     </tr>
+                    {edit.paid ? (
+                      <tr className="border-b border-border/60">
+                        <td colSpan={6} className="px-3 pb-4">
+                          <div className="max-w-xl space-y-2 rounded-2xl bg-surface-low p-3">
+                            <p className={LABEL}>Days from a later year</p>
+                            {Number(edit.defaultDays) !== type.defaultDays ? (
+                              <BaseDaysWarning changes={edit.changes} />
+                            ) : null}
+                            <LeaveDaysChangesEditor
+                              changes={edit.changes}
+                              onChange={(changes) => setEdit({ ...edit, changes })}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    ) : null}
+                    </Fragment>
                   ) : (
                     <tr key={type.id} className="border-b border-border/60">
                       <td className="px-3 py-3 font-mono text-xs">{type.code}</td>
@@ -363,7 +398,13 @@ export function LeaveTypesSettings() {
                       <td className="px-3 py-3 text-xs text-muted-foreground">
                         {type.paid ? "Paid" : "Unpaid"}
                       </td>
-                      <td className="px-3 py-3">{type.paid ? type.defaultDays : "—"}</td>
+                      <td className="px-3 py-3">
+                        {!type.paid
+                          ? "—"
+                          : type.defaultDaysChanges?.length
+                            ? formatDaysSchedule(type.defaultDays, type.defaultDaysChanges)
+                            : type.defaultDays}
+                      </td>
                       <td className="px-3 py-3 text-xs text-muted-foreground">
                         {FOR_LABEL[toForWhom(type.eligibleGender)]}
                       </td>

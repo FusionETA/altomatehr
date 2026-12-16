@@ -29,9 +29,15 @@ public sealed record FahCompanyStep(string OrganizationId, string Company, bool 
 // The policy as it is in the source company (or as the admin described a
 // new one). Leave days go by leave type NAME: each company has its own leave
 // types, matched on Confirm. A type not listed keeps its own default days.
-public sealed record FahPolicyCopy(SavePolicyDto Policy, IReadOnlyList<FahLeaveDays> LeaveDays);
+// LeaveDayChanges: the policy's dated changes ("from 2027: 14"), by leave
+// type name too; null on a plan made before they existed.
+public sealed record FahPolicyCopy(
+    SavePolicyDto Policy, IReadOnlyList<FahLeaveDays> LeaveDays,
+    IReadOnlyList<FahLeaveDaysChange>? LeaveDayChanges = null);
 
 public sealed record FahLeaveDays(string LeaveType, double Days);
+
+public sealed record FahLeaveDaysChange(string LeaveType, int FromYear, double Days);
 
 // The admin's access as it is in the source company (or as the Owner
 // described it for a new admin). Their employee limit goes by policy NAME,

@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: de8724a6
+// whats-new-covered-up-to: c4c46f7
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,21 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-16",
+    new: [
+      admins("Leave types and policies can now change their days from a later year. On Leave → Types, or in System Settings → Policies, use 'Change from a year' to pick the year and the days."),
+      admins("A change for a future year can be removed. Once its year has started, you can still edit its days."),
+    ],
+    improved: [
+      admins("Editing a base leave figure now warns you that it changes every year not yet opened, this year included. Use 'Change from a year' to change later years only."),
+      admins("Balances already opened keep their days when a change starts. If someone booked next year's leave early, reset their balance under Balances to apply the new figure."),
+      admins("FAH's copy-policy now copies these from-year changes too."),
+    ],
+    fixed: [
+      admins("The January year rollover now gives staff with no policy assigned their company's default policy's days. Before, they got the leave type's own default."),
+    ],
+  },
   {
     date: "2026-12-14",
     new: [

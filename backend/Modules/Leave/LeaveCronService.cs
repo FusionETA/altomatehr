@@ -131,9 +131,10 @@ public class LeaveCronService : ILeaveCronService
                 // The employee-layer override rides along to the new row so an
                 // explicit per-person customisation survives the rollover.
                 var employeeMethod = prev?.AccrualMethod;
-                var method = ctx.Resolve(member.UserId, type, employeeMethod);
+                var method = ctx.Resolve(member.OrganizationId, member.UserId, type, employeeMethod);
                 var entitledDays = StatutoryLeaveMinimum.Apply(
-                    ctx.EntitledDaysFor(member.UserId, type), type, joinDate, targetYear, method);
+                    ctx.EntitledDaysFor(member.OrganizationId, member.UserId, type, targetYear),
+                    type, joinDate, targetYear, method);
 
                 var (carriedDays, carriedExpiresAt) = CarryForward(type, prev, method, ctx, targetYear);
 
@@ -189,13 +190,36 @@ public class LeaveCronService : ILeaveCronService
     private async Task<CronContext> LoadContextAsync(int usageYear)
     {
         var types = (await _types.GetAllAsync()).ToDictionary(t => t.Id);
+        // Each member's policy as PolicyService resolves it: the one assigned,
+        // else their company's default. Keyed by (company, person): the cron
+        // spans tenants and one person can belong to several companies, each
+        // with its own policy.
+        var policies = await _policies.GetAllAcrossOrgsAsync();
+        var policyIds = policies.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var defaultPolicyByOrg = policies
+            .Where(p => p.IsDefault && !p.IsArchived)
+            .GroupBy(p => p.OrganizationId)
+            .ToDictionary(g => g.Key, g => g.First().Id);
         var policyByEmployee = (await _directory.GetMembershipsForCurrentOrgAsync())
-            .GroupBy(m => m.UserId)
-            .ToDictionary(g => g.Key, g => g.First().PolicyId);
+            .GroupBy(m => (m.OrganizationId, m.UserId))
+            .ToDictionary(g => g.Key, g =>
+            {
+                var assigned = g.First().PolicyId;
+                return assigned is not null && policyIds.Contains(assigned)
+                    ? assigned
+                    : defaultPolicyByOrg.GetValueOrDefault(g.Key.OrganizationId);
+            });
         // ONE read covers both layers: the day count and the method override.
+        // The method lives on the base row only; the days are dated, so all of
+        // a (policy, type)'s rows are kept and resolved per year.
         var policyRows = await _policies.GetAllPolicyEntitlementsAsync();
-        var policyMethods = policyRows.ToDictionary(e => (e.PolicyId, e.LeaveTypeId), e => e.AccrualMethod);
-        var policyDays = policyRows.ToDictionary(e => (e.PolicyId, e.LeaveTypeId), e => e.DefaultDays);
+        var policyMethods = policyRows
+            .Where(e => e.EffectiveFromYear is null)
+            .GroupBy(e => (e.PolicyId, e.LeaveTypeId))
+            .ToDictionary(g => g.Key, g => g.First().AccrualMethod);
+        var policyDays = policyRows
+            .GroupBy(e => (e.PolicyId, e.LeaveTypeId))
+            .ToDictionary(g => g.Key, g => g.Select(e => (e.EffectiveFromYear, e.DefaultDays)).ToList());
 
         // Used days come from APPROVED applications rather than a denormalised
         // column, so they can never drift out of step with the applications.
@@ -209,9 +233,9 @@ public class LeaveCronService : ILeaveCronService
 
     private sealed record CronContext(
         Dictionary<string, LeaveType> TypesById,
-        Dictionary<string, string?> PolicyByEmployee,
+        Dictionary<(string OrganizationId, string UserId), string?> PolicyByEmployee,
         Dictionary<(string, string), LeaveAccrualMethod?> PolicyMethods,
-        Dictionary<(string, string), double> PolicyDays,
+        Dictionary<(string, string), List<(int? FromYear, double Days)>> PolicyDays,
         Dictionary<(string, string), double> Used)
     {
         public double UsedDays(string employeeId, string leaveTypeId) =>
@@ -219,12 +243,13 @@ public class LeaveCronService : ILeaveCronService
 
         // Narrowest wins: the employee's row, then their policy, then the type.
         public LeaveAccrualMethod Resolve(LeaveEntitlement row, LeaveType type) =>
-            Resolve(row.EmployeeId, type, row.AccrualMethod);
+            Resolve(row.OrganizationId, row.EmployeeId, type, row.AccrualMethod);
 
-        public LeaveAccrualMethod Resolve(string employeeId, LeaveType type, LeaveAccrualMethod? employeeMethod)
+        public LeaveAccrualMethod Resolve(
+            string organizationId, string employeeId, LeaveType type, LeaveAccrualMethod? employeeMethod)
         {
             if (employeeMethod is not null) return employeeMethod.Value;
-            var policyId = PolicyByEmployee.GetValueOrDefault(employeeId);
+            var policyId = PolicyByEmployee.GetValueOrDefault((organizationId, employeeId));
             if (policyId is not null
                 && PolicyMethods.TryGetValue((policyId, type.Id), out var m)
                 && m is not null)
@@ -232,13 +257,16 @@ public class LeaveCronService : ILeaveCronService
             return type.AccrualMethod;
         }
 
-        // Same layering for the day count: policy override, else the type default.
-        public double EntitledDaysFor(string employeeId, LeaveType type)
+        // Same layering for the day count — policy override, else the type
+        // default — each as configured for `year` (LeaveDaysSchedule).
+        public double EntitledDaysFor(string organizationId, string employeeId, LeaveType type, int year)
         {
-            var policyId = PolicyByEmployee.GetValueOrDefault(employeeId);
-            return policyId is not null && PolicyDays.TryGetValue((policyId, type.Id), out var d)
-                ? d
-                : type.DefaultDays;
+            var policyId = PolicyByEmployee.GetValueOrDefault((organizationId, employeeId));
+            if (policyId is not null
+                && PolicyDays.TryGetValue((policyId, type.Id), out var figures)
+                && LeaveDaysSchedule.Pick(figures, year) is { } days)
+                return days;
+            return LeaveDaysSchedule.ForYear(type, year);
         }
     }
 }

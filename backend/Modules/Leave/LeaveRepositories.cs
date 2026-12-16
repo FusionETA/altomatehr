@@ -11,14 +11,18 @@ public class LeaveTypeRepository : ILeaveTypeRepository
 
     public LeaveTypeRepository(AppDbContext db) => _db = db;
 
+    // Every read brings the type's dated day changes with it, so any caller can
+    // resolve its figure for a year (LeaveDaysSchedule.ForYear).
+    private IQueryable<LeaveType> Types => _db.LeaveTypes.Include(t => t.DaysChanges);
+
     public Task<List<LeaveType>> GetAllAsync() =>
-        _db.LeaveTypes.OrderBy(t => t.Name).ToListAsync();
+        Types.OrderBy(t => t.Name).ToListAsync();
 
     public Task<LeaveType?> GetByIdAsync(string id) =>
-        _db.LeaveTypes.FirstOrDefaultAsync(t => t.Id == id);
+        Types.FirstOrDefaultAsync(t => t.Id == id);
 
     public Task<LeaveType?> GetByCodeAsync(string code) =>
-        _db.LeaveTypes.FirstOrDefaultAsync(t => t.Code == code);
+        Types.FirstOrDefaultAsync(t => t.Code == code);
 
     public async Task<LeaveType> AddAsync(LeaveType type)
     {
@@ -30,6 +34,23 @@ public class LeaveTypeRepository : ILeaveTypeRepository
     public async Task UpdateAsync(LeaveType type)
     {
         _db.LeaveTypes.Update(type);
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task ReplaceDaysChangesAsync(LeaveType type, IEnumerable<LeaveTypeDaysChange> changes)
+    {
+        var existing = await _db.LeaveTypeDaysChanges.Where(c => c.LeaveTypeId == type.Id).ToListAsync();
+        _db.LeaveTypeDaysChanges.RemoveRange(existing);
+        type.DaysChanges.Clear();
+        foreach (var change in changes)
+        {
+            change.LeaveTypeId = type.Id;
+            change.OrganizationId = type.OrganizationId;
+            _db.LeaveTypeDaysChanges.Add(change);
+            // EF's fix-up adds it when the type is tracked; a detached type
+            // still needs it in its list.
+            if (!type.DaysChanges.Contains(change)) type.DaysChanges.Add(change);
+        }
         await _db.SaveChangesAsync();
     }
 }

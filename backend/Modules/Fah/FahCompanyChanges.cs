@@ -216,6 +216,7 @@ public class FahCompanyChanges : IFahCompanyChanges
         // The starting point: an existing policy, or the screen's defaults.
         SavePolicyDto policy;
         List<FahLeaveDays> days;
+        List<FahLeaveDaysChange> changes = [];
         var basedOn = Text(input, "basedOn");
         var from = here;
         if (basedOn is null)
@@ -242,12 +243,10 @@ public class FahCompanyChanges : IFahCompanyChanges
                     return ((FahPolicyCopy?)null, (string?)$"{from.Name} has no policy named \"{basedOn}\". Its policies: "
                         + string.Join(", ", policies.Where(p => !p.IsArchived).Select(p => p.Name)) + ".");
                 var leaveTypes = (await sp.GetRequiredService<ILeaveTypeService>().GetAllAsync()).ToDictionary(t => t.Id, t => t.Name);
-                return (new FahPolicyCopy(ToSave(found), [.. found.LeaveEntitlements
-                    .Where(e => leaveTypes.ContainsKey(e.LeaveTypeId))
-                    .Select(e => new FahLeaveDays(leaveTypes[e.LeaveTypeId], e.DefaultDays))]), null);
+                return (CopyOf(found, leaveTypes), null);
             });
             if (copy is null) return (null, error);
-            (policy, days) = (copy.Policy, [.. copy.LeaveDays]);
+            (policy, days, changes) = (copy.Policy, [.. copy.LeaveDays], [.. copy.LeaveDayChanges ?? []]);
         }
 
         policy.Name = name;
@@ -259,7 +258,7 @@ public class FahCompanyChanges : IFahCompanyChanges
         }
         if (input.TryGetProperty("settings", out var settings) && ApplySettings(policy, settings) is { } bad)
             return (null, bad);
-        if (input.TryGetProperty("leaveDays", out var leave) && ApplyLeaveDays(days, leave) is { } badLeave)
+        if (input.TryGetProperty("leaveDays", out var leave) && ApplyLeaveDays(days, changes, leave) is { } badLeave)
             return (null, badLeave);
 
         var problems = new List<ValidationResult>();
@@ -271,7 +270,7 @@ public class FahCompanyChanges : IFahCompanyChanges
         var (targets, targetError) = CreateTargets(input, companies, here);
         if (targetError is not null) return (null, targetError);
 
-        var create = new FahPolicyCopy(policy, days);
+        var create = new FahPolicyCopy(policy, days, changes);
         var steps = new List<FahCompanyStep>();
         foreach (var target in targets)
             steps.Add(target.OrganizationId == here.OrganizationId
@@ -280,7 +279,7 @@ public class FahCompanyChanges : IFahCompanyChanges
 
         return (new FahCompanyPlan(IFahCompanyChanges.CreatePolicyTool, $"Create policy \"{name}\"",
             from.OrganizationId, from.Name, steps, Policy: create,
-            Settings: SettingsText(policy, days, basedOn is null ? null : $"\"{basedOn}\" in {from.Name}")), null);
+            Settings: SettingsText(policy, days, changes, basedOn is null ? null : $"\"{basedOn}\" in {from.Name}")), null);
     }
 
     private static async Task<FahCompanyStep> PolicyStepAsync(
@@ -337,8 +336,9 @@ public class FahCompanyChanges : IFahCompanyChanges
         return null;
     }
 
-    // Given days replace the starting point's for that leave type.
-    private static string? ApplyLeaveDays(List<FahLeaveDays> days, JsonElement leave)
+    // Given days replace the starting point's for that leave type — its dated
+    // changes included, so "18 days" means 18 in every year.
+    private static string? ApplyLeaveDays(List<FahLeaveDays> days, List<FahLeaveDaysChange> changes, JsonElement leave)
     {
         if (leave.ValueKind == JsonValueKind.Null) return null;
         if (leave.ValueKind != JsonValueKind.Array) return "leaveDays is a list of {leaveType, days}.";
@@ -349,13 +349,15 @@ public class FahCompanyChanges : IFahCompanyChanges
                 return "Each of leaveDays needs a leaveType name and a number of days.";
             if (n is < 0 or > 366) return $"{n} days of {type} a year isn't possible.";
             days.RemoveAll(x => Same(x.LeaveType, type));
+            changes.RemoveAll(x => Same(x.LeaveType, type));
             days.Add(new FahLeaveDays(type, n));
         }
         return null;
     }
 
     // Every setting of the new policy, for the card.
-    private static string SettingsText(SavePolicyDto p, IReadOnlyList<FahLeaveDays> days, string? basedOn)
+    private static string SettingsText(
+        SavePolicyDto p, IReadOnlyList<FahLeaveDays> days, IReadOnlyList<FahLeaveDaysChange> changes, string? basedOn)
     {
         static string OnOff(bool on) => on ? "on" : "off";
         static string Rate(decimal? rate) => rate is { } r ? $"{r:0.##}×" : "the company's rate for";
@@ -382,8 +384,26 @@ public class FahCompanyChanges : IFahCompanyChanges
         text.Append(days.Count == 0
             ? "Leave days: each leave type's own default."
             : $"Leave days: {string.Join(", ", days.Select(d => $"{d.LeaveType} {d.Days:0.##}"))}; other types their own default.");
+        if (changes.Count > 0)
+            text.Append($" Changes: {ChangesText(changes)}.");
         return text.ToString();
     }
+
+    // "Annual Leave from 2027: 14"
+    private static string ChangesText(IEnumerable<FahLeaveDaysChange> changes) =>
+        string.Join(", ", changes.OrderBy(c => c.LeaveType).ThenBy(c => c.FromYear)
+            .Select(c => $"{c.LeaveType} from {c.FromYear}: {c.Days:0.##}"));
+
+    // A policy as FAH carries it between companies: its settings, and its leave
+    // days and dated changes by leave type name.
+    private static FahPolicyCopy CopyOf(PolicyDto p, IReadOnlyDictionary<string, string> leaveTypeNames) => new(
+        ToSave(p),
+        [.. p.LeaveEntitlements
+            .Where(e => leaveTypeNames.ContainsKey(e.LeaveTypeId))
+            .Select(e => new FahLeaveDays(leaveTypeNames[e.LeaveTypeId], e.DefaultDays))],
+        [.. p.LeaveEntitlementChanges
+            .Where(c => leaveTypeNames.ContainsKey(c.LeaveTypeId))
+            .Select(c => new FahLeaveDaysChange(leaveTypeNames[c.LeaveTypeId], c.FromYear, c.DefaultDays))]);
 
     // ─── Copy a policy ───────────────────────────────────────────────────
 
@@ -404,11 +424,7 @@ public class FahCompanyChanges : IFahCompanyChanges
                 return (null, $"\"{policy.Name}\" is archived in {source.Name}. Restore it there first, or copy another.");
 
             var leaveTypes = (await sp.GetRequiredService<ILeaveTypeService>().GetAllAsync()).ToDictionary(t => t.Id, t => t.Name);
-            var days = policy.LeaveEntitlements
-                .Where(e => leaveTypes.ContainsKey(e.LeaveTypeId))
-                .Select(e => new FahLeaveDays(leaveTypes[e.LeaveTypeId], e.DefaultDays))
-                .ToList();
-            return (new FahPolicyCopy(ToSave(policy), days), null);
+            return (CopyOf(policy, leaveTypes), null);
         });
         if (copy is null) return (null, error);
 
@@ -437,10 +453,12 @@ public class FahCompanyChanges : IFahCompanyChanges
         if (policies.FirstOrDefault(p => Same(p.Name, copy.Policy.Name)) is { } existing)
             return (true, $"Already has a policy named \"{existing.Name}\"{(existing.IsArchived ? " (archived)" : "")} — left as it is.");
 
-        var (_, missing) = await LeaveDaysAsync(sp, copy);
+        var (_, missing, _) = await LeaveDaysAsync(sp, copy);
         var detail = policies.Any(p => p.IsDefault && !p.IsArchived)
             ? "New policy."
             : "New policy — it becomes the default, as the company has none.";
+        if (copy.LeaveDayChanges is { Count: > 0 } changes)
+            detail += $" Leave-day changes: {ChangesText(changes)}.";
         if (missing.Count > 0)
             detail += $" No leave type named {string.Join(", ", missing.Select(m => $"\"{m}\""))} here, so those leave days aren't copied.";
         return (false, detail);
@@ -448,8 +466,8 @@ public class FahCompanyChanges : IFahCompanyChanges
 
     // The policy's leave days by this company's own leave types, and the
     // names it doesn't have.
-    private static async Task<(List<PolicyLeaveEntitlementDto> Days, List<string> Missing)> LeaveDaysAsync(
-        IServiceProvider sp, FahPolicyCopy copy)
+    private static async Task<(List<PolicyLeaveEntitlementDto> Days, List<string> Missing,
+        List<PolicyLeaveEntitlementChangeDto> Changes)> LeaveDaysAsync(IServiceProvider sp, FahPolicyCopy copy)
     {
         var types = (await sp.GetRequiredService<ILeaveTypeService>().GetAllAsync())
             .OrderBy(t => t.IsArchived)   // a live type before an archived one of the same name
@@ -463,7 +481,15 @@ public class FahCompanyChanges : IFahCompanyChanges
             else
                 missing.Add(leave.LeaveType);
         }
-        return (days, missing);
+        var changes = new List<PolicyLeaveEntitlementChangeDto>();
+        foreach (var change in copy.LeaveDayChanges ?? [])
+        {
+            if (types.FirstOrDefault(t => Same(t.Name, change.LeaveType)) is { } type)
+                changes.Add(new PolicyLeaveEntitlementChangeDto { LeaveTypeId = type.Id, FromYear = change.FromYear, DefaultDays = change.Days });
+            else if (!missing.Any(m => Same(m, change.LeaveType)))
+                missing.Add(change.LeaveType);
+        }
+        return (days, missing, changes);
     }
 
     private static async Task<string> CopyPolicyAsync(IServiceProvider sp, FahPolicyCopy copy)
@@ -473,7 +499,8 @@ public class FahCompanyChanges : IFahCompanyChanges
 
         // Each company's own leave type ids (the plan is read afresh for
         // every Confirm, so setting them on it is this run's alone).
-        (copy.Policy.LeaveEntitlements, _) = await LeaveDaysAsync(sp, copy);
+        (copy.Policy.LeaveEntitlements, _, var changes) = await LeaveDaysAsync(sp, copy);
+        copy.Policy.LeaveEntitlementChanges = changes;
         var result = await sp.GetRequiredService<IPolicyService>().CreateAsync(copy.Policy);
         return result.Ok ? $"done. {detail}" : $"not copied — {result.Error ?? "AltomateHR refused it."}";
     }

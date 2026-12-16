@@ -1441,10 +1441,10 @@ public class AttendanceApprovalRegressionTests
                 new Dictionary<string, EmployeePolicy>());
         public bool EnforceGeofence { get; init; }
         public Task<bool> RequiresGeofenceAsync(string employeeId) => Task.FromResult(EnforceGeofence);
-        public Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId) =>
+        public Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId, int year) =>
             Task.FromResult<IReadOnlyDictionary<string, double>>(new Dictionary<string, double>());
         public Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>>
-            GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds) =>
+            GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds, int year) =>
             Task.FromResult<IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>>(
                 new Dictionary<string, IReadOnlyDictionary<string, double>>());
 

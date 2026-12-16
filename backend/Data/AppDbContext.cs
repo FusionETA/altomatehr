@@ -71,6 +71,7 @@ public partial class AppDbContext : DbContext
     public DbSet<AttendanceBreak> AttendanceBreaks => Set<AttendanceBreak>();
     public DbSet<AttendanceApprovalRequest> AttendanceApprovalRequests => Set<AttendanceApprovalRequest>();
     public DbSet<LeaveType> LeaveTypes => Set<LeaveType>();
+    public DbSet<LeaveTypeDaysChange> LeaveTypeDaysChanges => Set<LeaveTypeDaysChange>();
     public DbSet<LeaveApplication> LeaveApplications => Set<LeaveApplication>();
     public DbSet<LeaveEntitlement> LeaveEntitlements => Set<LeaveEntitlement>();
     public DbSet<OvertimeRequest> OvertimeRequests => Set<OvertimeRequest>();
@@ -229,6 +230,13 @@ public partial class AppDbContext : DbContext
             .Property(t => t.AccrualMethod).HasConversion<string>().HasMaxLength(20);
         modelBuilder.Entity<LeaveType>()
             .Property(t => t.EligibleGender).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<LeaveType>()
+            .HasMany(t => t.DaysChanges)
+            .WithOne()
+            .HasForeignKey(c => c.LeaveTypeId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<LeaveTypeDaysChange>()
+            .HasIndex(c => new { c.LeaveTypeId, c.FromYear }).IsUnique();
 
 
         modelBuilder.Entity<LeaveApplication>()
@@ -260,7 +268,7 @@ public partial class AppDbContext : DbContext
         modelBuilder.Entity<PolicyLeaveEntitlement>()
             .Property(e => e.AccrualMethod).HasConversion<string>().HasMaxLength(20);
         modelBuilder.Entity<PolicyLeaveEntitlement>()
-            .HasIndex(e => new { e.PolicyId, e.LeaveTypeId }).IsUnique();
+            .HasIndex(e => new { e.PolicyId, e.LeaveTypeId, e.EffectiveFromYear }).IsUnique();
 
         var otType = modelBuilder.Entity<OvertimeType>();
         otType.Property(t => t.Kind).HasConversion<string>().HasMaxLength(20);
@@ -535,6 +543,8 @@ public partial class AppDbContext : DbContext
                  && (_scope.UserIds == null || _scope.UserIds.Contains(a.EmployeeId)));
         modelBuilder.Entity<LeaveType>().HasQueryFilter(
             t => _currentUser.OrganizationId == null || t.OrganizationId == _currentUser.OrganizationId);
+        modelBuilder.Entity<LeaveTypeDaysChange>().HasQueryFilter(
+            c => _currentUser.OrganizationId == null || c.OrganizationId == _currentUser.OrganizationId);
         modelBuilder.Entity<LeaveApplication>().HasQueryFilter(
             a => (_currentUser.OrganizationId == null || a.OrganizationId == _currentUser.OrganizationId)
                  && (_scope.UserIds == null || _scope.UserIds.Contains(a.EmployeeId)));

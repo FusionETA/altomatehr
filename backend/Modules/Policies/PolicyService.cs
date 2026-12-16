@@ -1,5 +1,6 @@
 using AltomateHR.Api.Modules.Employees;
 using AltomateHR.Api.Modules.Employees.Entities;
+using AltomateHR.Api.Modules.Leave;
 using AltomateHR.Api.Modules.Policies.Dtos;
 using AltomateHR.Api.Modules.Policies.Entities;
 
@@ -22,14 +23,19 @@ public class PolicyService : IPolicyService
     // it every caller is treated as unrestricted (as an Owner is).
     private readonly Organizations.IModuleAccessService? _access;
 
+    // "This year" for the dated leave-day rules.
+    private readonly TimeProvider _clock;
+
     public PolicyService(
         IEmployeePolicyRepository policies,
         IPolicyLeaveEntitlementRepository entitlements,
         IDirectoryService directory,
         Organizations.IModuleAccessService? access = null,
         IPolicyOvertimeRateRepository? overtimeRates = null,
-        Overtime.IOvertimeTypeRepository? overtimeTypes = null)
+        Overtime.IOvertimeTypeRepository? overtimeTypes = null,
+        TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _access = access;
         _overtimeRates = overtimeRates;
         _overtimeTypes = overtimeTypes;
@@ -93,6 +99,9 @@ public class PolicyService : IPolicyService
 
         if (await OvertimeRatesProblemAsync(dto.OvertimeRates) is { } overtimeProblem)
             return new PolicySaveResult(false, null, overtimeProblem);
+        // A new policy has no history: changes of any year are allowed.
+        if (LeaveChangesProblem(dto.LeaveEntitlementChanges, null) is { } leaveProblem)
+            return new PolicySaveResult(false, null, leaveProblem);
 
         var now = DateTime.UtcNow;
         var policy = Apply(new EmployeePolicy { CreatedAt = now }, dto, name);
@@ -101,10 +110,10 @@ public class PolicyService : IPolicyService
         policy.IsDefault = await _policies.GetDefaultAsync() is null;
 
         await _policies.AddAsync(policy);
-        await SaveEntitlementsAsync(policy.Id, dto.LeaveEntitlements);
+        var entitlements = await SaveEntitlementsAsync(policy.Id, dto, []);
         var rates = await SaveOvertimeRatesAsync(policy.Id, dto.OvertimeRates);
 
-        return new PolicySaveResult(true, ToDto(policy, ToEntities(policy.Id, dto.LeaveEntitlements), rates), null);
+        return new PolicySaveResult(true, ToDto(policy, entitlements, rates), null);
     }
 
     public async Task<PolicySaveResult> UpdateAsync(string id, SavePolicyDto dto)
@@ -139,14 +148,17 @@ public class PolicyService : IPolicyService
 
         if (await OvertimeRatesProblemAsync(dto.OvertimeRates) is { } overtimeProblem)
             return new PolicySaveResult(false, null, overtimeProblem);
+        var stored = await _entitlements.GetByPolicyAsync(policy.Id);
+        if (LeaveChangesProblem(dto.LeaveEntitlementChanges, stored) is { } leaveProblem)
+            return new PolicySaveResult(false, null, leaveProblem);
 
         Apply(policy, dto, name);
         policy.UpdatedAt = DateTime.UtcNow;
         await _policies.UpdateAsync(policy);
-        await SaveEntitlementsAsync(policy.Id, dto.LeaveEntitlements);
+        var entitlements = await SaveEntitlementsAsync(policy.Id, dto, stored);
         var rates = await SaveOvertimeRatesAsync(policy.Id, dto.OvertimeRates);
 
-        return new PolicySaveResult(true, ToDto(policy, ToEntities(policy.Id, dto.LeaveEntitlements), rates), null);
+        return new PolicySaveResult(true, ToDto(policy, entitlements, rates), null);
     }
 
     public async Task<PolicySaveResult> SetArchivedAsync(string id, bool archived)
@@ -251,7 +263,7 @@ public class PolicyService : IPolicyService
         (await GetEffectivePolicyAsync(employeeId))?.RequireGeofence ?? true;
 
     public async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>>
-        GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds)
+        GetLeaveEntitlementsForEmployeesAsync(IEnumerable<string> employeeIds, int year)
     {
         var ids = employeeIds.Distinct().ToList();
         var memberships = await _directory.GetMembershipsForCurrentOrgAsync();
@@ -269,7 +281,7 @@ public class PolicyService : IPolicyService
         foreach (var pid in neededPolicyIds)
         {
             var rows = await _entitlements.GetByPolicyAsync(pid!);
-            byPolicy[pid!] = rows.ToDictionary(e => e.LeaveTypeId, e => e.DefaultDays);
+            byPolicy[pid!] = LeaveDaysSchedule.PolicyDaysForYear(rows, year);
         }
 
         var empty = new Dictionary<string, double>();
@@ -284,12 +296,12 @@ public class PolicyService : IPolicyService
             });
     }
 
-    public async Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId)
+    public async Task<IReadOnlyDictionary<string, double>> GetLeaveEntitlementsAsync(string employeeId, int year)
     {
         var policy = await GetEffectivePolicyAsync(employeeId);
         if (policy is null) return new Dictionary<string, double>();
         var entitlements = await _entitlements.GetByPolicyAsync(policy.Id);
-        return entitlements.ToDictionary(e => e.LeaveTypeId, e => e.DefaultDays);
+        return LeaveDaysSchedule.PolicyDaysForYear(entitlements, year);
     }
 
     // Each must be one of the company's own (custom) overtime types; the
@@ -333,23 +345,81 @@ public class PolicyService : IPolicyService
     private async Task<List<PolicyOvertimeRate>> RatesOfAsync(string policyId) =>
         _overtimeRates is null ? [] : await _overtimeRates.GetByPolicyAsync(policyId);
 
-    private async Task SaveEntitlementsAsync(string policyId, IEnumerable<PolicyLeaveEntitlementDto> dtos) =>
-        await _entitlements.ReplaceForPolicyAsync(policyId, ToEntities(policyId, dtos));
+    // The dated-change rules (LeaveDaysSchedule.ChangesProblem) against the
+    // policy's stored changes. Null = left as they are, nothing to check.
+    // `stored` null = a policy being created: nothing to protect.
+    private string? LeaveChangesProblem(
+        List<PolicyLeaveEntitlementChangeDto>? changes, IEnumerable<PolicyLeaveEntitlement>? stored)
+    {
+        if (changes is null) return null;
+        if (changes.Any(c => string.IsNullOrWhiteSpace(c.LeaveTypeId)))
+            return "Each leave-day change needs a leave type.";
+        return LeaveDaysSchedule.ChangesProblem(
+            [.. changes.Select(c => (c.LeaveTypeId, c.FromYear, c.DefaultDays))],
+            stored is null
+                ? [.. changes.Select(c => (c.LeaveTypeId, c.FromYear))]
+                : [.. stored.Where(e => e.EffectiveFromYear is not null)
+                            .Select(e => (e.LeaveTypeId, e.EffectiveFromYear!.Value))],
+            LeaveDaysSchedule.CurrentYear(_clock.GetUtcNow()),
+            _ => "this leave type");
+    }
 
-    private static List<PolicyLeaveEntitlement> ToEntities(string policyId, IEnumerable<PolicyLeaveEntitlementDto> dtos)
+    // Writes the policy's whole leave-day set: base figures from
+    // dto.LeaveEntitlements (one per type), dated changes from
+    // dto.LeaveEntitlementChanges — or, when that is null, the stored ones as
+    // they are. A base row keeps the accrual-method override it had.
+    private async Task<List<PolicyLeaveEntitlement>> SaveEntitlementsAsync(
+        string policyId, SavePolicyDto dto, IReadOnlyCollection<PolicyLeaveEntitlement> stored)
     {
         var now = DateTime.UtcNow;
-        return dtos
+        var storedBase = stored.Where(e => e.EffectiveFromYear is null)
+            .GroupBy(e => e.LeaveTypeId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var rows = dto.LeaveEntitlements
             .Where(e => !string.IsNullOrEmpty(e.LeaveTypeId))
+            .GroupBy(e => e.LeaveTypeId)
+            .Select(g => g.Last())
             .Select(e => new PolicyLeaveEntitlement
             {
                 PolicyId = policyId,
                 LeaveTypeId = e.LeaveTypeId,
                 DefaultDays = e.DefaultDays,
-                CreatedAt = now,
+                AccrualMethod = storedBase.GetValueOrDefault(e.LeaveTypeId)?.AccrualMethod,
+                CreatedAt = storedBase.GetValueOrDefault(e.LeaveTypeId)?.CreatedAt ?? now,
                 UpdatedAt = now,
             })
             .ToList();
+
+        if (dto.LeaveEntitlementChanges is { } changes)
+        {
+            var storedChanges = stored.Where(e => e.EffectiveFromYear is not null)
+                .ToDictionary(e => (e.LeaveTypeId, e.EffectiveFromYear!.Value));
+            rows.AddRange(changes.Select(c => new PolicyLeaveEntitlement
+            {
+                PolicyId = policyId,
+                LeaveTypeId = c.LeaveTypeId,
+                EffectiveFromYear = c.FromYear,
+                DefaultDays = c.DefaultDays,
+                CreatedAt = storedChanges.GetValueOrDefault((c.LeaveTypeId, c.FromYear))?.CreatedAt ?? now,
+                UpdatedAt = now,
+            }));
+        }
+        else
+        {
+            rows.AddRange(stored.Where(e => e.EffectiveFromYear is not null).Select(e => new PolicyLeaveEntitlement
+            {
+                PolicyId = policyId,
+                LeaveTypeId = e.LeaveTypeId,
+                EffectiveFromYear = e.EffectiveFromYear,
+                DefaultDays = e.DefaultDays,
+                CreatedAt = e.CreatedAt,
+                UpdatedAt = e.UpdatedAt,
+            }));
+        }
+
+        await _entitlements.ReplaceForPolicyAsync(policyId, rows);
+        return rows;
     }
 
     private static EmployeePolicy Apply(EmployeePolicy policy, SavePolicyDto dto, string name)
@@ -417,7 +487,18 @@ public class PolicyService : IPolicyService
         OtSalaryThreshold = p.OtSalaryThreshold,
         Temporary = p.Temporary,
         LeaveEntitlements = entitlements
+            .Where(e => e.EffectiveFromYear is null)
             .Select(e => new PolicyLeaveEntitlementDto { LeaveTypeId = e.LeaveTypeId, DefaultDays = e.DefaultDays })
+            .ToList(),
+        LeaveEntitlementChanges = entitlements
+            .Where(e => e.EffectiveFromYear is not null)
+            .OrderBy(e => e.LeaveTypeId, StringComparer.Ordinal).ThenBy(e => e.EffectiveFromYear)
+            .Select(e => new PolicyLeaveEntitlementChangeDto
+            {
+                LeaveTypeId = e.LeaveTypeId,
+                FromYear = e.EffectiveFromYear!.Value,
+                DefaultDays = e.DefaultDays,
+            })
             .ToList(),
     };
 
