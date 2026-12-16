@@ -250,6 +250,36 @@ public class LeaveDaysFromYearTests : IDisposable
         Assert.Equal("Unpaid leave cannot have entitlement days", (await Types(In2026).UpdateAsync("t-al", dto)).Error);
     }
 
+    [Fact]
+    public async Task MakingATypeUnpaid_WithoutSendingChanges_ClearsItsDays()
+    {
+        await Types(In2026).UpdateAsync("t-al", TypeWith(12, [(2027, 14)]));
+
+        // In 2028 the 2027 change has started; an older client then makes it unpaid.
+        var unpaid = TypeWith(0);
+        unpaid.Paid = false;
+        Assert.True((await Types(In2028).UpdateAsync("t-al", unpaid)).Ok);
+
+        _db.ChangeTracker.Clear();
+        var type = (await new LeaveTypeRepository(_db).GetByIdAsync("t-al"))!;
+        Assert.Equal(0, LeaveDaysSchedule.ForYear(type, 2028));
+        Assert.Equal([(2027, 0.0)], type.DaysChanges.Select(c => (c.FromYear, c.Days)));
+    }
+
+    [Fact]
+    public async Task ANewPolicyOrType_MayIncludeAChangeThatHasStarted()
+    {
+        // Nobody is on it yet, so there's no history to protect (FAH copies
+        // a policy whose change is already in force this way).
+        var policy = PolicyWith(12, (2025, 14));
+        policy.Name = "Copied";
+        Assert.True((await Policies(In2026).CreateAsync(policy)).Ok);
+
+        var type = TypeWith(12, [(2025, 14)]);
+        type.Code = "AL2";
+        Assert.True((await Types(In2026).CreateAsync(type)).Ok);
+    }
+
     // ── helpers ─────────────────────────────────────────────────────
     private PolicyService Policies(TimeProvider clock) => new(
         new EmployeePolicyRepository(_db),

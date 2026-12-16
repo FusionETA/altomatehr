@@ -81,7 +81,8 @@ public class LeaveTypeService : ILeaveTypeService
         var code = dto.Code.Trim();
         if (await _repo.GetByCodeAsync(code) is not null)
             return new LeaveTypeSaveResult(false, null, $"A leave type with code \"{code}\" already exists.");
-        if (ChangesProblem(dto, []) is { } changesProblem)
+        // A new type has no history: changes of any year are allowed.
+        if (ChangesProblem(dto, null) is { } changesProblem)
             return new LeaveTypeSaveResult(false, null, changesProblem);
 
         var now = DateTime.UtcNow;
@@ -119,6 +120,16 @@ public class LeaveTypeService : ILeaveTypeService
         var clash = await _repo.GetByCodeAsync(code);
         if (clash is not null && clash.Id != id)
             return new LeaveTypeSaveResult(false, null, $"A leave type with code \"{code}\" already exists.");
+        // Made unpaid by a client that didn't send the changes: unpaid leave
+        // gives no days, so future changes go and started ones drop to 0
+        // (they can't be removed) — as the Leave → Types screen does.
+        if (!dto.Paid && dto.DefaultDaysChanges is null && type.DaysChanges.Any(c => c.Days != 0))
+        {
+            var thisYear = LeaveDaysSchedule.CurrentYear(_clock.GetUtcNow());
+            dto.DefaultDaysChanges = [.. type.DaysChanges
+                .Where(c => c.FromYear <= thisYear)
+                .Select(c => new LeaveDaysChangeDto { FromYear = c.FromYear, DefaultDays = 0 })];
+        }
         if (ChangesProblem(dto, type.DaysChanges) is { } changesProblem)
             return new LeaveTypeSaveResult(false, null, changesProblem);
 
@@ -194,13 +205,16 @@ public class LeaveTypeService : ILeaveTypeService
 
     // The dated-change rules (LeaveDaysSchedule.ChangesProblem) against what is
     // stored. Null changes = left as they are, nothing to check.
-    private string? ChangesProblem(SaveLeaveTypeDto dto, IEnumerable<LeaveTypeDaysChange> stored)
+    // `stored` null = a type being created: nothing to protect.
+    private string? ChangesProblem(SaveLeaveTypeDto dto, IEnumerable<LeaveTypeDaysChange>? stored)
     {
         if (dto.DefaultDaysChanges is null) return null;
         var name = string.IsNullOrWhiteSpace(dto.Name) ? dto.Code.Trim() : dto.Name.Trim();
         return LeaveDaysSchedule.ChangesProblem(
             [.. dto.DefaultDaysChanges.Select(c => (name, c.FromYear, c.DefaultDays))],
-            [.. stored.Select(c => (name, c.FromYear))],
+            stored is null
+                ? [.. dto.DefaultDaysChanges.Select(c => (name, c.FromYear))]
+                : [.. stored.Select(c => (name, c.FromYear))],
             LeaveDaysSchedule.CurrentYear(_clock.GetUtcNow()),
             key => key);
     }

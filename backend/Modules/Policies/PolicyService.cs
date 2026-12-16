@@ -99,7 +99,8 @@ public class PolicyService : IPolicyService
 
         if (await OvertimeRatesProblemAsync(dto.OvertimeRates) is { } overtimeProblem)
             return new PolicySaveResult(false, null, overtimeProblem);
-        if (LeaveChangesProblem(dto.LeaveEntitlementChanges, []) is { } leaveProblem)
+        // A new policy has no history: changes of any year are allowed.
+        if (LeaveChangesProblem(dto.LeaveEntitlementChanges, null) is { } leaveProblem)
             return new PolicySaveResult(false, null, leaveProblem);
 
         var now = DateTime.UtcNow;
@@ -346,16 +347,19 @@ public class PolicyService : IPolicyService
 
     // The dated-change rules (LeaveDaysSchedule.ChangesProblem) against the
     // policy's stored changes. Null = left as they are, nothing to check.
+    // `stored` null = a policy being created: nothing to protect.
     private string? LeaveChangesProblem(
-        List<PolicyLeaveEntitlementChangeDto>? changes, IEnumerable<PolicyLeaveEntitlement> stored)
+        List<PolicyLeaveEntitlementChangeDto>? changes, IEnumerable<PolicyLeaveEntitlement>? stored)
     {
         if (changes is null) return null;
         if (changes.Any(c => string.IsNullOrWhiteSpace(c.LeaveTypeId)))
             return "Each leave-day change needs a leave type.";
         return LeaveDaysSchedule.ChangesProblem(
             [.. changes.Select(c => (c.LeaveTypeId, c.FromYear, c.DefaultDays))],
-            [.. stored.Where(e => e.EffectiveFromYear is not null)
-                      .Select(e => (e.LeaveTypeId, e.EffectiveFromYear!.Value))],
+            stored is null
+                ? [.. changes.Select(c => (c.LeaveTypeId, c.FromYear))]
+                : [.. stored.Where(e => e.EffectiveFromYear is not null)
+                            .Select(e => (e.LeaveTypeId, e.EffectiveFromYear!.Value))],
             LeaveDaysSchedule.CurrentYear(_clock.GetUtcNow()),
             _ => "this leave type");
     }

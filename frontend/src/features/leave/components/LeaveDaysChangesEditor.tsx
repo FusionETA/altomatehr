@@ -90,6 +90,13 @@ export function LeaveDaysChangesEditor({
         );
       })}
 
+      {sorted.some((c) => !hasStarted(c, thisYear)) ? (
+        <p className="text-xs text-muted-foreground">
+          Anyone whose balance for that year is already open (say, they've booked leave in it early) keeps the
+          figure it opened with. Use Reset on their row under Balances to give them the new one.
+        </p>
+      ) : null}
+
       {adding ? (
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-sm">

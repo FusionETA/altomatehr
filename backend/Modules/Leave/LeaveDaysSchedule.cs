@@ -22,6 +22,13 @@ namespace AltomateHR.Api.Modules.Leave;
 //   - A change whose year has already started is part of history: it can't be
 //     removed or moved to another year. Its days can still be edited, which is
 //     exactly today's "edit the figure" for the years it covers.
+//   - Creating a NEW policy or leave type may include changes of any year
+//     (e.g. FAH copying a policy whose change is already in force): nobody is
+//     on it yet, so there is no history to protect. Callers pass the incoming
+//     changes as `stored` for that.
+//   - A change never rewrites a row already opened for its year — someone who
+//     booked next year's leave early keeps the figure their row opened with
+//     until an admin resets it (Balances → Reset). The editor says so.
 public static class LeaveDaysSchedule
 {
     private static readonly TimeZoneInfo Myt = TimeZoneInfo.FindSystemTimeZoneById("Asia/Kuala_Lumpur");
