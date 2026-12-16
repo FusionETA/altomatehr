@@ -182,7 +182,7 @@
             <tr><td><code>leaveTypeId</code>, <code>code</code>, <code>name</code></td><td>string</td><td>The leave type. Archived types are left out, and so is a type that isn't for this person (see <code>eligible</code>).</td></tr>
             <tr><td><code>paid</code></td><td>boolean</td><td></td></tr>
             <tr><td><code>year</code></td><td>number</td><td></td></tr>
-            <tr><td><code>isOpened</code></td><td>boolean</td><td><code>false</code> when no entitlement row exists for that year yet (the year-end rollover hasn't run, and nothing has been filed). The figures are then a projection of what the rollover <em>would</em> create, not stored state.</td></tr>
+            <tr><td><code>isOpened</code></td><td>boolean</td><td><code>false</code> when no entitlement row exists for that year yet (the year-end rollover hasn't run, and nothing has been filed). The figures are then a projection of what the rollover <em>would</em> create, not stored state — using that year's figure, so a policy or leave-type change dated from that year shows here before the year is opened.</td></tr>
             <tr><td><code>accrualMethod</code></td><td>string</td><td><code>LUMP_SUM</code> (whole entitlement from day one) or <code>PRO_RATED</code> (1/12 a month). The person's override if set, else the leave type's.</td></tr>
             <tr><td><code>entitlementDays</code></td><td>number</td><td>The year's full entitlement.</td></tr>
             <tr><td><code>accruedDays</code></td><td>number</td><td>How much of it is available so far. Equals <code>entitlementDays</code> for <code>LUMP_SUM</code>.</td></tr>
@@ -275,7 +275,8 @@
               <tr><td><code>code</code></td><td>string</td><td>Unique per company, e.g. <code>ANNUAL</code>.</td></tr>
               <tr><td><code>name</code></td><td>string</td><td></td></tr>
               <tr><td><code>paid</code></td><td>boolean</td><td>Unpaid types skip the balance check and feed payroll deductions.</td></tr>
-              <tr><td><code>defaultDays</code></td><td>number</td><td>Yearly entitlement, in days.</td></tr>
+              <tr><td><code>defaultDays</code></td><td>number</td><td>Yearly entitlement, in days. The base figure; see <code>defaultDaysChanges</code>.</td></tr>
+              <tr><td><code>defaultDaysChanges</code></td><td>object[]</td><td>Dated changes to the figure, oldest first: <code>{ "fromYear": number, "defaultDays": number }</code>, meaning that many days from leave year <code>fromYear</code> on. Empty when the figure never changes. <code>defaultDays</code> above is the base figure, used for every year before the earliest change.</td></tr>
               <tr><td><code>isArchived</code></td><td>boolean</td><td>Archived types can't be applied for and are left out of balances.</td></tr>
               <tr><td><code>accrualMethod</code></td><td>string</td><td><code>LUMP_SUM</code> or <code>PRO_RATED</code>.</td></tr>
               <tr><td><code>carryForward</code></td><td>boolean</td><td>Unused days roll into next year at the rollover.</td></tr>
@@ -317,7 +318,8 @@
               <tr><td><code>code</code></td><td>string</td><td>Yes</td><td>Max 20 chars, trimmed, unique in the company.</td></tr>
               <tr><td><code>name</code></td><td>string</td><td>Yes</td><td>Max 80 chars.</td></tr>
               <tr><td><code>paid</code></td><td>boolean</td><td>No</td><td>Default <code>true</code>. An unpaid type must have <code>defaultDays</code> of <code>0</code>.</td></tr>
-              <tr><td><code>defaultDays</code></td><td>number</td><td>No</td><td>0–365, default <code>0</code>.</td></tr>
+              <tr><td><code>defaultDays</code></td><td>number</td><td>No</td><td>0–365, default <code>0</code>. The base figure: it applies to every year not covered by a change, this year included.</td></tr>
+              <tr><td><code>defaultDaysChanges</code></td><td>object[] | null</td><td>No</td><td><code>{ "fromYear": number (2000–2100), "defaultDays": number (0–365) }</code>. <strong>Omitted or <code>null</code> keeps the stored changes; a list (even <code>[]</code>) replaces them.</strong> A new change must start next year or later (Malaysian time); creating a new type may use any year. A change whose year has started can have its days edited but can't be removed. Two changes from the same year are refused. An unpaid type can't have non-zero days in any change.</td></tr>
               <tr><td><code>accrualMethod</code></td><td>string</td><td>No</td><td><code>LUMP_SUM</code> (default) or <code>PRO_RATED</code>. <code>PRO_RATED</code> is only allowed when the code is <code>ANNUAL</code> (case-insensitive).</td></tr>
               <tr><td><code>carryForward</code></td><td>boolean</td><td>No</td><td>Default <code>false</code>. Only allowed when the code is <code>ANNUAL</code>.</td></tr>
               <tr><td><code>carryExpiryMonth</code></td><td>number</td><td>When <code>carryForward</code> is <code>true</code></td><td>1–12.</td></tr>
@@ -335,7 +337,7 @@
             <thead><tr><th>Status</th><th>When</th><th>Body</th></tr></thead>
             <tbody>
               <tr><td><code>400</code></td><td>A field is over its limit or out of range</td><td><code>{ "errors": { "Field": ["message"] } }</code></td></tr>
-              <tr><td><code>400</code></td><td>A rule above is broken (e.g. <code>Pro-rated accrual is only allowed for ANNUAL leave</code>, <code>Carry-forward requires an expiry month (1-12)</code>, <code>Unpaid leave cannot have entitlement days</code>), or the code already exists</td><td><code>{ "message": "…" }</code></td></tr>
+              <tr><td><code>400</code></td><td>A rule above is broken (e.g. a change that starts this year or earlier, removing a change that has started, two changes from one year, <code>Pro-rated accrual is only allowed for ANNUAL leave</code>, <code>Carry-forward requires an expiry month (1-12)</code>, <code>Unpaid leave cannot have entitlement days</code>), or the code already exists</td><td><code>{ "message": "…" }</code></td></tr>
             </tbody>
           </table>
         </div>
@@ -370,7 +372,10 @@
         </div>
         <p>
           Entitlement rows already created for people keep the days they were created with; the
-          change applies to rows created from now on. The body and validation are the same as
+          change applies to rows created from now on. Unlike the other fields,
+          <code>defaultDaysChanges</code> is not replaced when omitted: leaving it out (or
+          <code>null</code>) keeps the stored changes. Saving the type as unpaid without the field
+          drops its future changes and zeroes the ones that have started. The body and validation are the same as
           <a href="#create-leave-type">create</a>.
         </p>
         <h3>Response <code>200</code></h3>
@@ -637,7 +642,7 @@
         </div>
         <p>
           Undo an override: put the person's entitlement for that type and year back to what
-          their policy says (else the leave type's <code>defaultDays</code>), lifted to the
+          their policy says for that year (else the leave type's figure for that year, including any <code>defaultDaysChanges</code>), lifted to the
           Employment Act minimum for annual and sick leave, and clear their
           accrual-method override. This is also how a row opened before the minimum existed picks it up. No request body; optional <code>?year=</code>.
         </p>
@@ -1547,7 +1552,10 @@
           Open a year: create an entitlement row for every member × active leave type that
           doesn't have one, carrying unused days forward where the type allows. Safe to repeat —
           existing rows are skipped. Optional <code>?year=</code> (2000–2100, default the
-          current UTC year); pass next year to open it early. No request body.
+          current UTC year); pass next year to open it early. No request body. Members with no
+          assigned policy get the company's default policy's figures. The figure for a year is the
+          change with the greatest <code>fromYear</code> at or before it, else the base; the
+          policy's figure wins over the leave type's, and the Employment Act minimum still applies.
         </p>
         <h3>Response <code>200</code></h3>
         <div class="table-wrap">

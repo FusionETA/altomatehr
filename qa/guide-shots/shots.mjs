@@ -1154,6 +1154,27 @@ const admin = {
     await scrollTo(page, "Paid leave", 150, true);
     await shoot(page, "admin", "leave-types");
   },
+  // Leave > Types with Annual Leave open for editing and a change from next year
+  // added (not saved).
+  "leave-types-from-year": async (page) => {
+    await inDemoCo(page);
+    await go(page, "leave");
+    await clickText(page, "Types");
+    await page.getByRole("columnheader", { name: "For" }).waitFor({ timeout: 15000 });
+    await settle(page, 800);
+    const row = page.getByRole("row").filter({ hasText: "Annual Leave" }).first();
+    await row.getByRole("button", { name: "Edit" }).click();
+    await page.getByText("Days from a later year").waitFor({ timeout: 10000 });
+    await page.getByRole("button", { name: "Change from a year" }).click();
+    const y = new Date().getFullYear() + 1;
+    await page.getByLabel("From year").fill(String(y));
+    await page.getByLabel("Days from that year").fill("16");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await settle(page, 600);
+    await scrollTo(page, "Days from a later year", 300, true);
+    await shoot(page, "admin", "leave-types-from-year");
+    await page.getByRole("button", { name: "Cancel" }).filter({ visible: true }).first().click();
+  },
   // The Edit leave dialog on an approved, not-yet-started leave, changed to a
   // morning off. Nothing is saved.
   "leave-edit": async (page) => {
