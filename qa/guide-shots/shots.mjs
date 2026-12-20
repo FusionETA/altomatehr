@@ -1188,6 +1188,33 @@ const admin = {
     await scrollTo(page, "Up to", 120, false);
     await shoot(page, "admin", "leave-types-from-year");
   },
+  // Leave > Types, scrolled to the "Earned leave" card with Edit open on the
+  // replacement leave type (nothing saved). Needs `node setup.mjs earned-leave`.
+  "leave-earned-types": async (page) => {
+    await inDemoCo(page);
+    await go(page, "leave");
+    await clickText(page, "Types");
+    await page.getByRole("columnheader", { name: "For" }).waitFor({ timeout: 15000 });
+    await page.getByText("Earned leave", { exact: true }).first().waitFor({ timeout: 15000 });
+    await settle(page, 800);
+    await page.getByRole("button", { name: "Edit", exact: true }).filter({ visible: true }).last().click();
+    await page.getByText("Days lapse").first().waitFor({ timeout: 10000 });
+    await scrollTo(page, "Earned leave", 90, true);
+    await shoot(page, "admin", "leave-earned-types");
+  },
+  // Leave > Balances > Chan Mei Ling: the "Earned days" section.
+  "leave-earned-days": async (page) => {
+    await inDemoCo(page);
+    await go(page, "leave");
+    await clickText(page, "Balances");
+    await page.getByText(/Showing \d+ of \d+/).first().waitFor({ timeout: 15000 });
+    await settle(page, 1000);
+    await clickText(page, "Chan Mei Ling");
+    await page.getByText("Earned days", { exact: true }).first().waitFor({ timeout: 15000 });
+    await scrollTo(page, "Earned days", 60, true);
+    await shoot(page, "admin", "leave-earned-days");
+    await page.keyboard.press("Escape");
+  },
   // The Edit leave dialog on an approved, not-yet-started leave, changed to a
   // morning off. Nothing is saved.
   "leave-edit": async (page) => {
@@ -1527,6 +1554,15 @@ const sara = {
     await settle(page, 800);
     await shoot(page, "employee", "sup-claims-queue");
   },
+  // Leave > Approvals: the "Requests for days" section above the leave requests.
+  // Needs `node setup.mjs earned-leave`.
+  "sup-day-requests": async (page) => {
+    await go(page, "leave/leave-approvals");
+    await page.getByText("Requests for days", { exact: true }).first().waitFor({ timeout: 15000 });
+    await settle(page);
+    await scrollTo(page, "Requests for days", 190, true);
+    await shoot(page, "employee", "sup-day-requests");
+  },
   "sup-leave-cancel": async (page) => {
     await go(page, "leave/leave-approvals");
     await page.getByText(/cancel/i).first().waitFor({ timeout: 15000 });
@@ -1574,6 +1610,30 @@ const priya = {
 
 const wanted = process.argv.slice(2);
 const want = (group, name) => wanted.includes("all") || wanted.includes(group) || wanted.includes(name);
+
+// Chan Mei Ling (phone): needs `node setup.mjs earned-leave`.
+const mei = {
+  // My Leave: the earned-leave card and the "Requests for days" list.
+  "leave-earned-card": async (page) => {
+    await go(page, "leave/leave-mine");
+    await page.getByText("Request days", { exact: true }).first().waitFor({ timeout: 15000 });
+    await settle(page, 800);
+    await scrollTo(page, "Replacement Leave", 230, true);
+    await shoot(page, "employee", "leave-earned-card");
+  },
+  // The Request days sheet, filled in but not sent.
+  "leave-request-days": async (page) => {
+    await go(page, "leave/leave-mine");
+    await page.getByRole("button", { name: "Request days" }).first().click();
+    await page.getByText("Date you worked").waitFor({ timeout: 10000 });
+    const d = new Date(Date.now() + 8 * 3600_000 - 10 * 86400_000);
+    while (d.getUTCDay() !== 6) d.setUTCDate(d.getUTCDate() - 1); // a Saturday
+    await page.locator('input[type="date"]').first().fill(d.toISOString().slice(0, 10));
+    await settle(page, 600);
+    await shoot(page, "employee", "leave-request-days");
+    await page.keyboard.press("Escape");
+  },
+};
 
 // ─── Limited admin (desktop) ─────────────────────────────────────────────
 const exec = {
@@ -1639,6 +1699,7 @@ for (const [group, email, device, extra, steps] of [
   ["bothphone", "junior@admin.com", PHONE, {}, bothPhone],
   ["priya", "priya.devi@altomate.com", PHONE, {}, priya],
   ["sara", "supervisor@altomate.com", PHONE, {}, sara],
+  ["mei", "mei.ling.chan@altomate.com", PHONE, {}, mei],
   ["nadia", "nadia.demo@altomate.com", PHONE, { password: "nadia.demo@altomate.com0517" }, nadia],
 ]) {
   const names = Object.keys(steps).filter((n) => want(group, n));

@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 8d3442d
+  user-guide-covered-up-to: e42f39c
 -->
 <html lang="en">
 <head>
@@ -701,6 +701,26 @@
         8 days (under 2 years), 12 days (2 to under 5 years) and 16 days (5 years or more); sick 14, 18 and 22 days. Your
         company may give more. If your balance looks lower than that, ask HR to check your join date.</p>
     </div>
+    <h3>Earned leave, such as Replacement Leave</h3>
+    <p>Some leave has no days each year. You earn the days first — for example one day of Replacement Leave for a rest
+      day or public holiday you worked — and then apply for the leave as usual. If your company has this, <em>My
+      Balances</em> shows a card for it with the days you have left, how many are pending and when the next ones
+      lapse (for example <em>1 day lapses on 12 Mar 2027</em>). Days that lapse can no longer be used.</p>
+    <ol class="steps">
+      <li><h4>Tap Request days</h4><p>On the card under <strong>Leave → My Leave</strong>. If there's no button, your
+        company adds these days itself — ask HR.</p></li>
+      <li><h4>Fill in the request</h4><p>Pick the <em>Leave type</em>. For Replacement Leave, choose the <em>Date you
+        worked</em> — a rest day or public holiday — and whether you worked a <span class="btn-name">Full day (1 day)</span>
+        or a <span class="btn-name">Half day (0.5 day)</span>. Add a reason, and an attachment if your company asks for
+        one (the form won't send without it).</p></li>
+      <li><h4>Send it</h4><p>It goes to your supervisor. Under <em>Requests for days</em> on the same page you can see
+        each one's status, and tap <span class="btn-name">Withdraw</span> while it's pending. Once approved, the days are
+        added to your balance and you apply for the leave itself as in the steps above.</p></li>
+    </ol>
+    <div class="note warn"><span class="nt">One date, one claim</span>
+      <p>A day you worked can't be claimed as both Replacement Leave and overtime, and one day worked earns at most one
+        day. If your supervisor grants fewer days than you asked for, your balance shows what they granted.</p>
+    </div>
     <h3>Changing your mind</h3>
     <p>While it's still pending, you can fix it or take it back.</p>
     <ul>
@@ -746,6 +766,20 @@
         </div>
       </div>
       <p class="shot-cap shot-cap-main">Balances, applying and asking to cancel</p>
+    </figure>
+
+    <figure class="shot" data-place="Leave">
+      <div class="shot-grid" data-orient="phone">
+        <div class="shot-item">
+          <img src="shots/employee/leave-earned-card.png" alt="Leave → My Leave with a Replacement Leave card showing 1 day left, when it lapses and a Request days button, above the Requests for days list with a Withdraw button on a pending request" loading="lazy">
+          <p class="shot-cap">Earned leave card</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/employee/leave-request-days.png" alt="The Request days form with the leave type, the date you worked, Full day or Half day, and a reason" loading="lazy">
+          <p class="shot-cap">Request days</p>
+        </div>
+      </div>
+      <p class="shot-cap shot-cap-main">Earned leave</p>
     </figure>
 
     </div>
@@ -1072,6 +1106,7 @@
       <tbody>
         <tr><td>Claims</td><td>Claims → Claims queue</td></tr>
         <tr><td>Leave</td><td>Leave → Approvals</td></tr>
+        <tr><td>Requests for days of earned leave (such as Replacement Leave)</td><td>Leave → Approvals, at the top</td></tr>
         <tr><td>Clock-ins, clock-outs and time corrections</td><td>Attendance → Approvals → Attendance</td></tr>
         <tr><td>Overtime</td><td>Attendance → Approvals → Overtime</td></tr>
       </tbody>
@@ -1092,6 +1127,12 @@
       <li>Leave shows who else is off in the same period.</li>
       <li>If HR has given someone a nickname, you see it beside their full name on these screens, for example
         <em>Ahmad bin Ali (Mat)</em>.</li>
+      <li><strong>Requests for days</strong> — when someone asks for days of earned leave such as Replacement Leave, a
+        <em>Requests for days</em> section sits at the top of <strong>Leave → Approvals</strong>, with the date they worked,
+        their reason and any attachment. Tap <span class="btn-name">Approve</span> to add the days they asked for to their
+        balance, <span class="btn-name">Grant fewer</span> to give fewer days (enter the days to grant and a remark), or
+        <span class="btn-name">Reject</span> (a reason is required). They apply for the leave itself separately, and you
+        approve that as usual.</li>
       <li><strong>Cancellation requests</strong> — when someone asks to cancel approved leave, it appears in
         <strong>Leave → Approvals</strong> tagged <em>Cancellation request</em>, with their reason and the approval trail.
         The buttons are <span class="btn-name">Approve cancellation</span> and <span class="btn-name">Decline</span>
@@ -1114,6 +1155,10 @@
         <div class="shot-item">
           <img src="shots/employee/sup-leave-cancel.png" alt="Leave → Approvals with an approved leave tagged Cancellation request, and Approve cancellation or Decline" loading="lazy">
           <p class="shot-cap">Leave cancellation request</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/employee/sup-day-requests.png" alt="Leave → Approvals with a Requests for days section: one request for a day of Replacement Leave with Approve, Grant fewer and Reject" loading="lazy">
+          <p class="shot-cap">Requests for days</p>
         </div>
       </div>
       <p class="shot-cap shot-cap-main">Approving for your team</p>
