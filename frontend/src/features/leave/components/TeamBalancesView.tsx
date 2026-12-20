@@ -265,7 +265,7 @@ function EmployeeBalanceCard({
           // days waiting on a decision.
           held:
             balance != null &&
-            (balance.entitlementDays > 0 || balance.takenDays > 0 || balance.pendingDays > 0),
+            (balance.entitlementDays > 0 || balance.remainingDays > 0 || balance.takenDays > 0 || balance.pendingDays > 0),
         };
       }),
     [types, balances],
@@ -322,7 +322,9 @@ function EmployeeBalanceCard({
                 >
                   {type.code}
                   <span className="tabular-nums text-foreground">
-                    {balance!.remainingDays}/{balance!.entitlementDays}
+                    {balance!.daysSource === "EARNED"
+                      ? balance!.remainingDays
+                      : `${balance!.remainingDays}/${balance!.entitlementDays}`}
                   </span>
                 </span>
               ))

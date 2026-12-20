@@ -2091,6 +2091,162 @@ public class LeaveServiceTests
         }
     }
 
+    // ─── Earned leave (replacement leave): days come from credits ─────────
+
+    private static LeaveType Replacement() => new()
+    {
+        Id = "t-rl", Code = "REPLACEMENT", Name = "Replacement Leave", Paid = true,
+        DaysSource = LeaveDaysSource.EARNED, GrantExpiryDays = 90,
+        GrantRule = LeaveGrantRule.WORKED_OFF_DAY,
+        CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow,
+    };
+
+    private static LeaveCredit Credit(string id, double days, DateTime earnedOn, DateTime? expires,
+        DateTime? revokedAt = null) => new()
+    {
+        Id = id, EmployeeId = "usr-emp", LeaveTypeId = "t-rl", Days = days,
+        EarnedOn = earnedOn, ExpiresAt = expires, RevokedAt = revokedAt,
+    };
+
+    private static CreateLeaveApplicationDto OneDay(DateTime day) => new()
+    {
+        LeaveTypeId = "t-rl", StartDate = day, EndDate = day,
+    };
+
+    // 2 Sep of this year is a Tuesday or similar working day only by luck;
+    // FakeHolidayService has no holidays and the org works Mon–Fri, so pick a
+    // known weekday from the calendar instead.
+    private static DateTime Weekday(int month, int day)
+    {
+        var d = new DateTime(Year, month, day);
+        while (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) d = d.AddDays(1);
+        return d;
+    }
+
+    [Fact]
+    public async Task EarnedLeave_WithNoDaysGranted_IsRefusedWithAPointerToRequestingDays()
+    {
+        var service = MakeService(types: [Replacement()]);
+
+        var result = await service.ApplyAsync(OneDay(Weekday(9, 1)), "usr-emp");
+
+        Assert.False(result.Ok);
+        Assert.Contains("Request days first", result.Error);
+    }
+
+    [Fact]
+    public async Task EarnedLeave_IsAcceptedAgainstAValidCredit()
+    {
+        var day = Weekday(9, 1);
+        var service = MakeService(
+            types: [Replacement()],
+            credits: [Credit("c1", 1, day.AddDays(-10), day.AddDays(30))]);
+
+        var result = await service.ApplyAsync(OneDay(day), "usr-emp");
+
+        Assert.True(result.Ok, result.Error);
+    }
+
+    [Fact]
+    public async Task EarnedLeave_CannotUseACreditThatLapsesBeforeTheLeaveStarts()
+    {
+        var day = Weekday(9, 1);
+        var service = MakeService(
+            types: [Replacement()],
+            credits: [Credit("c1", 1, day.AddDays(-100), day.AddDays(-1))]);
+
+        var result = await service.ApplyAsync(OneDay(day), "usr-emp");
+
+        Assert.False(result.Ok);
+        Assert.Contains("Insufficient balance", result.Error);
+    }
+
+    [Fact]
+    public async Task EarnedLeave_PendingLeaveHoldsItsCredit()
+    {
+        var day = Weekday(9, 1);
+        var service = MakeService(
+            types: [Replacement()],
+            apps: [WithDates(MakeApp("a1", "usr-emp", "t-rl", 1, LeaveStatus.PENDING), Weekday(8, 4))],
+            credits: [Credit("c1", 1, day.AddDays(-40), null)]);
+
+        var result = await service.ApplyAsync(OneDay(day), "usr-emp");
+
+        Assert.False(result.Ok);
+    }
+
+    [Fact]
+    public async Task EarnedLeave_ARevokedCreditCountsForNothing()
+    {
+        var day = Weekday(9, 1);
+        var service = MakeService(
+            types: [Replacement()],
+            credits: [Credit("c1", 1, day.AddDays(-10), null, revokedAt: DateTime.UtcNow)]);
+
+        Assert.False((await service.ApplyAsync(OneDay(day), "usr-emp")).Ok);
+    }
+
+    [Fact]
+    public async Task EarnedLeave_BalanceShowsUnexpiredCreditsLessApprovedLeave()
+    {
+        var today = new DateTime(Year, 6, 15);
+        var clock = new FixedClock(today);
+        var service = MakeService(
+            types: [Replacement()],
+            apps: [WithDates(MakeApp("a1", "usr-emp", "t-rl", 1, LeaveStatus.APPROVED), new DateTime(Year, 6, 2))],
+            credits:
+            [
+                Credit("c1", 1, new DateTime(Year, 5, 1), new DateTime(Year, 7, 30)),
+                Credit("c2", 1, new DateTime(Year, 5, 20), new DateTime(Year, 8, 18)),
+                Credit("old", 1, new DateTime(Year, 1, 5), new DateTime(Year, 4, 5)),   // lapsed
+            ],
+            clock: clock);
+
+        var b = (await service.GetBalancesAsync("usr-emp", Year)).Single(x => x.LeaveTypeId == "t-rl");
+
+        Assert.Equal("EARNED", b.DaysSource);
+        Assert.Equal(3, b.EntitlementDays);          // granted this year
+        Assert.Equal(1, b.TakenDays);
+        Assert.Equal(1, b.RemainingDays);            // c1 spent, c2 left
+        Assert.Equal(1, b.ExpiredDays);
+        Assert.Equal(new DateTime(Year, 8, 18), b.NextExpiresAt);
+    }
+
+    [Fact]
+    public async Task EarnedLeave_HasNoYearlyEntitlementToSet()
+    {
+        var service = MakeService(types: [Replacement()]);
+
+        var result = await service.SetEntitlementAsync("usr-emp", "t-rl", Year,
+            new SetEntitlementDto { EntitledDays = 5 });
+
+        Assert.False(result.Ok);
+        Assert.Contains("no yearly days", result.Error);
+    }
+
+    private static LeaveApplication WithDates(LeaveApplication a, DateTime day)
+    {
+        a.StartDate = day;
+        a.EndDate = day;
+        return a;
+    }
+
+    private sealed class FixedClock(DateTime utc) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
+    }
+
+    private sealed class FakeCreditRepo(IEnumerable<LeaveCredit> rows) : ILeaveCreditRepository
+    {
+        private readonly List<LeaveCredit> _rows = rows.ToList();
+        public Task<List<LeaveCredit>> GetAllAsync() => Task.FromResult(_rows.ToList());
+        public Task<List<LeaveCredit>> GetByEmployeeAsync(string employeeId) =>
+            Task.FromResult(_rows.Where(c => c.EmployeeId == employeeId).ToList());
+        public Task<LeaveCredit?> GetByIdAsync(string id) => Task.FromResult(_rows.FirstOrDefault(c => c.Id == id));
+        public Task AddAsync(LeaveCredit credit) { _rows.Add(credit); return Task.CompletedTask; }
+        public Task UpdateAsync(LeaveCredit credit) => Task.CompletedTask;
+    }
+
     private static LeaveService MakeService(
         IEnumerable<LeaveType>? types = null,
         IEnumerable<LeaveApplication>? apps = null,
@@ -2108,7 +2264,9 @@ public class LeaveServiceTests
         IEnumerable<HolidayDto>? holidays = null,
         ILeaveApplicationRepository? appRepo = null,
         AltomateHR.Api.Modules.Employees.IEmployeeProfileService? profiles = null,
-        AltomateHR.Api.Modules.TeamChat.ITeamChatAlerts? teamChat = null) =>
+        AltomateHR.Api.Modules.TeamChat.ITeamChatAlerts? teamChat = null,
+        IEnumerable<LeaveCredit>? credits = null,
+        TimeProvider? clock = null) =>
         new(
             appRepo ?? new FakeLeaveApplicationRepository(apps ?? []),
             new FakeLeaveTypeRepository(types ?? []),
@@ -2129,7 +2287,9 @@ public class LeaveServiceTests
             drafts,
             audit,
             profiles,
-            teamChat: teamChat);
+            teamChat: teamChat,
+            credits: new FakeCreditRepo(credits ?? []),
+            clock: clock);
 
     private static LeaveType ProRatedType(string id, double days) => new()
     {

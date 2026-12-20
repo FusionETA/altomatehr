@@ -47,4 +47,16 @@ public class LeaveBalanceDto
     // True when the policy / type figure was below that minimum and the
     // entitlement shown was lifted to it.
     public bool RaisedToStatutoryMinimum { get; set; }
+
+    // "YEARLY" or "EARNED" (LeaveType.DaysSource). For EARNED,
+    // EntitlementDays (and AccruedDays) are the days GRANTED in this year,
+    // RemainingDays is every unexpired credit less approved leave, and the
+    // carry fields are unused.
+    public string DaysSource { get; set; } = "YEARLY";
+
+    // EARNED only: granted days that lapsed unused, the soonest lapse date
+    // among what remains, and how many days lapse then. 0 / null otherwise.
+    public double ExpiredDays { get; set; }
+    public DateTime? NextExpiresAt { get; set; }
+    public double NextExpiringDays { get; set; }
 }

@@ -1013,7 +1013,8 @@ function BalancesTab({
                         <td key={t.id} className="p-4 text-right align-middle tabular-nums">
                           {b ? (
                             <span className={b.remainingDays <= 0 ? "text-destructive" : "text-foreground"}>
-                              {b.remainingDays}/{b.entitlementDays}
+                              {/* Earned leave has no yearly total to show it against. */}
+                              {b.daysSource === "EARNED" ? b.remainingDays : `${b.remainingDays}/${b.entitlementDays}`}
                             </span>
                           ) : (
                             <span className="text-muted-foreground">—</span>

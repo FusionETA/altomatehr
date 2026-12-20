@@ -21,6 +21,8 @@ import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import { SkeletonPanel } from "@/shared/components/Skeleton";
 import { BaseDaysWarning, LeaveYearTabs } from "@/features/leave/components/LeaveYearTabs";
 import { daysForYear, setInForce, type LeaveDaysChange } from "@/features/leave/lib/leave-days-changes";
+import { isEarnedType } from "@/features/leave/lib/earned-leave";
+import { EarnedLeaveTypesCard } from "./EarnedLeaveTypesCard";
 
 const CARD =
   "rounded-[28px] border border-border/70 bg-card/90 p-5 shadow-ambient backdrop-blur-sm sm:p-6";
@@ -96,6 +98,10 @@ export function LeaveTypesSettings() {
 
   const query = useCachedQuery("/leave-types", getLeaveTypes);
   const loading = query.loading;
+  // Earned types (replacement leave and the like) have no yearly days, so
+  // they're kept out of the yearly table and year sets and get their own card.
+  const yearlyTypes = useMemo(() => types.filter((t) => !isEarnedType(t)), [types]);
+  const earnedTypes = useMemo(() => types.filter(isEarnedType), [types]);
   useEffect(() => {
     if (query.data) setTypes(query.data);
   }, [query.data]);
@@ -193,7 +199,7 @@ export function LeaveTypesSettings() {
       [
         ...new Set([
           // Paid types only: an unpaid type keeps zeroed rows that aren't a set.
-          ...types.filter((t) => t.paid && !t.isArchived).flatMap((t) => (t.defaultDaysChanges ?? []).map((c) => c.fromYear)),
+          ...types.filter((t) => t.paid && !t.isArchived && !isEarnedType(t)).flatMap((t) => (t.defaultDaysChanges ?? []).map((c) => c.fromYear)),
           ...pendingYears,
         ]),
       ].sort((a, b) => a - b),
@@ -205,7 +211,7 @@ export function LeaveTypesSettings() {
     if (tab === undefined && query.data)
       setTab(
         setInForce(
-          query.data.filter((t) => t.paid && !t.isArchived).flatMap((t) => (t.defaultDaysChanges ?? []).map((c) => c.fromYear)),
+          query.data.filter((t) => t.paid && !t.isArchived && !isEarnedType(t)).flatMap((t) => (t.defaultDaysChanges ?? []).map((c) => c.fromYear)),
         ),
       );
   }, [tab, query.data]);
@@ -325,7 +331,7 @@ export function LeaveTypesSettings() {
       </form>
 
       <div className={`${CARD} space-y-4`}>
-        {!loading && types.length > 0 ? (
+        {!loading && yearlyTypes.length > 0 ? (
           <LeaveYearTabs
             years={years}
             selected={tab ?? null}
@@ -340,13 +346,13 @@ export function LeaveTypesSettings() {
         ) : null}
         {loading ? (
           <SkeletonPanel />
-        ) : types.length === 0 ? (
+        ) : yearlyTypes.length === 0 ? (
           <p className="text-sm text-muted-foreground">No leave types yet.</p>
         ) : tab != null ? (
           <YearSetTable
             key={tab}
             year={tab}
-            types={types}
+            types={yearlyTypes}
             onSaved={(updated) => {
               setTypes((cur) => cur.map((t) => updated.find((u) => u.id === t.id) ?? t));
               setPendingYears((cur) => cur.filter((y) => y !== tab));
@@ -366,7 +372,7 @@ export function LeaveTypesSettings() {
                 </tr>
               </thead>
               <tbody>
-                {types.map((type) =>
+                {yearlyTypes.map((type) =>
                   editingId === type.id ? (
                     <Fragment key={type.id}>
                     <tr className="border-b border-border/60">
@@ -484,6 +490,19 @@ export function LeaveTypesSettings() {
           </div>
         )}
       </div>
+
+      {!loading ? (
+        <EarnedLeaveTypesCard
+          types={earnedTypes}
+          busyId={busyId}
+          onToggleArchive={toggleArchive}
+          onSaved={(saved) =>
+            setTypes((cur) =>
+              cur.some((t) => t.id === saved.id) ? cur.map((t) => (t.id === saved.id ? saved : t)) : [...cur, saved],
+            )
+          }
+        />
+      ) : null}
 
       {annualType ? (
         <AnnualLeaveCard

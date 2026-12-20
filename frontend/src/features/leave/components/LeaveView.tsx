@@ -7,8 +7,10 @@ import { LoaderCircle, Plus } from "lucide-react";
 import { useBodyScrollLock } from "@/shared/lib/use-body-scroll-lock";
 import { FloatingActionButton } from "@/shared/components/FloatingActionButton";
 import {
+  cancelCreditRequest,
   cancelLeave,
   getLeaveBalances,
+  getMyCreditRequests,
   getLeaveTypes,
   getMyLeave,
   isCancellationUnderReview,
@@ -16,8 +18,16 @@ import {
   withdrawLeaveCancellation,
   type LeaveApplication,
   type LeaveBalance,
+  type LeaveCreditRequest,
   type LeaveType,
 } from "../api";
+import {
+  formatDays,
+  isEarnedBalance,
+  nextExpiryText,
+  requestableTypes,
+} from "../lib/earned-leave";
+import { RequestDaysModal } from "./RequestDaysModal";
 import { businessToday } from "@/shared/lib/business-day";
 import { leaveMatchesStatus, type LeaveStatusFilter } from "../lib/leave-status";
 import { formatDateRange, relativeDaysAgo } from "../lib/leave-formatters";
@@ -67,6 +77,17 @@ export function LeaveView() {
   const typesQuery = useCachedQuery("/leave-types", getLeaveTypes);
   const balancesQuery = useCachedQuery("/leave/balances", getLeaveBalances);
   const mineQuery = useCachedQuery("/leave", getMyLeave);
+  // Requests for days of earned leave (replacement leave). Not part of the
+  // loading gate: most people never have one, and the balances shouldn't wait.
+  const dayRequestsQuery = useCachedQuery("/leave/credit-requests", getMyCreditRequests);
+  const [dayRequests, setDayRequests] = useState<LeaveCreditRequest[]>(
+    () => dayRequestsQuery.data ?? [],
+  );
+  useEffect(() => {
+    if (dayRequestsQuery.data) setDayRequests(dayRequestsQuery.data);
+  }, [dayRequestsQuery.data]);
+  // The earned type whose "Request days" was pressed ("" = let them pick).
+  const [requestingDays, setRequestingDays] = useState<string | null>(null);
   const loading = typesQuery.loading || balancesQuery.loading || mineQuery.loading;
   // Seeded from the cache in the initializer, not left empty for an effect to
   // fill after the paint — that one frame, built from [], is the flash of an
@@ -103,7 +124,25 @@ export function LeaveView() {
     return own && own.isArchived ? [...activeTypes, own] : activeTypes;
   }, [activeTypes, editing, types]);
   const typeName = (id: string) => types.find((t) => t.id === id)?.name ?? "Leave";
-  const quotaBalances = balances.filter((b) => b.entitlementDays > 0);
+  // Earned types are listed even at 0 — that card is where days are asked for.
+  const quotaBalances = balances.filter(
+    (b) => b.entitlementDays > 0 || (isEarnedBalance(b) && (b.eligible !== false || b.remainingDays > 0)),
+  );
+  const canRequest = useMemo(() => requestableTypes(types), [types]);
+  const canRequestType = (id: string) => canRequest.some((t) => t.id === id);
+
+  async function withdrawDays(id: string) {
+    setBusyId(id);
+    setError(null);
+    try {
+      const updated = await cancelCreditRequest(id);
+      setDayRequests((cur) => cur.map((r) => (r.id === updated.id ? updated : r)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not withdraw the request.");
+    } finally {
+      setBusyId(null);
+    }
+  }
   const lastRequest = mine[0];
 
   const filtered = useMemo(() => {
@@ -274,24 +313,93 @@ export function LeaveView() {
             <SkeletonCards />
           ) : quotaBalances.length > 0 ? (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {quotaBalances.map((b) => (
-                <div key={b.leaveTypeId} className={`${CARD} p-5`}>
-                  <p className="text-sm font-semibold text-foreground">{b.name}</p>
-                  <p className="mt-2 text-3xl font-black tabular-nums text-foreground">
-                    {b.remainingDays}
-                    <span className="text-base font-semibold text-muted-foreground"> / {b.entitlementDays}</span>
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {b.takenDays} taken{b.pendingDays > 0 ? ` · ${b.pendingDays} pending` : ""}
-                  </p>
-                </div>
-              ))}
+              {quotaBalances.map((b) =>
+                isEarnedBalance(b) ? (
+                  <div key={b.leaveTypeId} className={`${CARD} flex flex-col p-5`}>
+                    <p className="text-sm font-semibold text-foreground">{b.name}</p>
+                    <p className="mt-2 text-3xl font-black tabular-nums text-foreground">
+                      {formatDays(b.remainingDays)}
+                      <span className="text-base font-semibold text-muted-foreground">
+                        {" "}
+                        day{b.remainingDays === 1 ? "" : "s"} left
+                      </span>
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {formatDays(b.entitlementDays)} earned this year · {formatDays(b.takenDays)} taken
+                      {b.pendingDays > 0 ? ` · ${formatDays(b.pendingDays)} pending` : ""}
+                    </p>
+                    {nextExpiryText(b) ? (
+                      <p className="mt-1 text-xs font-medium text-warning-foreground">{nextExpiryText(b)}</p>
+                    ) : null}
+                    {canRequestType(b.leaveTypeId) ? (
+                      <button
+                        type="button"
+                        onClick={() => setRequestingDays(b.leaveTypeId)}
+                        className="mt-3 w-fit rounded-full border border-border/60 bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition hover:border-primary/50"
+                      >
+                        Request days
+                      </button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div key={b.leaveTypeId} className={`${CARD} p-5`}>
+                    <p className="text-sm font-semibold text-foreground">{b.name}</p>
+                    <p className="mt-2 text-3xl font-black tabular-nums text-foreground">
+                      {b.remainingDays}
+                      <span className="text-base font-semibold text-muted-foreground"> / {b.entitlementDays}</span>
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {b.takenDays} taken{b.pendingDays > 0 ? ` · ${b.pendingDays} pending` : ""}
+                    </p>
+                  </div>
+                ),
+              )}
             </div>
           ) : (
             <section className={`${CARD} p-8 text-center`}>
               <p className="text-lg font-bold text-foreground">No leave balances yet.</p>
             </section>
           )}
+
+          {dayRequests.length > 0 ? (
+            <section className={`mt-4 ${CARD} p-5 sm:mt-6`}>
+              <h2 className="text-base font-black text-foreground">Requests for days</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Approved days are added to your balance above.
+              </p>
+              <ul className="mt-3 divide-y divide-border/60">
+                {dayRequests.slice(0, 10).map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-foreground">
+                        {r.leaveTypeName} ·{" "}
+                        {formatDays(r.status === "APPROVED" && r.grantedDays !== null ? r.grantedDays : r.days)} day
+                        {(r.grantedDays ?? r.days) === 1 ? "" : "s"}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {r.workedDate ? `Worked ${formatDateRange(r.workedDate, r.workedDate)} · ` : ""}
+                        Asked {relativeDaysAgo(r.createdAt)}
+                        {r.status === "REJECTED" && r.reviewNotes ? ` · ${r.reviewNotes}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {r.status === "PENDING" ? (
+                        <button
+                          type="button"
+                          disabled={busyId === r.id}
+                          onClick={() => void withdrawDays(r.id)}
+                          className="rounded-full border border-border/60 bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground transition hover:text-foreground disabled:opacity-50"
+                        >
+                          {busyId === r.id ? "…" : "Withdraw"}
+                        </button>
+                      ) : null}
+                      <LeaveStatusBadge status={r.status} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           {lastRequest ? (
             <button
@@ -518,6 +626,20 @@ export function LeaveView() {
           typeName={typeName(selected.leaveTypeId)}
           onClose={() => setSelected(null)}
           footer={rowActions(selected, "detail")}
+        />
+      ) : null}
+
+      {requestingDays !== null ? (
+        <RequestDaysModal
+          types={canRequest}
+          initialTypeId={requestingDays || undefined}
+          onClose={() => setRequestingDays(null)}
+          onCreated={(created) => {
+            setDayRequests((cur) => [created, ...cur]);
+            setRequestingDays(null);
+            // Approved on the spot when nobody is above them: the days are in.
+            if (created.status === "APPROVED") void getLeaveBalances().then(setBalances);
+          }}
         />
       ) : null}
 

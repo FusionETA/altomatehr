@@ -31,6 +31,17 @@ public class LeaveTypeDto
     public double? MaxCarryForwardDays { get; set; }
     public bool ProrateFirstYear { get; set; }
     public Gender? EligibleGender { get; set; }
+
+    // Where the days come from — see LeaveType.DaysSource. The Grant* fields
+    // only mean anything for EARNED.
+    public LeaveDaysSource DaysSource { get; set; }
+    public double? GrantDays { get; set; }
+    public int? GrantExpiryDays { get; set; }
+    public LeaveGrantLimit GrantLimit { get; set; }
+    public int? MaxGrantsPerYear { get; set; }
+    public bool GrantNeedsAttachment { get; set; }
+    public bool GrantAdminOnly { get; set; }
+    public LeaveGrantRule GrantRule { get; set; }
 }
 
 // Used for both create and update. (Id / IsArchived / org are server-controlled.)
@@ -70,4 +81,32 @@ public class SaveLeaveTypeDto
 
     // Who may take it: null = everyone, FEMALE or MALE = only them.
     public Gender? EligibleGender { get; set; }
+
+    // --- Where the days come from (LeaveType.DaysSource) ---
+    // Chosen when the type is created and fixed after: switching would
+    // change what every existing balance of it means. EARNED types are paid,
+    // have no yearly days, accrual or carry-forward, and use the Grant*
+    // settings below; YEARLY types ignore those.
+    // Null = YEARLY when creating, and on an update "leave it, and the grant
+    // settings, as they are" — so a client that predates earned leave can
+    // still rename an earned type without wiping its settings.
+    public LeaveDaysSource? DaysSource { get; set; }
+
+    // Days one grant gives (0.5 steps). Null = the person says how many.
+    [Range(0.5, 365)]
+    public double? GrantDays { get; set; }
+
+    // A grant lapses this many days after it was earned. Null = never.
+    [Range(1, 3650)]
+    public int? GrantExpiryDays { get; set; }
+
+    public LeaveGrantLimit GrantLimit { get; set; } = LeaveGrantLimit.NONE;
+
+    // Required (1-366) when GrantLimit is PER_YEAR.
+    [Range(1, 366)]
+    public int? MaxGrantsPerYear { get; set; }
+
+    public bool GrantNeedsAttachment { get; set; }
+    public bool GrantAdminOnly { get; set; }
+    public LeaveGrantRule GrantRule { get; set; } = LeaveGrantRule.NONE;
 }

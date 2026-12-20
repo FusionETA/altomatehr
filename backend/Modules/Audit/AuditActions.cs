@@ -211,6 +211,11 @@ public static class AuditActions
     public const string LeaveCancelled = "leave.cancelled";
     public const string LeaveAdminCancel = "leave.admin-cancel";
     public const string LeaveAdminEdit = "leave.admin-edit";
+    // An admin adding days of an EARNED leave type directly, or taking back
+    // days granted before. Approved requests for days are not audited here,
+    // for the same reason as other approvals.
+    public const string LeaveCreditGrant = "leave.credit.grant";
+    public const string LeaveCreditRevoke = "leave.credit.revoke";
 
     // Short sentences for the UI. The row keeps the code for forensics; this is
     // only what an admin reads.
@@ -223,6 +228,8 @@ public static class AuditActions
         [LeaveCancelled] = "Leave cancelled",
         [LeaveAdminCancel] = "Leave cancelled by admin",
         [LeaveAdminEdit] = "Leave changed by admin",
+        [LeaveCreditGrant] = "Leave days added by admin",
+        [LeaveCreditRevoke] = "Leave days taken back by admin",
         [SettingsOrgUpdate] = "Organisation settings updated",
         [SettingsOrgLogoUpdate] = "Company logo uploaded",
         [SettingsOrgLogoRemove] = "Company logo removed",
