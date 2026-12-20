@@ -58,7 +58,10 @@ public class PayrollVaultServiceTests : IDisposable
     private PayrollVaultService Vault() => new(
         new VaultRepository(_db), _store, Settings(), _passwords, _admins, _caller, _audit,
         Options.Create(new PayrollVaultOptions { Available = _available }),
-        _jobs, new VaultMigrationRepository(_db), Opener(), _roles);
+        _jobs, new VaultMigrationRepository(_db), Opener(), _roles, _turnOnLocks);
+
+    // Shared by every Vault() in a test, as the singleton is in the app.
+    private readonly VaultTurnOnLocks _turnOnLocks = new();
 
     private VaultSessionOpener Opener() => new(
         new VaultRepository(_db), new VaultMigrationRepository(_db), _store, _jobs, _audit, _roles,

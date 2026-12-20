@@ -26,6 +26,8 @@ import { ApplyOnBehalfModal } from "./ApplyOnBehalfModal";
 import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import { Skeleton } from "@/shared/components/Skeleton";
 import { currentLeaveYear } from "@/features/leave/lib/leave-days-changes";
+import { isEarnedType } from "@/features/leave/lib/earned-leave";
+import { EmployeeEarnedDays } from "./EmployeeEarnedDays";
 
 const CARD = "rounded-[22px] border border-border/70 bg-card/70 p-5";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -129,7 +131,7 @@ export function EmployeeLeaveModal({
   // annual leave, accrual) the admin changed. Unchanged ones aren't written,
   // so a year not opened yet keeps following the policy for them.
   async function handleSaveSet() {
-    const changed = shownTypes.filter((t) => {
+    const changed = entitlementTypes.filter((t) => {
       const d = drafts[t.id];
       const b = balanceFor(t.id);
       if (!d) return false;
@@ -212,7 +214,12 @@ export function EmployeeLeaveModal({
     () => shownTypes.filter((t) => balances.find((b) => b.leaveTypeId === t.id)?.eligible !== false),
     [shownTypes, balances],
   );
-  const anyUnopened = balances.some((b) => !b.isOpened) || balances.length < shownTypes.length;
+  // Yearly entitlements only: earned types (replacement leave) have no
+  // yearly figure — their days are added below, one grant at a time.
+  const entitlementTypes = useMemo(() => shownTypes.filter((t) => !isEarnedType(t)), [shownTypes]);
+  const earnedTypes = useMemo(() => shownTypes.filter(isEarnedType), [shownTypes]);
+  const anyUnopened =
+    balances.some((b) => !b.isOpened) || balances.filter((b) => b.daysSource !== "EARNED").length < entitlementTypes.length;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
@@ -328,7 +335,7 @@ export function EmployeeLeaveModal({
             {loadingYear ? (
               <Skeleton className="h-16 w-full" />
             ) : (
-              shownTypes.map((type) => (
+              entitlementTypes.map((type) => (
                 <EntitlementRow
                   key={type.id}
                   type={type}
@@ -358,6 +365,16 @@ export function EmployeeLeaveModal({
             Save {year} entitlements
           </button>
         </section>
+
+        {earnedTypes.length > 0 ? (
+          <EmployeeEarnedDays
+            employeeId={employee.userId}
+            types={earnedTypes}
+            balances={balances}
+            className={`mt-4 ${CARD}`}
+            onChanged={() => refreshBalances().catch(() => undefined)}
+          />
+        ) : null}
 
         <section className={`mt-4 ${CARD}`}>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">

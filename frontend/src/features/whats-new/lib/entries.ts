@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 8d3442d
+// whats-new-covered-up-to: e42f39c
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,18 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-20",
+    new: [
+      "You can now ask for replacement leave (cuti ganti) for a rest day or public holiday you worked, as a full or half day. Use Request days on My Leave.",
+      "Your supervisor approves these in Approvals, under Requests for days. Once approved, the days show in your balance with an expiry date, and you apply for the leave as usual.",
+      admins("Set up earned leave types under Leave → Types → Earned leave. 'Add replacement leave' creates the standard one in one click."),
+      admins("On an employee's leave, use Earned days to add days or take back days no leave is using."),
+    ],
+    improved: [
+      "A day you worked can be claimed as replacement leave or as overtime, not both. Whichever you claim first stops the other.",
+    ],
+  },
   {
     date: "2026-12-16",
     new: [

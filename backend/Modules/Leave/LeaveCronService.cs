@@ -117,8 +117,10 @@ public class LeaveCronService : ILeaveCronService
                 (member.OrganizationId, member.UserId), out var jd) ? jd : member.JoinDate;
 
             // Only types belonging to THIS member's org — the cron spans tenants.
+            // EARNED types have no yearly row: their days are LeaveCredits.
             foreach (var type in ctx.TypesById.Values.Where(
-                         t => !t.IsArchived && t.OrganizationId == member.OrganizationId))
+                         t => !t.IsArchived && t.OrganizationId == member.OrganizationId
+                              && t.DaysSource == LeaveDaysSource.YEARLY))
             {
                 prevRows.TryGetValue((member.UserId, type.Id), out var prev);
 

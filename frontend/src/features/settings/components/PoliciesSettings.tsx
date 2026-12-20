@@ -45,7 +45,9 @@ export function PoliciesSettings() {
   // Same filter the effect applied — a derivation that dropped it would show
   // archived types for a frame, then remove them.
   const leaveTypes = useMemo(
-    () => (typesQuery.data ?? []).filter((x) => !x.isArchived),
+    // Earned types (replacement leave) have no yearly days for a policy to
+    // override: their days are granted one request at a time.
+    () => (typesQuery.data ?? []).filter((x) => !x.isArchived && x.daysSource !== "EARNED"),
     [typesQuery.data],
   );
 

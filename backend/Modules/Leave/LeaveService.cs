@@ -61,6 +61,12 @@ public class LeaveService : ILeaveService
     // An Employee & admin can't change their own leave from the admin portal.
     private readonly Employees.IOwnRecordRule? _ownRecord;
 
+    // Granted days of EARNED leave types. Optional so hand-built instances in
+    // tests need not supply it; without it nobody holds any earned days.
+    private readonly ILeaveCreditRepository? _credits;
+    private readonly ILeaveCreditRequestRepository? _creditRequests;
+    private readonly TimeProvider _clock;
+
     private async Task<bool> IsCallersOwnAsync(string employeeId) =>
         _ownRecord is not null && await _ownRecord.IsCallersOwnAsync(employeeId);
 
@@ -85,8 +91,14 @@ public class LeaveService : ILeaveService
         Audit.IAuditService? audit = null,
         Employees.IEmployeeProfileService? profiles = null,
         TeamChat.ITeamChatAlerts? teamChat = null,
-        Employees.IOwnRecordRule? ownRecord = null)
+        Employees.IOwnRecordRule? ownRecord = null,
+        ILeaveCreditRepository? credits = null,
+        TimeProvider? clock = null,
+        ILeaveCreditRequestRepository? creditRequests = null)
     {
+        _creditRequests = creditRequests;
+        _credits = credits;
+        _clock = clock ?? TimeProvider.System;
         _ownRecord = ownRecord;
         _teamChat = teamChat;
         _drafts = drafts;
@@ -195,6 +207,10 @@ public class LeaveService : ILeaveService
             : await _profiles.GetGendersAsync();
         var emails = await _supervision.GetEmailsAsync(userIds);
         var names = await _supervision.GetNamesAsync(userIds);
+        var creditsByEmployee = (_credits is null ? [] : await _credits.GetAllAsync())
+            .GroupBy(c => c.EmployeeId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyCollection<LeaveCredit>)g.ToList());
+        var today = Attendance.AttendanceTime.StartOfLocalDay(_clock.GetUtcNow().UtcDateTime);
         var rowsByEmployee = (await _entitlements.GetByYearAsync(year))
             .GroupBy(e => e.EmployeeId)
             .ToDictionary(g => g.Key, g => g.ToDictionary(e => e.LeaveTypeId));
@@ -219,7 +235,9 @@ public class LeaveService : ILeaveService
                 rowsByEmployee.GetValueOrDefault(m.UserId) ?? new Dictionary<string, LeaveEntitlement>(),
                 year,
                 genders.TryGetValue(m.UserId, out var g) ? g : null,
-                profileJoinDates.TryGetValue(m.UserId, out var jd) ? jd : m.JoinDate),
+                profileJoinDates.TryGetValue(m.UserId, out var jd) ? jd : m.JoinDate,
+                creditsByEmployee.GetValueOrDefault(m.UserId) ?? [],
+                today),
         });
     }
 
@@ -410,7 +428,9 @@ public class LeaveService : ILeaveService
             // Open the year for this employee/type if the rollover never did,
             // otherwise the imported days would have no entitlement row to sit
             // against and the balance would read as "not opened".
-            await EnsureEntitlementAsync(employeeId, leaveType, start.Value.Year);
+            // (An EARNED type has no yearly row: its days are credits.)
+            if (leaveType.DaysSource == LeaveDaysSource.YEARLY)
+                await EnsureEntitlementAsync(employeeId, leaveType, start.Value.Year);
 
             var reason = TabularCell.Text(map.Cell(row, "reason"));
             var application = new LeaveApplication
@@ -470,10 +490,14 @@ public class LeaveService : ILeaveService
     // would confirm the file exists.
     public async Task<LeaveAttachmentResult> GetAttachmentAsync(string xeroFileId)
     {
-        var application = await _apps.GetByXeroFileIdAsync(xeroFileId);
-        if (application is null) return NotFoundAttachment;
+        // A leave application's document, or one on a request for days
+        // (LeaveCreditRequest) — both upload through POST /leave/attachments.
+        var ownerId = (await _apps.GetByXeroFileIdAsync(xeroFileId))?.EmployeeId
+                      ?? (_creditRequests is null ? null
+                          : (await _creditRequests.GetByXeroFileIdAsync(xeroFileId))?.EmployeeId);
+        if (ownerId is null) return NotFoundAttachment;
 
-        if (!await CanReadBalancesAsync(application.EmployeeId)) return NotFoundAttachment;
+        if (!await CanReadBalancesAsync(ownerId)) return NotFoundAttachment;
 
         var file = await _xero.GetFileContentAsync(xeroFileId);
         return file is null
@@ -537,6 +561,26 @@ public class LeaveService : ILeaveService
                 Balance = ent.EntitledDays + ent.CarriedDays - total,
             };
         }).ToList();
+
+        // EARNED types have no entitlement row. One line each for a year that
+        // saw days granted or taken: granted that year, and what the credits
+        // leave (LeaveCreditMath) rather than granted − taken, since credits
+        // cross year ends and lapse.
+        foreach (var earned in (await GetBalancesAsync(employeeId, year))
+                     .Where(b => b.DaysSource == nameof(LeaveDaysSource.EARNED)
+                                 && (b.EntitlementDays > 0 || usage.ContainsKey(b.LeaveTypeId))))
+        {
+            var months = usage.GetValueOrDefault(earned.LeaveTypeId) ?? new double[12];
+            monthlyRows.Add(new LeaveMonthlyRowDto
+            {
+                LeaveTypeName = earned.Name,
+                EntitledDays = earned.EntitlementDays,
+                CarriedDays = 0,
+                Monthly = months.Select(v => v == 0 ? (double?)null : v).ToList(),
+                Total = months.Sum(),
+                Balance = earned.RemainingDays,
+            });
+        }
 
         var detailRows = approved
             .OrderBy(a => a.StartDate)
@@ -658,6 +702,8 @@ public class LeaveService : ILeaveService
 
         var type = await _types.GetByIdAsync(leaveTypeId);
         if (type is null) return new LeaveEntitlementResult(false, null, "Leave type not found");
+        if (type.DaysSource == LeaveDaysSource.EARNED)
+            return new LeaveEntitlementResult(false, null, EarnedHasNoYearlyDays(type));
 
         var membership = await _directory.GetMembershipForUserAsync(employeeId);
         if (membership is null) return new LeaveEntitlementResult(false, null, null);   // → 404
@@ -689,6 +735,8 @@ public class LeaveService : ILeaveService
     {
         var type = await _types.GetByIdAsync(leaveTypeId);
         if (type is null) return new LeaveEntitlementResult(false, null, "Leave type not found");
+        if (type.DaysSource == LeaveDaysSource.EARNED)
+            return new LeaveEntitlementResult(false, null, EarnedHasNoYearlyDays(type));
 
         // The figure for THIS row's year: a dated change ("from 2027") counts.
         var overrides = await _policies.GetLeaveEntitlementsAsync(employeeId, year);
@@ -699,6 +747,9 @@ public class LeaveService : ILeaveService
         return await SetEntitlementAsync(employeeId, leaveTypeId, year,
             new SetEntitlementDto { EntitledDays = days, AccrualMethod = null });
     }
+
+    private static string EarnedHasNoYearlyDays(LeaveType type) =>
+        $"{type.Name} has no yearly days: its days are added one grant at a time.";
 
     // Re-derive PRO_RATED accrual after the join date changes. Ported from
     // production's recomputeProRatedAccrualForEmployee, including its four
@@ -769,7 +820,8 @@ public class LeaveService : ILeaveService
     public async Task<int> SeedEntitlementsAsync(string employeeId, int year)
     {
         var created = 0;
-        foreach (var type in (await _types.GetAllAsync()).Where(t => !t.IsArchived))
+        foreach (var type in (await _types.GetAllAsync())
+                     .Where(t => !t.IsArchived && t.DaysSource == LeaveDaysSource.YEARLY))
         {
             var before = (await _entitlements.GetForEmployeeYearAsync(employeeId, year))
                 .Any(e => e.LeaveTypeId == type.Id);
@@ -1002,7 +1054,9 @@ public class LeaveService : ILeaveService
             .ToDictionary(e => e.LeaveTypeId);
         return BuildBalances(
             types, apps, overrides, rows, year,
-            await GenderOfAsync(employeeId), await JoinDateOfAsync(employeeId));
+            await GenderOfAsync(employeeId), await JoinDateOfAsync(employeeId),
+            await CreditRowsForAsync(employeeId),
+            Attendance.AttendanceTime.StartOfLocalDay(_clock.GetUtcNow().UtcDateTime));
     }
 
     // Pure projection shared by the single-employee and org-wide readers, so the
@@ -1019,7 +1073,9 @@ public class LeaveService : ILeaveService
         IReadOnlyDictionary<string, LeaveEntitlement> rows,
         int year,
         Employees.Entities.Gender? gender,
-        DateTime? joinDate) =>
+        DateTime? joinDate,
+        IReadOnlyCollection<LeaveCredit> credits,
+        DateTime today) =>
         types
         // A type that isn't for them (maternity for a man) is left out — unless
         // they have pending or approved leave of it this year, which must stay
@@ -1032,6 +1088,9 @@ public class LeaveService : ILeaveService
             var forType = apps.Where(a => a.LeaveTypeId == t.Id && a.StartDate.Year == year).ToList();
             var taken = forType.Where(a => a.Status == LeaveStatus.APPROVED).Sum(a => a.TotalDays);
             var pending = forType.Where(a => a.Status == LeaveStatus.PENDING).Sum(a => a.TotalDays);
+
+            if (t.DaysSource == LeaveDaysSource.EARNED)
+                return EarnedBalance(t, apps, credits, year, today, taken, pending, gender);
 
             rows.TryGetValue(t.Id, out var row);
             var opened = row is not null;
@@ -1081,6 +1140,59 @@ public class LeaveService : ILeaveService
             };
         }).ToList();
 
+    // An EARNED type's balance for `year`, read as of a date: today for this
+    // year, 31 Dec for a past year (what was left at its end), 1 Jan for a
+    // future one. "Entitlement" is the days granted in that year; Remaining is
+    // every unexpired credit, whenever it was earned, less approved leave —
+    // pending is reported apart, as for yearly types.
+    private static LeaveBalanceDto EarnedBalance(
+        LeaveType t,
+        IReadOnlyCollection<LeaveApplication> apps,
+        IReadOnlyCollection<LeaveCredit> credits,
+        int year,
+        DateTime today,
+        double taken,
+        double pending,
+        Employees.Entities.Gender? gender)
+    {
+        var thisYear = today.Year;
+        var asOf = year == thisYear ? today.Date
+                 : year < thisYear ? new DateTime(year, 12, 31)
+                 : new DateTime(year, 1, 1);
+
+        var own = CreditsOf(credits, t.Id);
+        var uses = apps
+            .Where(a => a.LeaveTypeId == t.Id && a.Status == LeaveStatus.APPROVED
+                        // A past year's balance is what was left at its end:
+                        // leave after it hadn't been spent yet.
+                        && (year >= thisYear || a.StartDate.Year <= year))
+            .Select(a => new LeaveCreditMath.Use(a.Id, a.StartDate, a.TotalDays))
+            .ToList();
+        var summary = LeaveCreditMath.Summarise(own, uses, asOf);
+        var earned = own.Where(c => c.EarnedOn.Year == year).Sum(c => c.Days);
+
+        return new LeaveBalanceDto
+        {
+            LeaveTypeId = t.Id,
+            Code = t.Code,
+            Name = t.Name,
+            Paid = t.Paid,
+            Year = year,
+            IsOpened = true,
+            AccrualMethod = LeaveAccrualMethod.LUMP_SUM.ToString(),
+            DaysSource = t.DaysSource.ToString(),
+            EntitlementDays = earned,
+            AccruedDays = earned,
+            TakenDays = taken,
+            PendingDays = pending,
+            RemainingDays = summary.Remaining,
+            ExpiredDays = summary.Expired,
+            NextExpiresAt = summary.NextExpiresAt,
+            NextExpiringDays = summary.NextExpiringDays,
+            Eligible = LeaveEligibility.Allows(t, gender),
+        };
+    }
+
     // Order mirrors production's submitLeaveApplication: shape checks, then
     // ensure the entitlement row exists, then the balance check — which is
     // SKIPPED for unpaid types (usage is still tracked, negative is allowed).
@@ -1105,20 +1217,9 @@ public class LeaveService : ILeaveService
         if (totalDays <= 0)
             return new LeaveApplyResult(false, null, "Selected dates contain no working days");
 
-        var year = start.Year;
-        var entitlement = await EnsureEntitlementAsync(employeeId, type, year);
-
-        if (type.Paid)
-        {
-            var available = await AvailableForApplyAsync(
-                employeeId, type, entitlement, year, startDate: start);
-            if (totalDays > available + Tolerance)
-            {
-                var rounded = Math.Round(available * 100) / 100;
-                return new LeaveApplyResult(false, null,
-                    $"Insufficient balance: requesting {totalDays} but only {rounded} available");
-            }
-        }
+        if (await BalanceProblemAsync(employeeId, type, start, totalDays, excludeApplicationId: null)
+            is { } balanceProblem)
+            return new LeaveApplyResult(false, null, balanceProblem);
 
         var now = DateTime.UtcNow;
         var application = new LeaveApplication
@@ -1270,23 +1371,11 @@ public class LeaveService : ILeaveService
             if (totalDays <= 0)
                 return new LeaveApplyResult(false, null, "Selected dates contain no working days");
 
-            var year = start.Year;
-            var entitlement = await EnsureEntitlementAsync(actorUserId, type, year);
-
-            if (type.Paid)
-            {
-                // Exclude THIS request from the pending total, or an edit would be
-                // checked against a balance its own days are already reserving.
-                var available = await AvailableForApplyAsync(
-                    actorUserId, type, entitlement, year,
-                    excludeApplicationId: id, startDate: start);
-                if (totalDays > available + Tolerance)
-                {
-                    var rounded = Math.Round(available * 100) / 100;
-                    return new LeaveApplyResult(false, null,
-                        $"Insufficient balance: requesting {totalDays} but only {rounded} available");
-                }
-            }
+            // Exclude THIS request from the pending total, or an edit would be
+            // checked against a balance its own days are already reserving.
+            if (await BalanceProblemAsync(actorUserId, type, start, totalDays, excludeApplicationId: id)
+                is { } balanceProblem)
+                return new LeaveApplyResult(false, null, balanceProblem);
         }
 
         app.LeaveTypeId = type.Id;
@@ -1581,6 +1670,64 @@ public class LeaveService : ILeaveService
     // The cost is that an employee can't submit alternatives ("either this week
     // or that week") and let the approver pick — they must cancel one first.
     // That is the accepted trade.
+    // The balance check every apply and edit path runs. Null = the days fit.
+    //
+    // YEARLY types: the year's entitlement row is opened (unpaid ones too —
+    // their usage is still tracked) and paid ones are checked against it.
+    // EARNED types have no row: the person's credits are the balance.
+    private async Task<string?> BalanceProblemAsync(
+        string employeeId, LeaveType type, DateTime start, double totalDays, string? excludeApplicationId)
+    {
+        if (type.DaysSource == LeaveDaysSource.EARNED)
+            return await EarnedBalanceProblemAsync(employeeId, type, start, totalDays, excludeApplicationId);
+
+        var year = start.Year;
+        var entitlement = await EnsureEntitlementAsync(employeeId, type, year);
+        if (!type.Paid) return null;
+
+        var available = await AvailableForApplyAsync(
+            employeeId, type, entitlement, year, excludeApplicationId, startDate: start);
+        if (totalDays <= available + Tolerance) return null;
+        var rounded = Math.Round(available * 100) / 100;
+        return $"Insufficient balance: requesting {totalDays} but only {rounded} available";
+    }
+
+    // EARNED: the request must fit alongside every approved and pending leave
+    // of the type, each spending the credit that lapses soonest (see
+    // LeaveCreditMath). Checked over ALL the person's leave of the type, not
+    // one year's: credits cross year ends.
+    private async Task<string?> EarnedBalanceProblemAsync(
+        string employeeId, LeaveType type, DateTime start, double totalDays, string? excludeApplicationId)
+    {
+        var credits = CreditsOf(await CreditRowsForAsync(employeeId), type.Id);
+        var existing = (await _apps.GetByEmployeeAsync(employeeId))
+            .Where(a => a.LeaveTypeId == type.Id
+                        && a.Status is LeaveStatus.APPROVED or LeaveStatus.PENDING
+                        && a.Id != excludeApplicationId)
+            .Select(a => new LeaveCreditMath.Use(a.Id, a.StartDate, a.TotalDays))
+            .ToList();
+
+        var extra = new LeaveCreditMath.Use("new", start, totalDays);
+        if (LeaveCreditMath.Fits(credits, existing, extra)) return null;
+
+        if (credits.Count == 0)
+            return $"You have no {type.Name} days. Request days first, and apply once they're approved.";
+        var available = LeaveCreditMath.AvailableOn(
+            credits, LeaveCreditMath.Allocate(credits, existing), start);
+        var rounded = Math.Round(available * 100) / 100;
+        return $"Insufficient balance: requesting {totalDays} but only {rounded} {type.Name} "
+               + $"day(s) are still valid on {start:d MMM yyyy}";
+    }
+
+    private async Task<List<LeaveCredit>> CreditRowsForAsync(string employeeId) =>
+        _credits is null ? [] : await _credits.GetByEmployeeAsync(employeeId);
+
+    // The live (unrevoked) credits of one type, for LeaveCreditMath.
+    private static List<LeaveCreditMath.Credit> CreditsOf(IEnumerable<LeaveCredit> rows, string leaveTypeId) =>
+        [.. rows
+            .Where(c => c.LeaveTypeId == leaveTypeId && c.RevokedAt is null)
+            .Select(c => new LeaveCreditMath.Credit(c.Id, c.Days, c.EarnedOn, c.ExpiresAt))];
+
     private async Task<double> AvailableForApplyAsync(
         string employeeId, LeaveType type, LeaveEntitlement row, int year,
         string? excludeApplicationId = null, DateTime? startDate = null)
@@ -1916,19 +2063,9 @@ public class LeaveService : ILeaveService
             if (totalDays <= 0)
                 return new LeaveApplyResult(false, null, "Selected dates contain no working days");
 
-            var year = start.Year;
-            var entitlement = await EnsureEntitlementAsync(app.EmployeeId, type, year);
-            if (type.Paid)
-            {
-                var available = await AvailableForApplyAsync(
-                    app.EmployeeId, type, entitlement, year, excludeApplicationId: id, startDate: start);
-                if (totalDays > available + Tolerance)
-                {
-                    var rounded = Math.Round(available * 100) / 100;
-                    return new LeaveApplyResult(false, null,
-                        $"Insufficient balance: requesting {totalDays} but only {rounded} available");
-                }
-            }
+            if (await BalanceProblemAsync(app.EmployeeId, type, start, totalDays, excludeApplicationId: id)
+                is { } balanceProblem)
+                return new LeaveApplyResult(false, null, balanceProblem);
         }
 
         var oldType = await _types.GetByIdAsync(app.LeaveTypeId);

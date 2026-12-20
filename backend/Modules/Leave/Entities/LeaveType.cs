@@ -54,6 +54,37 @@ public class LeaveType : ITenantScoped
     // paternity by default. See LeaveEligibility for how it's applied.
     public Gender? EligibleGender { get; set; }
 
+    // --- Where the days come from ---
+
+    // YEARLY: the fields above. EARNED: they don't apply (DefaultDays is 0,
+    // no accrual, no carry-forward) and the days are the person's unexpired
+    // LeaveCredits instead. Fixed once the type exists — see LeaveTypeService.
+    public LeaveDaysSource DaysSource { get; set; } = LeaveDaysSource.YEARLY;
+
+    // EARNED only. Days one grant gives. Null = the person says how many
+    // and the approver may lower it.
+    public double? GrantDays { get; set; }
+
+    // EARNED only. A grant lapses this many days after it was earned (the
+    // date worked, for WORKED_OFF_DAY; the approval date otherwise). Leave
+    // starting after that can't use it. Null = never lapses.
+    public int? GrantExpiryDays { get; set; }
+
+    // EARNED only. How often one person may be granted days.
+    public LeaveGrantLimit GrantLimit { get; set; } = LeaveGrantLimit.NONE;
+
+    // EARNED only, with GrantLimit PER_YEAR: grants allowed per calendar year.
+    public int? MaxGrantsPerYear { get; set; }
+
+    // EARNED only. A request for days must carry a document.
+    public bool GrantNeedsAttachment { get; set; }
+
+    // EARNED only. Staff can't ask for days; only an admin adds them.
+    public bool GrantAdminOnly { get; set; }
+
+    // EARNED only. An extra check on each request (replacement leave).
+    public LeaveGrantRule GrantRule { get; set; } = LeaveGrantRule.NONE;
+
     public bool IsArchived { get; set; }
 
     public DateTime CreatedAt { get; set; }

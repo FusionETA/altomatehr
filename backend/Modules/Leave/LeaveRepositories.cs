@@ -175,3 +175,94 @@ public class LeaveEntitlementRepository : ILeaveEntitlementRepository
     // Tracked entities are flushed in one batch — the crons touch many rows.
     public Task SaveAsync() => _db.SaveChangesAsync();
 }
+
+public class LeaveCreditRequestRepository : ILeaveCreditRequestRepository
+{
+    private readonly AppDbContext _db;
+
+    public LeaveCreditRequestRepository(AppDbContext db) => _db = db;
+
+    public Task<List<LeaveCreditRequest>> GetAllAsync() =>
+        _db.LeaveCreditRequests.OrderByDescending(r => r.CreatedAt).ToListAsync();
+
+    public Task<List<LeaveCreditRequest>> GetPendingAsync() =>
+        _db.LeaveCreditRequests
+            .Where(r => r.Status == LeaveStatus.PENDING)
+            .OrderBy(r => r.CreatedAt)
+            .ToListAsync();
+
+    public Task<List<LeaveCreditRequest>> GetByEmployeeAsync(string employeeId) =>
+        _db.LeaveCreditRequests
+            .Where(r => r.EmployeeId == employeeId)
+            .OrderByDescending(r => r.CreatedAt)
+            .ToListAsync();
+
+    public Task<LeaveCreditRequest?> GetByIdAsync(string id) =>
+        _db.LeaveCreditRequests.FirstOrDefaultAsync(r => r.Id == id);
+
+    public Task<LeaveCreditRequest?> GetByXeroFileIdAsync(string xeroFileId) =>
+        _db.LeaveCreditRequests.FirstOrDefaultAsync(r => r.XeroFileId == xeroFileId);
+
+    public async Task AddAsync(LeaveCreditRequest request)
+    {
+        _db.LeaveCreditRequests.Add(request);
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task UpdateAsync(LeaveCreditRequest request)
+    {
+        _db.LeaveCreditRequests.Update(request);
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task ApproveWithCreditAsync(LeaveCreditRequest request, LeaveCredit credit)
+    {
+        _db.LeaveCreditRequests.Update(request);
+        _db.LeaveCredits.Add(credit);
+        await _db.SaveChangesAsync();
+    }
+
+    public Task<bool> AnyLiveForWorkedDateAsync(string employeeId, DateTime workedDate)
+    {
+        var day = workedDate.Date;
+        // An approved request whose credit an admin took back no longer
+        // claims the day: it can be paid as overtime, or asked for again.
+        return _db.LeaveCreditRequests.AnyAsync(r =>
+            r.EmployeeId == employeeId
+            && r.WorkedDate == day
+            && (r.Status == LeaveStatus.PENDING
+                || (r.Status == LeaveStatus.APPROVED
+                    && !_db.LeaveCredits.Any(c => c.RequestId == r.Id && c.RevokedAt != null))));
+    }
+}
+
+public class LeaveCreditRepository : ILeaveCreditRepository
+{
+    private readonly AppDbContext _db;
+
+    public LeaveCreditRepository(AppDbContext db) => _db = db;
+
+    public Task<List<LeaveCredit>> GetAllAsync() =>
+        _db.LeaveCredits.OrderBy(c => c.EarnedOn).ToListAsync();
+
+    public Task<List<LeaveCredit>> GetByEmployeeAsync(string employeeId) =>
+        _db.LeaveCredits
+            .Where(c => c.EmployeeId == employeeId)
+            .OrderBy(c => c.EarnedOn)
+            .ToListAsync();
+
+    public Task<LeaveCredit?> GetByIdAsync(string id) =>
+        _db.LeaveCredits.FirstOrDefaultAsync(c => c.Id == id);
+
+    public async Task AddAsync(LeaveCredit credit)
+    {
+        _db.LeaveCredits.Add(credit);
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task UpdateAsync(LeaveCredit credit)
+    {
+        _db.LeaveCredits.Update(credit);
+        await _db.SaveChangesAsync();
+    }
+}
