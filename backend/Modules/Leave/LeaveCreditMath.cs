@@ -92,7 +92,9 @@ public static class LeaveCreditMath
         var day = asOf.Date;
         double Left(Credit c) => allocation.Left.GetValueOrDefault(c.Id);
 
-        var live = credits.Where(c => c.EarnedOn.Date <= day && IsValidOn(c, day) && Left(c) > Tolerance).ToList();
+        // No EarnedOn filter: a credit is spendable from the moment it exists
+        // (Allocate and Fits agree), so the balance mustn't hide it.
+        var live = credits.Where(c => IsValidOn(c, day) && Left(c) > Tolerance).ToList();
         var next = live.Where(c => c.ExpiresAt is not null).Select(c => c.ExpiresAt!.Value.Date)
             .DefaultIfEmpty().Min();
         var hasNext = live.Any(c => c.ExpiresAt is not null);

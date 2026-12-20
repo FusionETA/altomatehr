@@ -185,6 +185,7 @@ public class LeaveCreditService : ILeaveCreditService
             if (dto.WorkedDate is null) return Refused("Enter the date you worked.");
             workedDate = dto.WorkedDate.Value.Date;
             if (WorkedDayProblem(days) is { } tooMany) return Refused(tooMany);
+            if (LapsedProblem(type, workedDate.Value) is { } lapsed) return Refused(lapsed);
             if (await WorkedDateProblemAsync(employeeId, workedDate.Value) is { } problem)
                 return Refused(problem);
         }
@@ -213,7 +214,7 @@ public class LeaveCreditService : ILeaveCreditService
         if (await _router.StepCountAsync(Module, employeeId) == 0)
         {
             AppendTrail(request, 0, employeeId, "AUTO_APPROVED", "No approver above the applicant.");
-            var credit = Approve(request, type, days, grantedById: null, now);
+            var credit = Approve(request, type, days, grantedById: null, now, Today);
             await _requests.AddAsync(request);
             await _credits.AddAsync(credit);
             await NotifyAsync(request, type, RealtimeAction.APPROVED, notifyApplicant: false);
@@ -246,6 +247,9 @@ public class LeaveCreditService : ILeaveCreditService
             return new LeaveCreditTransitionResult(true, true, (await ToDtosAsync([request])).Single());
         }
 
+        if (request.WorkedDate is { } worked && LapsedProblem(type, worked) is { } lapsed)
+            return new LeaveCreditTransitionResult(true, false, null, $"{lapsed} Reject it instead.");
+
         var days = grantedDays ?? request.Days;
         if (days <= 0 || days > request.Days + Tolerance)
             return new LeaveCreditTransitionResult(true, false, null,
@@ -255,7 +259,7 @@ public class LeaveCreditService : ILeaveCreditService
 
         AppendTrail(request, request.CurrentStep, approverId, "APPROVED",
             Math.Abs(days - request.Days) > Tolerance ? $"Granted {days:0.#} of {request.Days:0.#} day(s)." : null);
-        var credit = Approve(request, type, days, approverId, now);
+        var credit = Approve(request, type, days, approverId, now, Today);
         try
         {
             await _requests.ApproveWithCreditAsync(request, credit);
@@ -332,6 +336,11 @@ public class LeaveCreditService : ILeaveCreditService
 
         var now = _clock.GetUtcNow().UtcDateTime;
         var earnedOn = (dto.EarnedOn ?? Today).Date;
+        if (earnedOn > Today)
+            return new LeaveCreditGrantResult(true, false, null, "The earned-on date can't be in the future.");
+        if (ExpiryOf(type, earnedOn) is { } expires && expires < Today)
+            return new LeaveCreditGrantResult(true, false, null,
+                $"Days earned on {earnedOn:d MMM yyyy} would already have lapsed on {expires:d MMM yyyy}.");
         var credit = new LeaveCredit
         {
             EmployeeId = employeeId,
@@ -417,8 +426,7 @@ public class LeaveCreditService : ILeaveCreditService
     {
         if (workedDate > Today) return "The date you worked can't be in the future.";
 
-        var dayType = await _dayTypes.ResolveDayTypeAsync(employeeId, workedDate, projectId: null);
-        if (dayType == OtDayType.NORMAL_DAY)
+        if (await DayTypeAsync(employeeId, workedDate) == OtDayType.NORMAL_DAY)
             return $"{workedDate:ddd d MMM yyyy} is a normal working day for you. "
                    + "Replacement leave is for work on a rest day or public holiday.";
 
@@ -433,6 +441,28 @@ public class LeaveCreditService : ILeaveCreditService
                    + "A day worked is paid as overtime or earns replacement leave, not both.";
 
         return null;
+    }
+
+    // A day earns replacement leave once its credit would still be usable.
+    private string? LapsedProblem(LeaveType type, DateTime workedDate) =>
+        ExpiryOf(type, workedDate) is { } expires && expires < Today
+            ? $"Replacement leave for {workedDate:d MMM yyyy} would already have lapsed on "
+              + $"{expires:d MMM yyyy} (it must be used within {type.GrantExpiryDays} days)."
+            : null;
+
+    // The company's calendar first, then each project they're on: a holiday
+    // set for one site (a state holiday) counts for the people on it, as it
+    // does when their overtime for that day is priced.
+    private async Task<OtDayType> DayTypeAsync(string employeeId, DateTime date)
+    {
+        var dayType = await _dayTypes.ResolveDayTypeAsync(employeeId, date, projectId: null);
+        if (dayType != OtDayType.NORMAL_DAY) return dayType;
+        foreach (var projectId in await _teams.GetProjectIdsForMemberAsync(employeeId))
+        {
+            var forProject = await _dayTypes.ResolveDayTypeAsync(employeeId, date, projectId);
+            if (forProject != OtDayType.NORMAL_DAY) return forProject;
+        }
+        return dayType;
     }
 
     // GrantLimit, counted over unrevoked credits plus requests still pending
@@ -462,14 +492,17 @@ public class LeaveCreditService : ILeaveCreditService
 
     // Marks the request approved and builds the credit it earns.
     private static LeaveCredit Approve(
-        LeaveCreditRequest request, LeaveType type, double days, string? grantedById, DateTime now)
+        LeaveCreditRequest request, LeaveType type, double days, string? grantedById, DateTime now,
+        DateTime today)
     {
         request.Status = LeaveStatus.APPROVED;
         request.GrantedDays = days;
         request.DecidedAt = now;
         request.UpdatedAt = now;
 
-        var earnedOn = (request.WorkedDate ?? now).Date;
+        // The date worked, else the org's calendar date today — not the UTC
+        // date, which is yesterday in Malaysia until 08:00.
+        var earnedOn = (request.WorkedDate ?? today).Date;
         return new LeaveCredit
         {
             OrganizationId = request.OrganizationId,

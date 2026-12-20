@@ -9,6 +9,7 @@ import {
 } from "../api";
 import { businessToday } from "@/shared/lib/business-day";
 import { formatDays, grantSummary, isReplacementLeave } from "../lib/earned-leave";
+import { parseYmd, toYmd } from "../lib/leave-formatters";
 import {
   Select,
   SelectContent,
@@ -47,6 +48,14 @@ export function RequestDaysModal({
   const type = useMemo(() => types.find((t) => t.id === leaveTypeId) ?? null, [types, leaveTypeId]);
   const replacement = type ? isReplacementLeave(type) : false;
   const fixedDays = type?.grantDays ?? null;
+  // A day worked longer ago than the expiry would earn days that have
+  // already lapsed — the server refuses it, so the picker doesn't offer it.
+  const earliestWorked = useMemo(() => {
+    if (!type?.grantExpiryDays) return undefined;
+    const d = parseYmd(businessToday());
+    d.setDate(d.getDate() - type.grantExpiryDays);
+    return toYmd(d);
+  }, [type]);
   // One day worked earns at most one day: a whole or a half.
   const dayChoices = replacement ? ["1", "0.5"] : null;
   const daysValue = Number(days);
@@ -122,6 +131,7 @@ export function RequestDaysModal({
                 <input
                   required
                   type="date"
+                  min={earliestWorked}
                   max={businessToday()}
                   value={workedDate}
                   onChange={(e) => setWorkedDate(e.target.value)}

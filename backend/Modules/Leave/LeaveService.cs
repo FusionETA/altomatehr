@@ -210,7 +210,7 @@ public class LeaveService : ILeaveService
         var creditsByEmployee = (_credits is null ? [] : await _credits.GetAllAsync())
             .GroupBy(c => c.EmployeeId)
             .ToDictionary(g => g.Key, g => (IReadOnlyCollection<LeaveCredit>)g.ToList());
-        var today = _clock.GetUtcNow().UtcDateTime;
+        var today = Attendance.AttendanceTime.StartOfLocalDay(_clock.GetUtcNow().UtcDateTime);
         var rowsByEmployee = (await _entitlements.GetByYearAsync(year))
             .GroupBy(e => e.EmployeeId)
             .ToDictionary(g => g.Key, g => g.ToDictionary(e => e.LeaveTypeId));
@@ -1055,7 +1055,8 @@ public class LeaveService : ILeaveService
         return BuildBalances(
             types, apps, overrides, rows, year,
             await GenderOfAsync(employeeId), await JoinDateOfAsync(employeeId),
-            await CreditRowsForAsync(employeeId), _clock.GetUtcNow().UtcDateTime);
+            await CreditRowsForAsync(employeeId),
+            Attendance.AttendanceTime.StartOfLocalDay(_clock.GetUtcNow().UtcDateTime));
     }
 
     // Pure projection shared by the single-employee and org-wide readers, so the

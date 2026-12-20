@@ -55,7 +55,10 @@ public class LeaveCreditServiceTests : IDisposable
 
     private LeaveCreditService Service(
         Dictionary<string, List<List<string>>>? chains = null,
-        IEnumerable<OvertimeRequest>? overtime = null) =>
+        IEnumerable<OvertimeRequest>? overtime = null,
+        DateTime? utcNow = null,
+        Dictionary<string, List<string>>? projectsOf = null,
+        (string ProjectId, DateTime Date)? projectHoliday = null) =>
         new(
             new LeaveCreditRequestRepository(_db),
             new LeaveCreditRepository(_db),
@@ -65,13 +68,13 @@ public class LeaveCreditServiceTests : IDisposable
             new FakeSupervisionService(),
             TestDirectory.Over(new StubMembershipRepository(
                 [new EmployeeIdentity("usr-emp", "emp@x.com", "Emp", "Employee")])),
-            new FakeTeamService(),
+            new FakeTeamService(projectsOf: projectsOf),
             new StubCurrentUser(),
             new FakeRealtimeService(),
             new FakeNotificationService(),
-            new WeekdayCalendar(),
+            new WeekdayCalendar(projectHoliday),
             new FakeOvertime(overtime ?? []),
-            clock: new FixedClock(Today.AddHours(2)));
+            clock: new FixedClock(utcNow ?? Today.AddHours(2)));
 
     private static CreateLeaveCreditRequestDto Worked(DateTime day, double days = 1) => new()
     {
@@ -271,6 +274,79 @@ public class LeaveCreditServiceTests : IDisposable
         Assert.Equal(1, result.Credits.Sum(c => c.UsedDays));
     }
 
+    // ─── Found by bug-check before the first merge ─────────────────────────
+
+    // Expiry counts from the date worked, so a day worked longer ago than the
+    // expiry would be granted already lapsed — and still block its overtime.
+    [Fact]
+    public async Task ADayWorkedLongerAgoThanTheExpiry_IsRefused()
+    {
+        var result = await Service().RequestAsync(Worked(new DateTime(2026, 8, 1)), "usr-emp");   // a Saturday
+
+        Assert.False(result.Ok);
+        Assert.Contains("already have lapsed", result.Error);
+    }
+
+    // 07:30 in Malaysia is still the day before in UTC: the credit must be
+    // earned on the Malaysian date, or it lapses a day early.
+    [Fact]
+    public async Task DaysApprovedEarlyInTheMalaysianMorning_AreEarnedThatDay()
+    {
+        _db.LeaveTypes.Add(new LeaveType
+        {
+            Id = "t-study", OrganizationId = "org-1", Code = "STUDY", Name = "Study Leave",
+            Paid = true, DaysSource = LeaveDaysSource.EARNED, GrantDays = 1, GrantExpiryDays = 30,
+        });
+        _db.SaveChanges();
+        var service = Service(chains: new(), utcNow: new DateTime(2026, 12, 16, 23, 30, 0));
+
+        var result = await service.RequestAsync(new CreateLeaveCreditRequestDto { LeaveTypeId = "t-study" }, "usr-emp");
+
+        Assert.True(result.Ok, result.Error);
+        var credit = Assert.Single(_db.LeaveCredits);
+        Assert.Equal(new DateTime(2026, 12, 17), credit.EarnedOn);
+        Assert.Equal(new DateTime(2027, 1, 16), credit.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task AnAdminGrant_CannotBeDatedInTheFuture()
+    {
+        var result = await Service().GrantAsync("usr-emp",
+            new GrantLeaveCreditDto { LeaveTypeId = "t-rl", Days = 1, EarnedOn = new DateTime(2026, 12, 20) }, "usr-admin");
+
+        Assert.False(result.Ok);
+    }
+
+    // Taking back the days a worked date earned frees that date: it can be
+    // paid as overtime instead, or asked for again.
+    [Fact]
+    public async Task TakingBackAReplacementCredit_FreesItsWorkedDate()
+    {
+        var service = Service(chains: new());
+        Assert.True((await service.RequestAsync(Worked(Saturday), "usr-emp")).Ok);
+        var lookup = new LeaveCreditLookup(new LeaveCreditRequestRepository(_db));
+        Assert.True(await lookup.IsWorkedDateClaimedAsync("usr-emp", Saturday));
+
+        Assert.True((await service.RevokeAsync(_db.LeaveCredits.Single().Id, "usr-admin", "Pay as OT")).Ok);
+
+        Assert.False(await lookup.IsWorkedDateClaimedAsync("usr-emp", Saturday));
+        Assert.True((await service.RequestAsync(Worked(Saturday), "usr-emp")).Ok);
+    }
+
+    // A holiday set for one site counts for the people on it, as it does when
+    // their overtime for that day is priced.
+    [Fact]
+    public async Task AHolidayOnTheirProject_EarnsReplacementLeave()
+    {
+        var service = Service(
+            projectsOf: new() { ["usr-emp"] = ["p-1"] },
+            projectHoliday: ("p-1", Friday));
+
+        var result = await service.RequestAsync(Worked(Friday), "usr-emp");
+
+        Assert.True(result.Ok, result.Error);
+    }
+
     // ─── Leave type settings for earned leave ──────────────────────────────
 
     [Fact]
@@ -317,11 +393,13 @@ public class LeaveCreditServiceTests : IDisposable
     }
 
     // Mon–Fri working week, no public holidays.
-    private sealed class WeekdayCalendar : IOtRateService
+    // Optionally one public holiday set for a single project only.
+    private sealed class WeekdayCalendar((string ProjectId, DateTime Date)? projectHoliday = null) : IOtRateService
     {
         public Task<OtDayType> ResolveDayTypeAsync(string employeeId, DateTime date, string? projectId) =>
-            Task.FromResult(date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
-                ? OtDayType.REST_DAY
+            Task.FromResult(
+                projectHoliday is { } h && h.ProjectId == projectId && h.Date == date.Date ? OtDayType.PUBLIC_HOLIDAY
+                : date.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? OtDayType.REST_DAY
                 : OtDayType.NORMAL_DAY);
 
         public Task<OtRateResolution> ResolveAsync(string employeeId, DateTime date, string? projectId) =>

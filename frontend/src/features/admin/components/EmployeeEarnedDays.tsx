@@ -134,7 +134,13 @@ export function EmployeeEarnedDays({
           </label>
           <label className="space-y-1">
             <span className="text-xs font-semibold text-muted-foreground">Earned on</span>
-            <input className={INPUT} type="date" value={earnedOn} onChange={(e) => setEarnedOn(e.target.value)} />
+            <input
+              className={INPUT}
+              type="date"
+              max={businessToday()}
+              value={earnedOn}
+              onChange={(e) => setEarnedOn(e.target.value)}
+            />
           </label>
           <label className="space-y-1 sm:col-span-4">
             <span className="text-xs font-semibold text-muted-foreground">Note (optional)</span>

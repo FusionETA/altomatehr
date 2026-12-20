@@ -225,10 +225,14 @@ public class LeaveCreditRequestRepository : ILeaveCreditRequestRepository
     public Task<bool> AnyLiveForWorkedDateAsync(string employeeId, DateTime workedDate)
     {
         var day = workedDate.Date;
+        // An approved request whose credit an admin took back no longer
+        // claims the day: it can be paid as overtime, or asked for again.
         return _db.LeaveCreditRequests.AnyAsync(r =>
             r.EmployeeId == employeeId
             && r.WorkedDate == day
-            && (r.Status == LeaveStatus.PENDING || r.Status == LeaveStatus.APPROVED));
+            && (r.Status == LeaveStatus.PENDING
+                || (r.Status == LeaveStatus.APPROVED
+                    && !_db.LeaveCredits.Any(c => c.RequestId == r.Id && c.RevokedAt != null))));
     }
 }
 
