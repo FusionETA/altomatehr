@@ -457,6 +457,7 @@ builder.Services.AddHostedService<AltomateHR.Api.Modules.PayrollVault.VaultKeySw
 builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IVaultSessionKeyRepository,
     AltomateHR.Api.Modules.PayrollVault.VaultSessionKeyRepository>();
 builder.Services.AddHostedService<AltomateHR.Api.Modules.PayrollVault.VaultKeyBackupWriter>();
+builder.Services.AddSingleton<AltomateHR.Api.Modules.PayrollVault.VaultTurnOnLocks>();
 builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IPayrollVaultService, AltomateHR.Api.Modules.PayrollVault.PayrollVaultService>();
 builder.Services.AddScoped<AltomateHR.Api.Modules.PayrollVault.IPayrollSupportView, AltomateHR.Api.Modules.PayrollVault.PayrollSupportView>();
 // Public payroll calculator (altomate.io) — prices a hypothetical employee with
