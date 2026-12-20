@@ -300,10 +300,14 @@ public class PayrollJournalTests
 
     // CP38 and zakat are withheld alongside PCB and remitted with it. Leaving
     // them out of the payable puts the journal out by exactly their total.
+    // (Zakat only while the optional Zakat payable account is unset — see
+    // PayrollJournalWithheldTests for the account set.)
     [Fact]
     public void Cp38AndZakat_SettleIntoThePcbPayable()
     {
-        var result = Build(Input(rows: [Row(pcb: 110m, cp38: 200m, zakat: 150m)]));
+        var result = Build(Input(
+            Mapping(omitSlots: [PayrollXeroAccounts.AccrualZakat]),
+            rows: [Row(pcb: 110m, cp38: 200m, zakat: 150m)]));
 
         var pcbAccrual = result.Lines.Single(l => l.Description.StartsWith("ACCRUAL - PCB"));
 

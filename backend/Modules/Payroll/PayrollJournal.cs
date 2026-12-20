@@ -492,6 +492,16 @@ public static class PayrollJournal
     // not one per project.
     private static void Accruals(Input input, List<Line> lines, List<string> missing)
     {
+        // Zakat withheld from pay is remitted to the zakat centre, not LHDN.
+        // With a Zakat payable account set it gets its own credit, so PCB
+        // payable equals what goes to LHDN. Unset, it stays inside PCB
+        // payable, as it always did. An ARCHIVED zakat account is not
+        // "unset": falling back silently would hide the problem, so it is
+        // refused like any other archived slot.
+        var zakatOwnAccount = input.Mapping.Accounts.TryGetValue(PayrollXeroAccounts.AccrualZakat, out var zakatId)
+            && !string.IsNullOrWhiteSpace(zakatId);
+        var withheldZakat = input.Rows.Sum(WithheldZakat);
+
         var totals = new (string Slot, decimal Amount, string Description)[]
         {
             (PayrollXeroAccounts.AccrualEpf,
@@ -506,15 +516,20 @@ public static class PayrollJournal
                 input.Rows.Sum(r => r.EisEmployee + r.EisEmployer),
                 "ACCRUAL - EIS CONTRIBUTION"),
             (PayrollXeroAccounts.AccrualPcb,
-                // CP38, zakat withheld and Additional PCB are taken from the
-                // employee alongside PCB and remitted with it, so they belong
-                // in the same payable — without them the net-pay credit has no
+                // CP38 and Additional PCB are taken from the employee
+                // alongside PCB and remitted with it, so they belong in the
+                // same payable — without them the net-pay credit has no
                 // matching liability and the journal is out by exactly their
                 // total. Their deduction rows are therefore NOT credited again
-                // (`PostsAsDeduction`). Zakat the employee paid themselves was
-                // never withheld, so it is left out.
-                input.Rows.Sum(r => r.Pcb + r.Cp38 + WithheldZakat(r) + r.VoluntaryPcb),
+                // (`PostsAsDeduction`). Withheld zakat joins them unless it has
+                // its own account (above). Zakat the employee paid themselves
+                // was never withheld, so it is left out.
+                input.Rows.Sum(r => r.Pcb + r.Cp38 + r.VoluntaryPcb)
+                    + (zakatOwnAccount ? 0m : withheldZakat),
                 "ACCRUAL - PCB DEDUCTION (Employee only)"),
+            (PayrollXeroAccounts.AccrualZakat,
+                zakatOwnAccount ? withheldZakat : 0m,
+                "ACCRUAL - ZAKAT (via salary)"),
             (PayrollXeroAccounts.AccrualHrdf,
                 input.Rows.Sum(r => r.Hrdf),
                 "ACCRUAL - HRDF (HRD Corp levy payable)"),
@@ -711,8 +726,8 @@ public static class PayrollJournal
     //   · TP1 reliefs, self-paid zakat, the departure levy (CashNeutral) —
     //     they lower PCB, but nothing came off the pay, so there is nothing
     //     to credit; crediting them unbalanced the journal by their total
-    //   · zakat via salary, CP38 and Additional PCB — withheld and remitted
-    //     with PCB, so they are inside the PCB payable already
+    //   · zakat via salary, CP38 and Additional PCB — withheld and credited
+    //     to a payable already: PCB payable, or Zakat payable when set
     internal static bool PostsAsDeduction(JournalLineItem item)
     {
         if (IsUnpaidLeave(item)) return false;

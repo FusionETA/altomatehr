@@ -1777,6 +1777,8 @@ export const XERO_ACCRUAL_SLOTS = [
   { key: "accrualEis", label: "EIS payable" },
   { key: "accrualPcb", label: "PCB payable" },
   { key: "accrualHrdf", label: "HRD Corp levy payable" },
+  // Optional — left blank, withheld zakat stays inside PCB payable.
+  { key: "accrualZakat", label: "Zakat payable (optional — PCB payable if blank)" },
 ] as const;
 
 export type XeroTrackingCategory = {
