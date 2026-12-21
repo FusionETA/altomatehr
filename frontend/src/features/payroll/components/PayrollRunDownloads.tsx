@@ -123,10 +123,16 @@ const OCBC_STATUTORY: { file: OcbcStatutoryFile; title: string; pays: string; po
   { file: "pcb", title: "PCB / CP38 (LHDN)", pays: "PCB and CP38 to LHDN", portal: "LHDN e-PCB", test: false },
 ];
 
-/** The tape ID file `index` of OCBC_STATUTORY gets, from the first one typed. */
+/**
+ * The tape ID file `index` of OCBC_STATUTORY gets, from the first one typed.
+ * OCBC takes 001–999, so it wraps past 999 (997 → 997, 998, 999, 001) and a
+ * typed 000 counts as 001.
+ */
 const ocbcStatutoryTape = (first: string, index: number) => {
   const n = Number.parseInt(first || "1", 10);
-  return Number.isNaN(n) ? first : String(n + index).padStart(3, "0");
+  if (Number.isNaN(n)) return first;
+  const start = Math.min(Math.max(n, 1), 999);
+  return String(((start - 1 + index) % 999) + 1).padStart(3, "0");
 };
 
 /** EPF, SOCSO, EIS and PCB are due by the 15th of the next month; a weekend 15th moves to the Friday. */
