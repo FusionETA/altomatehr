@@ -19,4 +19,4 @@ The `fah-check` agent (`.claude/agents/fah-check.md`) keeps FAH in step with
 the app before each merge to main. It reads everything after the bookmark
 below and moves it when done.
 
-fah-check bookmark: ac125b7
+fah-check bookmark: 4c3c876

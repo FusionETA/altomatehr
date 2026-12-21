@@ -260,6 +260,25 @@ payment date must be a real Excel date, every amount is TEXT with exactly two
 decimals (a numeric cell drops a trailing zero), and the footer `TOTAL:` row
 is validated.
 
+## OCBC statutory payments
+
+A company whose payroll bank is OCBC can pay EPF, SOCSO, EIS and PCB through
+Velocity instead of the agency portals (`PayrollStatutoryOcbc`, from OCBC's
+"Payment File Format – Statutory Payment"; tests rebuild OCBC's own samples).
+Four 480-character files, approved runs only, offered in the Bank group. Rules
+that differ from the portal files:
+
+- **EPF's month is the next one** — KWSP books November's wages as December's
+  contribution. SOCSO, EIS and PCB carry the wage month.
+- **SOCSO's one amount is SOCSO + SKBBK**; EIS is its own file (type 01).
+- **Foreigners' PERKESO id is the SSFW number first**, then the SOCSO number —
+  OCBC's spec asks for SSFW, and some companies keep the passport in the SOCSO
+  field. (The PERKESO portal file keeps its SOCSO-first rule.)
+- **A missing tax number is zeros**, which OCBC's layout allows; CP39 refuses.
+- **A missing EPF number refuses the file** rather than dropping the row — this
+  file moves money, and a dropped row underpays KWSP.
+- Not run-tagged (bank upload); the tape ID keeps runs apart.
+
 ## The readiness guard
 
 Submission is refused while the fields those files need are missing.

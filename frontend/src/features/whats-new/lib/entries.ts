@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: ac125b7
+// whats-new-covered-up-to: 4c3c876
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -30,6 +30,10 @@ export type WhatsNewEntry = {
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-21",
+    new: [
+      admins("For a company paid through OCBC, Download files → Bank now has OCBC statutory files for EPF (KWSP), SOCSO, EIS and PCB/CP38 (LHDN). Pay them through OCBC Velocity instead of the agency portals."),
+      admins("Set one debit date (the 15th of next month by default) and a first tape ID for the four files. Tick Test file for the first EPF and SOCSO file you send."),
+    ],
     improved: [
       admins("The earned leave form under Leave → Types is simpler: one form for every type, with Name, Days each time and Use within days."),
       admins("Leave Days each time blank for staff to say how many, and Use within days blank for it never to lapse. Replacement leave is a tick box under More options."),

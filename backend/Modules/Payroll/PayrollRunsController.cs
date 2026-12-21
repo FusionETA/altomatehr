@@ -496,6 +496,33 @@ public class PayrollRunsController : ControllerBase
         [FromQuery] bool idCheck = false) =>
         File(_statutory.RenderBankFileAsync(id, paymentDate, recipientReference, channel, tapeId, idCheck));
 
+    // OCBC Velocity statutory payments — the month's EPF ("epf"), SOCSO
+    // ("socso"), EIS ("eis") or PCB ("pcb") paid from the company's OCBC
+    // account. `debitDate` defaults to the 15th of the next month (the Friday
+    // before, on a weekend); `testFile` marks KWSP's and PERKESO's first
+    // (test) submission and is ignored for EIS and PCB.
+    [RequireScope("payroll:read")]
+    [PayrollRunInScope(IncludeReads = true)]
+    [HttpGet("{id}/documents/ocbc/{file}")]
+    public Task<IActionResult> OcbcStatutory(
+        string id,
+        string file,
+        [FromQuery] DateTime? debitDate,
+        [FromQuery] string? tapeId,
+        [FromQuery] bool testFile = false)
+    {
+        OcbcStatutoryFile? kind = file switch
+        {
+            "epf" => OcbcStatutoryFile.Epf,
+            "socso" => OcbcStatutoryFile.Socso,
+            "eis" => OcbcStatutoryFile.Eis,
+            "pcb" => OcbcStatutoryFile.Pcb,
+            _ => null,
+        };
+        if (kind is null) return Task.FromResult<IActionResult>(NotFound());
+        return File(_statutory.RenderOcbcStatutoryAsync(id, kind.Value, debitDate, tapeId, testFile));
+    }
+
     // Everyone the bank file doesn't pay (other banks / e-wallets, cash,
     // cheque, missing accounts), as an Excel sheet to pay from by hand.
     [RequireScope("payroll:read")]

@@ -792,7 +792,7 @@ const admin = {
     await page.getByRole("button", { name: "Download files" }).click();
     await page.getByText("OCBC Velocity GIRO (Payroll)").first().waitFor({ timeout: 20000 });
     await settle(page);
-    await scrollTo(page, "OCBC Velocity GIRO (Payroll)", 60);
+    await scrollTo(page, "OCBC statutory payments (EPF, SOCSO, EIS, PCB)", 5);
     await shoot(page, "admin", "payroll-downloads-ocbc");
     await page.keyboard.press("Escape");
   },
