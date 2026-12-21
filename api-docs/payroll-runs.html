@@ -1942,6 +1942,53 @@ curl "https://&lt;api-host&gt;/payroll/runs/run_123/documents/bank-file?paymentD
   -H "Authorization: Bearer wp_live_xxx" -o ocbc-giro.txt</code></pre>
       </section>
 
+      <section class="endpoint" id="doc-ocbc-statutory">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/payroll/runs/{id}/documents/ocbc/{file}</span>
+          <span class="tag scope">payroll:read</span>
+        </div>
+        <p>An OCBC Velocity statutory payment file: the month's EPF, SOCSO, EIS or PCB paid from the company's OCBC account, instead of on the KWSP, PERKESO or LHDN portal. One fixed-width TXT per agency, built from the run's payslip figures. Approved, calculated runs only, and only for a company whose payroll bank is OCBC.</p>
+        <h3>Path and query parameters</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Param</th><th>Type</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>id</code></td><td>path, string</td><td>Payroll run id.</td></tr>
+              <tr><td><code>file</code></td><td>path, string</td><td>One of <code>epf</code> (KWSP), <code>socso</code> (PERKESO, Borang 8A), <code>eis</code> (PERKESO, EIS) or <code>pcb</code> (LHDN PCB and CP38). Anything else is a <code>404</code>.</td></tr>
+              <tr><td><code>debitDate</code></td><td>query, string, optional</td><td>ISO 8601 date the OCBC account is debited. Defaults to the 15th of the month after the run's period, moved back to the Friday when that falls on a weekend. Must be a weekday in Kuala Lumpur (public holidays are not checked).</td></tr>
+              <tr><td><code>tapeId</code></td><td>query, string, optional</td><td>A number from <code>001</code> to <code>999</code>; blank means <code>001</code>. Use a different one for each file you send OCBC for the same debit date.</td></tr>
+              <tr><td><code>testFile</code></td><td>query, boolean, optional</td><td>Default <code>false</code>. <code>true</code> marks the file as the test submission KWSP and PERKESO each want accepted before the first live one. Applies to <code>epf</code> and <code>socso</code> only; ignored for <code>eis</code> and <code>pcb</code>, which have no test file.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Response <code>200</code></h3>
+        <p><code>Content-Type</code> is <code>text/plain</code> (ASCII, CRLF line endings, trailing newline). Filename <code>OCBC_{agency}_{MM}{YYYY}_T{tapeId}.txt</code> where agency is <code>KWSP</code>, <code>SOCSO</code>, <code>EIS</code> or <code>LHDN</code> (e.g. <code>OCBC_KWSP_112026_T001.txt</code>); a test file adds <code>_TEST</code> before <code>.txt</code>. The period is the run's, and the name does not carry the run's name, so the tape id is what keeps two runs' files apart. Every line is exactly 480 characters: a header (<code>01</code>), one detail line (<code>02</code>) per employee with something to pay, and a trailer (<code>99</code>) with the counts and totals. Amounts are in sen with no decimal point. Hash totals are left blank.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th><code>file</code></th><th>What is paid per employee</th><th>Header month</th></tr></thead>
+            <tbody>
+              <tr><td><code>epf</code></td><td>EPF employer and employee shares, each rounded to whole ringgit, plus the EPF wage they were worked out on. Employees with no EPF are left out.</td><td>The month <strong>after</strong> the wage month (November's wages are December's contribution).</td></tr>
+              <tr><td><code>socso</code></td><td>SOCSO employer + employee + SKBBK as one amount. Employees with none are left out.</td><td>The wage month.</td></tr>
+              <tr><td><code>eis</code></td><td>EIS employer + employee. Employees with none are left out.</td><td>The wage month.</td></tr>
+              <tr><td><code>pcb</code></td><td>PCB plus additional PCB, and CP38 in its own field. The header's region is Sabah or Sarawak when the company's state says so, otherwise Kuala Lumpur.</td><td>The wage month.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>In the SOCSO and EIS files, an employee who joined during the month is marked new and one who left during it is marked quit, each with that date. Names are cut to the layout's width and reduced to plain keyboard characters.</p>
+        <h3>Errors</h3>
+        <ul>
+          <li><code>404</code> &mdash; no such run, or <code>file</code> is not one of <code>epf</code>, <code>socso</code>, <code>eis</code>, <code>pcb</code>.</li>
+          <li><code>409</code> <code>{ "error": "…" }</code> &mdash; the run is not approved yet; the run was imported from a previous payroll system (statutory files are not produced for those); the company's payroll bank is not OCBC; no OCBC debiting account (<code>ecpPayorAccountNo</code>) is set; <code>debitDate</code> is a Saturday or Sunday; <code>tapeId</code> is not 001&ndash;999; the employer name is missing; or the company or employee details the file needs are missing or invalid. Employee problems are listed together by name in one message (e.g. no EPF number, no IC or passport, an IC that is not 12 digits for PCB, a SOCSO number over 12 characters). Per file: <code>epf</code> needs the KWSP employer number, a contact phone and the declarant name; <code>socso</code> and <code>eis</code> need the PERKESO employer code; <code>pcb</code> needs the employer's LHDN E-number. A run where nobody has anything to pay for that file is refused too (e.g. <code>"No PCB or CP38 to pay: nobody on this run had tax withheld, so there is no PCB file for it."</code>). Fix employee records and download again; no need to re-run payroll.</li>
+        </ul>
+        <div class="callout warn">
+          <strong>Statutory amounts come from the payslip snapshot.</strong> The file pays what the approved payslips say, not a recalculation. A non-Malaysian, non-PR employee is identified in the SOCSO and EIS files by their SSFW number, then SOCSO number, then ID; locals and PRs by IC. Someone with no LHDN tax number is still included in the PCB file (the tax number field is zeros and the IC or passport identifies them).
+        </div>
+<pre><code># EPF, with the debit date and tape id chosen, as KWSP's test submission
+curl "https://&lt;api-host&gt;/payroll/runs/run_123/documents/ocbc/epf?debitDate=2026-12-15&amp;tapeId=001&amp;testFile=true" \
+  -H "Authorization: Bearer wp_live_xxx" -o ocbc-epf.txt</code></pre>
+      </section>
+
       <section class="endpoint" id="doc-manual-payments">
         <div class="endpoint-head">
           <span class="method get">GET</span>

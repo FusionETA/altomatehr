@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: ac125b7
+  user-guide-covered-up-to: 4c3c876
 -->
 <html lang="en">
 <head>
@@ -2340,11 +2340,32 @@
     <p>The file is refused, with a message saying why, if a bank setting is missing or an employee's bank isn't
       recognised, as with the other banks. For Hong Leong, the <strong>Recipient reference</strong> box likewise starts
       with the period, such as <em>SALARY OCT 2026</em>.</p>
+    <h3>OCBC: statutory payments (EPF, SOCSO, EIS, PCB)</h3>
+    <p>With OCBC you can also pay the month's statutory contributions from your OCBC account, instead of on each agency's
+      portal. Below the bank file boxes is an <strong>OCBC statutory payments (EPF, SOCSO, EIS, PCB)</strong> panel, and the
+      Bank group has four more rows, each uploaded under <strong>Statutory payment upload</strong> in Velocity@ocbc:</p>
+    <ul>
+      <li><span class="btn-name">OCBC statutory payment — EPF (KWSP)</span></li>
+      <li><span class="btn-name">OCBC statutory payment — SOCSO</span> (SOCSO and SKBBK to PERKESO)</li>
+      <li><span class="btn-name">OCBC statutory payment — EIS</span></li>
+      <li><span class="btn-name">OCBC statutory payment — PCB / CP38 (LHDN)</span></li>
+    </ul>
+    <p>These rows are never ticked by <span class="btn-name">Select all</span>; tick the ones you want. In the panel, fill in:</p>
+    <ul>
+      <li><strong>Debit date</strong> — starts as the 15th of next month (the due date), or the Friday before if the 15th is
+        a weekend. As with the payment date above, a weekend shows a red line with a <span class="btn-name">Use Fri …</span>
+        button, and a company holiday shows an amber warning.</li>
+      <li><strong>First tape ID</strong> — starts at 101. EPF uses it, then SOCSO, EIS and PCB take the next three numbers
+        (the line under the box shows them), so the four files never share a tape ID.</li>
+      <li><strong>Test file</strong> — tick it for the first EPF and SOCSO file you ever send: KWSP and PERKESO want one test
+        file accepted before the first live payment. Untick it once they have accepted it. It doesn't apply to EIS or PCB.</li>
+    </ul>
+    <p>A file is refused, naming the person, if someone is missing a number it needs.</p>
     <figure class="shot" data-place="Files">
       <div class="shot-grid" data-orient="screen">
         <div class="shot-item">
-          <img src="shots/admin/payroll-downloads-ocbc.png" alt="The Download files dialog for a company whose payroll bank is OCBC: payment date, recipient reference, tape ID and ID check above the OCBC Velocity GIRO (Payroll) and Manual Payments rows" loading="lazy">
-          <p class="shot-cap">OCBC Velocity GIRO file</p>
+          <img src="shots/admin/payroll-downloads-ocbc.png" alt="The Download files dialog for a company whose payroll bank is OCBC: payment date, recipient reference, tape ID and ID check above the OCBC Velocity GIRO (Payroll) row, with the OCBC statutory payments panel and its four statutory rows" loading="lazy">
+          <p class="shot-cap">OCBC bank file and statutory payments</p>
         </div>
       </div>
       <p class="shot-cap shot-cap-main">Downloading the OCBC bank file</p>
