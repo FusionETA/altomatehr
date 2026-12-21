@@ -257,7 +257,7 @@ public static class PayrollBankFileOcbc
     // "Only characters visible in standard English keyboard" — printable
     // ASCII. Accents are folded to their letter first (José → Jose), anything
     // else becomes a space; whitespace is collapsed, then clamped.
-    private static string Clean(string? value, int width)
+    internal static string Clean(string? value, int width)
     {
         var folded = (value ?? string.Empty).Normalize(NormalizationForm.FormD);
         var kept = folded

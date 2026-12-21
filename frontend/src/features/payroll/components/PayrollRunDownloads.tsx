@@ -7,6 +7,7 @@ import {
   downloadBankFile,
   downloadEpfCsv,
   downloadManualPayments,
+  downloadOcbcStatutory,
   downloadPaymentSchedule,
   downloadPayrollSummary,
   downloadPayrollSummaryXlsx,
@@ -19,6 +20,7 @@ import {
   downloadStatutoryZip,
   emailRunPayslips,
   getPayrollSettings,
+  type OcbcStatutoryFile,
   type PayrollRun,
   type PayslipEmailBulkResult,
 } from "../api";
@@ -100,12 +102,36 @@ const MANUAL_PAYMENTS_ITEM: Item = {
 
 // What the bank files need beyond the run itself. Hong Leong and OCBC read the
 // reference, OCBC the tape ID and ID check; the date reaches every format.
+// The statutory* fields are OCBC's EPF / SOCSO / EIS / PCB payment files.
 type DownloadContext = {
   paymentDate: string;
   recipientReference: string;
   tapeId: string;
   idCheck: boolean;
+  statutoryDate: string;
+  statutoryTape: string;
+  testFile: boolean;
 };
+
+// OCBC's statutory payment files, in the order their tape IDs are numbered
+// from the one typed: EPF takes it, SOCSO the next, then EIS, then PCB — so a
+// month's four files never share a tape ID on the same debit date.
+const OCBC_STATUTORY: { file: OcbcStatutoryFile; title: string; pays: string; portal: string; test: boolean }[] = [
+  { file: "epf", title: "EPF (KWSP)", pays: "EPF to KWSP", portal: "KWSP i-Akaun", test: true },
+  { file: "socso", title: "SOCSO", pays: "SOCSO and SKBBK to PERKESO (Borang 8A)", portal: "PERKESO ASSIST", test: true },
+  { file: "eis", title: "EIS", pays: "EIS to PERKESO", portal: "PERKESO ASSIST", test: false },
+  { file: "pcb", title: "PCB / CP38 (LHDN)", pays: "PCB and CP38 to LHDN", portal: "LHDN e-PCB", test: false },
+];
+
+/** The tape ID file `index` of OCBC_STATUTORY gets, from the first one typed. */
+const ocbcStatutoryTape = (first: string, index: number) => {
+  const n = Number.parseInt(first || "1", 10);
+  return Number.isNaN(n) ? first : String(n + index).padStart(3, "0");
+};
+
+/** EPF, SOCSO, EIS and PCB are due by the 15th of the next month; a weekend 15th moves to the Friday. */
+const statutoryDueDate = (year: number, month: number) =>
+  previousWeekday(new Date(Date.UTC(year, month, 15)).toISOString().slice(0, 10));
 
 const ITEMS: Item[] = [
   {
@@ -323,6 +349,27 @@ function bankItems(bankName: string | null | undefined): Item[] {
               idCheck: ctx.idCheck,
             }),
         },
+        // Paying the month's statutory contributions through OCBC instead of
+        // on each agency's portal — so, like the CIMB PCB file, never ticked
+        // by Select all.
+        ...OCBC_STATUTORY.map(
+          ({ file, title, pays, portal, test }, index): Item => ({
+            key: `ocbc-${file}`,
+            group: "BANK",
+            title: `OCBC statutory payment — ${title}`,
+            description: `Pays this month's ${pays} from your OCBC account on the debit date above, instead of through ${portal}.${
+              test ? " Tick Test file for the first one you ever send." : ""
+            } Refused, naming who, if anyone is missing a number the file needs.`,
+            portal: "Velocity@ocbc → Statutory payment upload",
+            download: (runId, ctx) =>
+              downloadOcbcStatutory(runId, file, {
+                debitDate: ctx.statutoryDate,
+                tapeId: ocbcStatutoryTape(ctx.statutoryTape, index),
+                testFile: test && ctx.testFile,
+              }),
+            alternative: true,
+          }),
+        ),
       ];
 
     default:
@@ -471,6 +518,15 @@ function DownloadsModal({ run, onClose }: { run: PayrollRun; onClose: () => void
   const [tapeId, setTapeId] = useState("001");
   const [idCheck, setIdCheck] = useState(false);
 
+  // OCBC statutory payments: debited on their own date (due by the 15th of
+  // the next month), with their own tape IDs, and a test flag for the first
+  // EPF and SOCSO files KWSP and PERKESO ever receive.
+  const [statutoryDate, setStatutoryDate] = useState(() =>
+    statutoryDueDate(run.periodYear, run.periodMonth),
+  );
+  const [statutoryTape, setStatutoryTape] = useState("101");
+  const [testFile, setTestFile] = useState(false);
+
   // Which bank file this org gets is a setting, so the rows are not known
   // until it loads. Cached, so reopening the modal doesn't re-fetch.
   const { data: settings } = useCachedQuery("payroll-settings", getPayrollSettings);
@@ -519,7 +575,15 @@ function DownloadsModal({ run, onClose }: { run: PayrollRun; onClose: () => void
     [items],
   );
 
-  const context: DownloadContext = { paymentDate, recipientReference, tapeId, idCheck };
+  const context: DownloadContext = {
+    paymentDate,
+    recipientReference,
+    tapeId,
+    idCheck,
+    statutoryDate,
+    statutoryTape,
+    testFile,
+  };
 
   // OCBC takes only a KL working day. A weekend is refused by the server, so
   // it is flagged here with the Friday before; a company-wide public holiday
@@ -528,6 +592,10 @@ function DownloadsModal({ run, onClose }: { run: PayrollRun; onClose: () => void
   const ocbcWeekend = isOcbc && isWeekend(paymentDate);
   const ocbcHoliday = isOcbc
     ? (holidaysQuery.data ?? []).find((h) => h.projectId === null && h.date === paymentDate)
+    : undefined;
+  const statutoryWeekend = isOcbc && isWeekend(statutoryDate);
+  const statutoryHoliday = isOcbc
+    ? (holidaysQuery.data ?? []).find((h) => h.projectId === null && h.date === statutoryDate)
     : undefined;
 
   function toggle(key: string) {
@@ -822,6 +890,78 @@ function DownloadsModal({ run, onClose }: { run: PayrollRun; onClose: () => void
                         </span>
                       </label>
                     </>
+                  ) : null}
+
+                  {isOcbc ? (
+                    <div className="flex basis-full flex-wrap items-end gap-3 border-t border-border/60 pt-2">
+                      <p className="basis-full text-xs font-semibold text-foreground">
+                        OCBC statutory payments (EPF, SOCSO, EIS, PCB)
+                      </p>
+                      <div className="w-44">
+                        <label className={`${LABEL} text-xs`} htmlFor="statutoryDate">
+                          Debit date
+                        </label>
+                        <input
+                          id="statutoryDate"
+                          type="date"
+                          className={INPUT_SM}
+                          value={statutoryDate}
+                          onChange={(e) => setStatutoryDate(e.target.value)}
+                        />
+                        <p className={`${HINT} text-[11px]`}>Due by the 15th of next month.</p>
+                      </div>
+                      <div className="w-40">
+                        <label className={`${LABEL} text-xs`} htmlFor="statutoryTape">
+                          First tape ID
+                        </label>
+                        <input
+                          id="statutoryTape"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={3}
+                          className={INPUT_SM}
+                          value={statutoryTape}
+                          onChange={(e) => setStatutoryTape(e.target.value.replace(/\D/g, ""))}
+                        />
+                        <p className={`${HINT} text-[11px]`}>
+                          EPF {ocbcStatutoryTape(statutoryTape, 0)}, SOCSO {ocbcStatutoryTape(statutoryTape, 1)}, EIS{" "}
+                          {ocbcStatutoryTape(statutoryTape, 2)}, PCB {ocbcStatutoryTape(statutoryTape, 3)}.
+                        </p>
+                      </div>
+                      <label className="flex max-w-xs items-start gap-2 pb-1 text-xs text-foreground">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={testFile}
+                          onChange={(e) => setTestFile(e.target.checked)}
+                        />
+                        <span>
+                          <span className="font-semibold">Test file</span>
+                          <span className={`${HINT} block text-[11px]`}>
+                            KWSP and PERKESO want one test file accepted before the first live EPF and SOCSO
+                            payment. Untick once they've accepted it.
+                          </span>
+                        </span>
+                      </label>
+                      {statutoryWeekend ? (
+                        <p className="basis-full text-xs font-medium text-destructive">
+                          {formatDay(statutoryDate)} is a weekend — OCBC only accepts a working day in Kuala
+                          Lumpur.{" "}
+                          <button
+                            type="button"
+                            className="font-semibold underline underline-offset-2"
+                            onClick={() => setStatutoryDate(previousWeekday(statutoryDate))}
+                          >
+                            Use {formatDay(previousWeekday(statutoryDate))}
+                          </button>
+                        </p>
+                      ) : statutoryHoliday ? (
+                        <p className="basis-full text-xs font-medium text-warning-foreground">
+                          {formatDay(statutoryDate)} is {statutoryHoliday.name} in your holiday list. If it's a
+                          public holiday in Kuala Lumpur, OCBC will reject the files — pick another day.
+                        </p>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
               ) : null}

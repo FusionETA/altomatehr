@@ -1110,6 +1110,46 @@ public class StatutoryFileService : IStatutoryFileService
         };
     }
 
+    public async Task<StatutoryFileResult> RenderOcbcStatutoryAsync(
+        string runId, OcbcStatutoryFile file, DateTime? debitDate, string? tapeId, bool testFile)
+    {
+        var payload = await LoadAsync(runId);
+        if (payload is null) return NotFound();
+        if ((RefuseUnlessApproved(payload.Run) ?? RefuseIfImported(payload.Run)) is { } refused)
+            return refused;
+
+        // The debit account and branch are the company's OCBC payroll account,
+        // so these only make sense when that is the company's payroll bank.
+        var settings = await _settings.GetAsync();
+        if (PayrollDisbursement.FormatFor(settings.PayrollBankName) != PayrollFileFormat.OcbcVelocityGiroTxt)
+        {
+            return StatutoryFileResult.Refused(
+                "OCBC's statutory payment files are paid from the company's OCBC account, so the "
+                + "payroll bank must be OCBC. Set it in Payroll Settings → Company Info.");
+        }
+
+        // Line items only rebuild an old payslip's EPF wage.
+        var lineItems = file == OcbcStatutoryFile.Epf ? await LineItemsByPayslipAsync(runId) : null;
+
+        // NOT Tagged, as the bank file: the Tape ID keeps two runs' files apart.
+        return PayrollStatutoryOcbc.Render(
+            payload, file, debitDate?.Date ?? StatutoryDueDate(payload.Run),
+            settings.EcpPayorAccountNo, tapeId, testFile, lineItems);
+    }
+
+    // EPF, SOCSO, EIS and PCB are all due by the 15th of the next month; OCBC
+    // takes a weekday only, so a weekend 15th moves back to the Friday.
+    public static DateTime StatutoryDueDate(Entities.PayrollRun run)
+    {
+        var due = new DateTime(run.PeriodYear, run.PeriodMonth, 15).AddMonths(1);
+        return due.DayOfWeek switch
+        {
+            DayOfWeek.Saturday => due.AddDays(-1),
+            DayOfWeek.Sunday => due.AddDays(-2),
+            _ => due,
+        };
+    }
+
     private static DateTime LastDayOfPeriod(Entities.PayrollRun run) =>
         new DateTime(run.PeriodYear, run.PeriodMonth, 1).AddMonths(1).AddDays(-1);
 
@@ -1326,6 +1366,7 @@ public class StatutoryFileService : IStatutoryFileService
             BankAccountNumber = profile?.BankAccountNumber,
             BankAccountHolderName = profile?.BankAccountHolderName,
             JoinDate = profile?.JoinDate,
+            LeaveDate = profile?.LeaveDate,
             Department = profile?.Department,
             Location = profile?.Location,
         };
