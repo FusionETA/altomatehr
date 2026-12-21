@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { LoaderCircle, Plus } from "lucide-react";
+import { ChevronDown, LoaderCircle, Plus } from "lucide-react";
 import {
   createLeaveType,
   updateLeaveType,
@@ -26,14 +26,15 @@ const CHECK = "flex items-start gap-2 text-sm text-foreground";
 
 type ForWhom = LeaveEligibleGender | "ALL";
 
-// The form's working copy. Numbers stay strings while typed.
+// The form's working copy. Numbers stay strings while typed; a blank number
+// means "no set figure": staff say how many days, or the days never lapse.
 type Draft = {
   code: string;
+  // The code follows the name until someone types their own.
+  codeFromName: boolean;
   name: string;
   forWhom: ForWhom;
-  fixedDays: boolean;
   grantDays: string;
-  expires: boolean;
   grantExpiryDays: string;
   grantLimit: LeaveGrantLimit;
   maxGrantsPerYear: string;
@@ -44,12 +45,11 @@ type Draft = {
 
 const blank: Draft = {
   code: "",
+  codeFromName: true,
   name: "",
   forWhom: "ALL",
-  fixedDays: true,
-  grantDays: "1",
-  expires: false,
-  grantExpiryDays: "90",
+  grantDays: "",
+  grantExpiryDays: "",
   grantLimit: "NONE",
   maxGrantsPerYear: "1",
   grantNeedsAttachment: false,
@@ -62,22 +62,30 @@ const blank: Draft = {
 const replacementPreset: Draft = {
   ...blank,
   code: "REPLACEMENT",
+  codeFromName: false,
   name: "Replacement Leave",
-  fixedDays: false,
-  expires: true,
   grantExpiryDays: "90",
   replacement: true,
 };
 
+// "Haj Leave" → "HAJ_LEAVE". Codes are at most 20 characters.
+function codeFor(name: string): string {
+  return name
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 20)
+    .replace(/_+$/, "");
+}
+
 function fromType(t: LeaveType): Draft {
   return {
     code: t.code,
+    codeFromName: false,
     name: t.name,
     forWhom: t.eligibleGender ?? "ALL",
-    fixedDays: t.grantDays !== null,
-    grantDays: String(t.grantDays ?? 1),
-    expires: t.grantExpiryDays !== null,
-    grantExpiryDays: String(t.grantExpiryDays ?? 90),
+    grantDays: t.grantDays === null ? "" : String(t.grantDays),
+    grantExpiryDays: t.grantExpiryDays === null ? "" : String(t.grantExpiryDays),
     grantLimit: t.grantLimit,
     maxGrantsPerYear: String(t.maxGrantsPerYear ?? 1),
     grantNeedsAttachment: t.grantNeedsAttachment,
@@ -85,6 +93,20 @@ function fromType(t: LeaveType): Draft {
     replacement: t.grantRule === "WORKED_OFF_DAY",
   };
 }
+
+// Anything under "More options" that isn't the default: open it on edit so
+// nothing set there is hidden.
+function hasMoreOptions(d: Draft): boolean {
+  return (
+    d.forWhom !== "ALL" ||
+    d.grantLimit !== "NONE" ||
+    d.grantNeedsAttachment ||
+    d.grantAdminOnly ||
+    d.replacement
+  );
+}
+
+const numberOrNull = (v: string) => (v.trim() === "" ? null : Number(v));
 
 function toBody(d: Draft): SaveLeaveType {
   return {
@@ -99,8 +121,8 @@ function toBody(d: Draft): SaveLeaveType {
     prorateFirstYear: false,
     eligibleGender: d.forWhom === "ALL" ? null : d.forWhom,
     daysSource: "EARNED",
-    grantDays: d.fixedDays ? Number(d.grantDays) : null,
-    grantExpiryDays: d.expires ? Number(d.grantExpiryDays) : null,
+    grantDays: numberOrNull(d.grantDays),
+    grantExpiryDays: numberOrNull(d.grantExpiryDays),
     grantLimit: d.grantLimit,
     maxGrantsPerYear: d.grantLimit === "PER_YEAR" ? Number(d.maxGrantsPerYear) : null,
     grantNeedsAttachment: d.grantNeedsAttachment,
@@ -128,15 +150,21 @@ export function EarnedLeaveTypesCard({
   const [draft, setDraft] = useState<Draft>(blank);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showMore, setShowMore] = useState(false);
 
   function start(id: string | null, d: Draft) {
     setOpen(id);
     setDraft(d);
     setError(null);
+    setShowMore(hasMoreOptions(d));
   }
 
   async function save() {
-    if (!draft.code.trim() || !draft.name.trim()) return setError("Give it a code and a name.");
+    if (!draft.name.trim()) return setError("Give it a name.");
+    if (!draft.code.trim()) {
+      setShowMore(true);
+      return setError("Give it a code under More options.");
+    }
     setSaving(true);
     setError(null);
     try {
@@ -145,13 +173,25 @@ export function EarnedLeaveTypesCard({
       onSaved(saved);
       setOpen(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save the leave type.");
+      const message = e instanceof Error ? e.message : "Could not save the leave type.";
+      // A code clash: show the code so it can be changed.
+      if (/code/i.test(message)) setShowMore(true);
+      setError(message);
     } finally {
       setSaving(false);
     }
   }
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const setName = (name: string) =>
+    setDraft((d) => ({ ...d, name, code: d.codeFromName ? codeFor(name) : d.code }));
+  // Replacement leave is at most one day per day worked.
+  const setReplacement = (replacement: boolean) =>
+    setDraft((d) => ({
+      ...d,
+      replacement,
+      grantDays: replacement && Number(d.grantDays) > 1 ? "" : d.grantDays,
+    }));
 
   return (
     <div className={`${CARD} space-y-4`}>
@@ -234,143 +274,145 @@ export function EarnedLeaveTypesCard({
           </p>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <label className={LABEL}>Code</label>
-              <input className={INPUT} value={draft.code} onChange={(e) => set({ code: e.target.value })} />
-            </div>
-            <div className="space-y-1.5 sm:col-span-2">
-              <label className={LABEL}>Name</label>
-              <input className={INPUT} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className={LABEL}>Days per grant</label>
-              <Select
-                value={draft.fixedDays ? "fixed" : "asked"}
-                onValueChange={(v) => set({ fixedDays: v === "fixed" })}
-              >
-                <SelectTrigger className={INPUT}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="fixed">A set number</SelectItem>
-                  <SelectItem value="asked">{draft.replacement ? "Full or half day" : "Staff say how many"}</SelectItem>
-                </SelectContent>
-              </Select>
+              <label className={LABEL} htmlFor="earned-name">Name</label>
+              <input id="earned-name" className={INPUT} value={draft.name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="space-y-1.5">
-              <label className={LABEL}>Days</label>
+              <label className={LABEL} htmlFor="earned-days">Days each time</label>
               <input
+                id="earned-days"
                 className={INPUT}
                 type="number"
                 min="0.5"
                 max={draft.replacement ? 1 : 365}
                 step="0.5"
-                disabled={!draft.fixedDays}
-                value={draft.fixedDays ? draft.grantDays : ""}
+                placeholder={draft.replacement ? "Full or half day" : "Staff say how many"}
+                value={draft.grantDays}
                 onChange={(e) => set({ grantDays: e.target.value })}
               />
+              <p className="text-xs text-muted-foreground">
+                {draft.replacement
+                  ? "Leave blank and staff choose a full or half day. At most 1."
+                  : "Leave blank and staff say how many when they ask."}
+              </p>
             </div>
             <div className="space-y-1.5">
-              <label className={LABEL}>For</label>
-              <Select value={draft.forWhom} onValueChange={(v) => set({ forWhom: v as ForWhom })}>
-                <SelectTrigger className={INPUT}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALL">Everyone</SelectItem>
-                  <SelectItem value="FEMALE">Female only</SelectItem>
-                  <SelectItem value="MALE">Male only</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className={LABEL}>Days lapse</label>
-              <Select value={draft.expires ? "after" : "never"} onValueChange={(v) => set({ expires: v === "after" })}>
-                <SelectTrigger className={INPUT}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="never">Never</SelectItem>
-                  <SelectItem value="after">After a number of days</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className={LABEL}>Use within (days)</label>
+              <label className={LABEL} htmlFor="earned-expiry">Use within (days)</label>
               <input
+                id="earned-expiry"
                 className={INPUT}
                 type="number"
                 min="1"
                 max="3650"
-                disabled={!draft.expires}
-                value={draft.expires ? draft.grantExpiryDays : ""}
+                placeholder="Never lapse"
+                value={draft.grantExpiryDays}
                 onChange={(e) => set({ grantExpiryDays: e.target.value })}
               />
-            </div>
-            <p className="self-end pb-3 text-xs text-muted-foreground">
-              Counted from the date worked (replacement leave) or the approval date.
-            </p>
-
-            <div className="space-y-1.5">
-              <label className={LABEL}>How often</label>
-              <Select value={draft.grantLimit} onValueChange={(v) => set({ grantLimit: v as LeaveGrantLimit })}>
-                <SelectTrigger className={INPUT}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="NONE">No limit</SelectItem>
-                  <SelectItem value="PER_YEAR">A number of times a year</SelectItem>
-                  <SelectItem value="ONCE">Once in their employment</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label className={LABEL}>Times a year</label>
-              <input
-                className={INPUT}
-                type="number"
-                min="1"
-                max="366"
-                disabled={draft.grantLimit !== "PER_YEAR"}
-                value={draft.grantLimit === "PER_YEAR" ? draft.maxGrantsPerYear : ""}
-                onChange={(e) => set({ maxGrantsPerYear: e.target.value })}
-              />
+              <p className="text-xs text-muted-foreground">
+                Counted from {draft.replacement ? "the date worked" : "the approval date"}. Leave blank and the
+                days never lapse.
+              </p>
             </div>
           </div>
 
-          <div className="space-y-2">
-            <label className={CHECK}>
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
-                checked={draft.replacement}
-                onChange={(e) => set({ replacement: e.target.checked })}
-              />
-              <span>
-                Replacement leave — staff name the rest day or public holiday they worked. One day
-                worked earns at most one day, and that date can't also be claimed as overtime.
-              </span>
-            </label>
-            <label className={CHECK}>
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
-                checked={draft.grantNeedsAttachment}
-                onChange={(e) => set({ grantNeedsAttachment: e.target.checked })}
-              />
-              <span>A supporting document is required to request days</span>
-            </label>
-            <label className={CHECK}>
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
-                checked={draft.grantAdminOnly}
-                onChange={(e) => set({ grantAdminOnly: e.target.checked })}
-              />
-              <span>Only admins add days (staff can't request them)</span>
-            </label>
-          </div>
+          <button
+            type="button"
+            aria-expanded={showMore}
+            onClick={() => setShowMore((v) => !v)}
+            className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+          >
+            <ChevronDown className={`h-4 w-4 transition ${showMore ? "rotate-180" : ""}`} />
+            More options
+          </button>
+
+          {showMore ? (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label className={LABEL}>For</label>
+                  <Select value={draft.forWhom} onValueChange={(v) => set({ forWhom: v as ForWhom })}>
+                    <SelectTrigger className={INPUT}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">Everyone</SelectItem>
+                      <SelectItem value="FEMALE">Female only</SelectItem>
+                      <SelectItem value="MALE">Male only</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className={LABEL}>How often</label>
+                  <div className="flex gap-2">
+                    <Select value={draft.grantLimit} onValueChange={(v) => set({ grantLimit: v as LeaveGrantLimit })}>
+                      <SelectTrigger className={INPUT}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="NONE">No limit</SelectItem>
+                        <SelectItem value="PER_YEAR">Times a year</SelectItem>
+                        <SelectItem value="ONCE">Once in their employment</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {draft.grantLimit === "PER_YEAR" ? (
+                      <input
+                        aria-label="Times a year"
+                        className={`${INPUT} w-20 shrink-0`}
+                        type="number"
+                        min="1"
+                        max="366"
+                        value={draft.maxGrantsPerYear}
+                        onChange={(e) => set({ maxGrantsPerYear: e.target.value })}
+                      />
+                    ) : null}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className={LABEL} htmlFor="earned-code">Code</label>
+                  <input
+                    id="earned-code"
+                    className={INPUT}
+                    maxLength={20}
+                    value={draft.code}
+                    onChange={(e) => set({ code: e.target.value, codeFromName: false })}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className={CHECK}>
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+                    checked={draft.replacement}
+                    onChange={(e) => setReplacement(e.target.checked)}
+                  />
+                  <span>
+                    Replacement leave — staff name the rest day or public holiday they worked. One day
+                    worked earns at most one day, and that date can't also be claimed as overtime.
+                  </span>
+                </label>
+                <label className={CHECK}>
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+                    checked={draft.grantNeedsAttachment}
+                    onChange={(e) => set({ grantNeedsAttachment: e.target.checked })}
+                  />
+                  <span>A supporting document is required to request days</span>
+                </label>
+                <label className={CHECK}>
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+                    checked={draft.grantAdminOnly}
+                    onChange={(e) => set({ grantAdminOnly: e.target.checked })}
+                  />
+                  <span>Only admins add days (staff can't request them)</span>
+                </label>
+              </div>
+            </div>
+          ) : null}
 
           {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
           <div className="flex justify-end gap-2">
