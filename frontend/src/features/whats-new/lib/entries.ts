@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: e42f39c
+// whats-new-covered-up-to: ac125b7
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,13 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-21",
+    improved: [
+      admins("The earned leave form under Leave → Types is simpler: one form for every type, with Name, Days each time and Use within days."),
+      admins("Leave Days each time blank for staff to say how many, and Use within days blank for it never to lapse. Replacement leave is a tick box under More options."),
+    ],
+  },
   {
     date: "2026-12-20",
     new: [

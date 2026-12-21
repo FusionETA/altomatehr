@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: e42f39c
+  user-guide-covered-up-to: ac125b7
 -->
 <html lang="en">
 <head>
@@ -1607,15 +1607,18 @@
       <li>On the <strong>Earned leave</strong> card press <span class="btn-name">Add replacement leave</span> for the
         ready-made Replacement Leave type, or <span class="btn-name">Add earned leave type</span> for your own. (The
         first button goes once you have a replacement leave type.)</li>
-      <li>Set <em>Days per grant</em> — <em>A set number</em> of days, or <em>Full or half day</em> for replacement leave —
-        and who it's <em>For</em>.</li>
-      <li>Set <em>Days lapse</em>: <em>Never</em>, or <em>After a number of days</em> — then fill in <em>Use within
-        (days)</em>. It counts from the date worked (replacement leave) or the approval date.</li>
-      <li>Set <em>How often</em> it can be granted: <em>No limit</em>, <em>A number of times a year</em> or <em>Once in
-        their employment</em>.</li>
-      <li>Tick what applies: <em>Replacement leave</em> (staff name the rest day or public holiday they worked, one day
-        worked earns at most one day, and that date can't also be claimed as overtime), <em>A supporting document is
-        required to request days</em>, or <em>Only admins add days (staff can't request them)</em>.</li>
+      <li>Fill in <em>Name</em>, then <em>Days each time</em>: the days given for each approved request. Leave it blank
+        and staff say how many days they want; for replacement leave, blank means staff choose a full or half day (at most
+        1).</li>
+      <li>Set <em>Use within (days)</em>: how long the days last. Leave it blank and they never lapse. It counts from the
+        date worked for replacement leave, otherwise from the approval date.</li>
+      <li>For anything else, press <span class="btn-name">More options</span> (it opens by itself when you edit a type
+        that already uses one). There you can set who it's <em>For</em>, <em>How often</em> it can be granted
+        (<em>No limit</em>, <em>A number of times a year</em> with a times-a-year box, or <em>Once in their
+        employment</em>), and the <em>Code</em>, which fills in from the name. Tick <em>Replacement leave</em> (staff name
+        the rest day or public holiday they worked, one day worked earns at most one day, and that date can't also be
+        claimed as overtime), <em>A supporting document is required to request days</em>, or <em>Only admins add days
+        (staff can't request them)</em>.</li>
       <li>Press <span class="btn-name">Add</span> (or <span class="btn-name">Save</span> when editing). Each type on the
         card has <span class="btn-name">Edit</span> and <span class="btn-name">Archive</span> (then
         <span class="btn-name">Restore</span>).</li>
@@ -1776,7 +1779,7 @@
           <p class="shot-cap">Entitlement raised to the minimum</p>
         </div>
         <div class="shot-item">
-          <img src="shots/admin/leave-earned-types.png" alt="Leave → Types, the Earned leave card with Replacement Leave and its settings open: days per grant, days lapse, use within, how often and the replacement leave, document and admin-only options" loading="lazy">
+          <img src="shots/admin/leave-earned-types.png" alt="Leave → Types, the Earned leave card with Replacement Leave and its settings open: name, days each time and use within, with More options open showing for, how often, code and the replacement leave, document and admin-only tick boxes" loading="lazy">
           <p class="shot-cap">Earned leave types</p>
         </div>
         <div class="shot-item">
