@@ -106,6 +106,8 @@ function hasMoreOptions(d: Draft): boolean {
   );
 }
 
+type NumberField = "grantDays" | "grantExpiryDays" | "maxGrantsPerYear";
+
 const numberOrNull = (v: string) => (v.trim() === "" ? null : Number(v));
 
 function toBody(d: Draft): SaveLeaveType {
@@ -151,16 +153,23 @@ export function EarnedLeaveTypesCard({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showMore, setShowMore] = useState(false);
+  // Number boxes holding text that isn't a number. The browser reports them
+  // as "", which would otherwise save as blank ("never lapse", "staff say
+  // how many") without a word.
+  const [badNumbers, setBadNumbers] = useState<Partial<Record<NumberField, boolean>>>({});
 
   function start(id: string | null, d: Draft) {
     setOpen(id);
     setDraft(d);
     setError(null);
     setShowMore(hasMoreOptions(d));
+    setBadNumbers({});
   }
 
   async function save() {
     if (!draft.name.trim()) return setError("Give it a name.");
+    if (Object.values(badNumbers).some(Boolean))
+      return setError("Use numbers only in the number boxes, or leave them blank.");
     if (!draft.code.trim()) {
       setShowMore(true);
       return setError("Give it a code under More options.");
@@ -183,6 +192,10 @@ export function EarnedLeaveTypesCard({
   }
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const setNumber = (field: NumberField, input: HTMLInputElement) => {
+    setBadNumbers((b) => ({ ...b, [field]: input.validity.badInput }));
+    set({ [field]: input.value });
+  };
   const setName = (name: string) =>
     setDraft((d) => ({ ...d, name, code: d.codeFromName ? codeFor(name) : d.code }));
   // Replacement leave is at most one day per day worked.
@@ -288,7 +301,7 @@ export function EarnedLeaveTypesCard({
                 step="0.5"
                 placeholder={draft.replacement ? "Full or half day" : "Staff say how many"}
                 value={draft.grantDays}
-                onChange={(e) => set({ grantDays: e.target.value })}
+                onChange={(e) => setNumber("grantDays", e.target)}
               />
               <p className="text-xs text-muted-foreground">
                 {draft.replacement
@@ -306,7 +319,7 @@ export function EarnedLeaveTypesCard({
                 max="3650"
                 placeholder="Never lapse"
                 value={draft.grantExpiryDays}
-                onChange={(e) => set({ grantExpiryDays: e.target.value })}
+                onChange={(e) => setNumber("grantExpiryDays", e.target)}
               />
               <p className="text-xs text-muted-foreground">
                 Counted from {draft.replacement ? "the date worked" : "the approval date"}. Leave blank and the
@@ -362,7 +375,7 @@ export function EarnedLeaveTypesCard({
                         min="1"
                         max="366"
                         value={draft.maxGrantsPerYear}
-                        onChange={(e) => set({ maxGrantsPerYear: e.target.value })}
+                        onChange={(e) => setNumber("maxGrantsPerYear", e.target)}
                       />
                     ) : null}
                   </div>
