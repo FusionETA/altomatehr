@@ -1198,7 +1198,7 @@ const admin = {
     await page.getByText("Earned leave", { exact: true }).first().waitFor({ timeout: 15000 });
     await settle(page, 800);
     await page.getByRole("button", { name: "Edit", exact: true }).filter({ visible: true }).last().click();
-    await page.getByText("Days lapse").first().waitFor({ timeout: 10000 });
+    await page.getByText("Days each time").first().waitFor({ timeout: 10000 });
     await scrollTo(page, "Earned leave", 90, true);
     await shoot(page, "admin", "leave-earned-types");
   },
