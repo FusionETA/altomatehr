@@ -18,7 +18,7 @@ public class EmployeeLoanService : IEmployeeLoanService
     // always does. See PayrollDraftStaleness for why saves here mark drafts.
     private readonly IPayrollDraftStaleness? _drafts;
     // Optional so hand-built instances in tests need not supply it; the app
-    // always does. See FiledPeriodsAsync for the fallback.
+    // always does. See RunPeriodsAsync for the fallback.
     private readonly IPayslipRepository? _payslips;
 
     // A loan is money to the borrower: an Employee & admin can't record or
@@ -155,20 +155,23 @@ public class EmployeeLoanService : IEmployeeLoanService
         // earlier installments are inside payslips. Re-terming the whole loan
         // would leave those months deducting an amount this schedule no longer
         // contains. Only what is still owed can change, through Re-plan.
-        if (PayrollLoans.FirstEditableIndex(loan, await LockedPeriodsAsync(loan.EmployeeProfileId)) > 0)
+        if (PayrollLoans.FirstEditableIndex(loan, (await PeriodsAsync(loan.EmployeeProfileId)).Locked) > 0)
         {
             throw new PayrollLoanException(
                 "This loan has already started repaying, so the amount lent and the months already "
                 + "deducted are fixed. Use Re-plan to change what is still owed.");
         }
 
-        // Changing only the notes, the type or a date must not re-split a plan
-        // that has skipped months or a cash repayment in it. A skip belongs to
-        // its calendar month, so it does not move with the start.
-        var sameTerms = SameTerms(loan, dto);
-        var moved = dto.StartYear != loan.StartYear || dto.StartMonth != loan.StartMonth;
+        if (dto.EmployeeProfileId != loan.EmployeeProfileId)
+        {
+            throw new PayrollLoanException("A loan cannot be moved to a different person. Record a new one instead.");
+        }
 
-        loan.EmployeeProfileId = dto.EmployeeProfileId;
+        // Changing only the notes, the type or a date must not re-split a plan
+        // that has skipped months or a cash repayment in it.
+        var sameTerms = SameTerms(loan, dto);
+        var moved = PayrollLoans.PeriodIndex(loan, dto.StartYear, dto.StartMonth);
+
         loan.Type = dto.Type ?? loan.Type;
         loan.PaidOutOn = dto.PaidOutOn;
         loan.StartYear = dto.StartYear;
@@ -177,7 +180,17 @@ public class EmployeeLoanService : IEmployeeLoanService
         loan.UpdatedAt = DateTime.UtcNow;
 
         if (!sameTerms) ApplyTerms(loan, dto);
-        else if (moved) SetSchedule(loan, [.. PayrollLoans.ResolveSchedule(loan).Where(n => n > 0m)]);
+        else if (moved != 0) SetSchedule(loan, PayrollLoans.MoveStart(PayrollLoans.ResolveSchedule(loan), moved));
+
+        // A plan saved with a repayment is counted from the old start month.
+        if (moved != 0)
+        {
+            foreach (var repayment in loan.OutsideRepayments)
+            {
+                repayment.ScheduleBeforeJson = null;
+                repayment.ScheduleAfterJson = null;
+            }
+        }
         await _loans.UpdateAsync(loan);
 
         await _audit.WriteAsync(new AuditEvent(
@@ -200,9 +213,9 @@ public class EmployeeLoanService : IEmployeeLoanService
         await RequireNotOwnAsync(loan.EmployeeProfileId);
         RequireActive(loan, "re-planned");
 
-        var locked = await LockedPeriodsAsync(loan.EmployeeProfileId);
+        var (locked, drafts) = await PeriodsAsync(loan.EmployeeProfileId);
         var firstEditable = PayrollLoans.FirstEditableIndex(loan, locked);
-        var before = PayrollLoans.Settled(loan, locked);
+        var before = PayrollLoans.Settled(loan, locked, drafts);
 
         var after = PayrollLoans.Replan(
             before, PayrollLoans.PayrollBalance(loan), firstEditable,
@@ -231,9 +244,9 @@ public class EmployeeLoanService : IEmployeeLoanService
         await RequireNotOwnAsync(loan.EmployeeProfileId);
         RequireActive(loan, "paused");
 
-        var locked = await LockedPeriodsAsync(loan.EmployeeProfileId);
+        var (locked, drafts) = await PeriodsAsync(loan.EmployeeProfileId);
         var firstEditable = PayrollLoans.FirstEditableIndex(loan, locked);
-        var before = PayrollLoans.Settled(loan, locked);
+        var before = PayrollLoans.Settled(loan, locked, drafts);
         var at = RequireChangeableMonth(loan, before.Count, dto.FromYear, dto.FromMonth, firstEditable);
         var after = PayrollLoans.InsertSkipped(before, at, dto.Months);
 
@@ -252,9 +265,9 @@ public class EmployeeLoanService : IEmployeeLoanService
         await RequireNotOwnAsync(loan.EmployeeProfileId);
         RequireActive(loan, "paused");
 
-        var locked = await LockedPeriodsAsync(loan.EmployeeProfileId);
+        var (locked, drafts) = await PeriodsAsync(loan.EmployeeProfileId);
         var firstEditable = PayrollLoans.FirstEditableIndex(loan, locked);
-        var schedule = PayrollLoans.Settled(loan, locked);
+        var schedule = PayrollLoans.Settled(loan, locked, drafts);
         RequireChangeableMonth(loan, schedule.Count, dto.FromYear, dto.FromMonth, firstEditable);
 
         SetSchedule(loan, schedule);
@@ -286,7 +299,7 @@ public class EmployeeLoanService : IEmployeeLoanService
             throw new PayrollLoanException("Only a paused loan can be resumed.");
         }
 
-        var locked = await LockedPeriodsAsync(loan.EmployeeProfileId);
+        var (locked, drafts) = await PeriodsAsync(loan.EmployeeProfileId);
         var resumeAt = PayrollLoans.PeriodIndex(loan, dto.Year, dto.Month);
 
         if (resumeAt < pausedAt)
@@ -306,7 +319,7 @@ public class EmployeeLoanService : IEmployeeLoanService
                 + $"Resume from {PayrollLoans.PeriodLabel(earliest.Year, earliest.Month)} or later.");
         }
 
-        var before = PayrollLoans.Settled(loan, locked);
+        var before = PayrollLoans.Settled(loan, locked, drafts);
         var after = PayrollLoans.InsertSkipped(before, pausedAt, resumeAt - pausedAt);
         var pausedLabel = PausedLabel(loan);
 
@@ -338,9 +351,9 @@ public class EmployeeLoanService : IEmployeeLoanService
         // Months filed while the loan was paused or cancelled took nothing, so
         // they are written in as RM 0 first. Otherwise, once the stop is gone,
         // those months would read as repaid.
-        var locked = await LockedPeriodsAsync(loan.EmployeeProfileId);
+        var (locked, drafts) = await PeriodsAsync(loan.EmployeeProfileId);
         var firstEditable = PayrollLoans.FirstEditableIndex(loan, locked);
-        SetSchedule(loan, PayrollLoans.Settled(loan, locked));
+        SetSchedule(loan, PayrollLoans.Settled(loan, locked, drafts));
         ClearPause(loan);
 
         // Deductions stop at the first month not yet filed.
@@ -374,7 +387,8 @@ public class EmployeeLoanService : IEmployeeLoanService
 
         // Deleting a loan that has been repaying erases the explanation for
         // deductions already on payslips that are filed or awaiting approval.
-        if (PayrollLoans.Summarise(loan, await LockedPeriodsAsync(loan.EmployeeProfileId)).HasStarted)
+        if (PayrollLoans.Breakdown(loan, (await PeriodsAsync(loan.EmployeeProfileId)).Locked)
+            .Any(i => i.Paid && i.Amount > 0m))
         {
             throw new PayrollLoanException(
                 "This loan has already been deducted in at least one run that is submitted or awaiting "
@@ -423,12 +437,12 @@ public class EmployeeLoanService : IEmployeeLoanService
                 $"The repayment date is before the money was paid out ({paidOut:d MMM yyyy}).");
         }
 
-        var locked = await LockedPeriodsAsync(loan.EmployeeProfileId);
+        var (locked, drafts) = await PeriodsAsync(loan.EmployeeProfileId);
         var firstEditable = PayrollLoans.FirstEditableIndex(loan, locked);
 
         // Months submitted or awaiting approval are already collecting their
         // share, so only the rest can be repaid another way.
-        var before = PayrollLoans.Settled(loan, locked);
+        var before = PayrollLoans.Settled(loan, locked, drafts);
         var left = PayrollLoans.RemainingToPlan(before, PayrollLoans.PayrollBalance(loan), firstEditable);
         if (amount > left)
         {
@@ -474,9 +488,9 @@ public class EmployeeLoanService : IEmployeeLoanService
         await RequireNotOwnAsync(loan.EmployeeProfileId);
         RequireNotCancelled(loan);
 
-        var locked = await LockedPeriodsAsync(loan.EmployeeProfileId);
+        var (locked, drafts) = await PeriodsAsync(loan.EmployeeProfileId);
         var firstEditable = PayrollLoans.FirstEditableIndex(loan, locked);
-        var before = PayrollLoans.Settled(loan, locked);
+        var before = PayrollLoans.Settled(loan, locked, drafts);
 
         // Nothing changed since: the exact plan comes back. Otherwise the money
         // goes on the end of whatever the plan is now.
@@ -710,27 +724,37 @@ public class EmployeeLoanService : IEmployeeLoanService
         loan.PausedFromMonth = null;
     }
 
-    // Submitted OR awaiting approval: an approver is looking at that month's
+    // The borrower's months, by what their run allows.
+    //
+    // Locked: submitted OR awaiting approval — an approver is looking at that
     // payslip, deductions included, so its installment must not move under
-    // them. Drafts are free to change — they are marked for a re-run.
-    private async Task<IReadOnlyList<PayrollLoans.Period>> LockedPeriodsAsync(string employeeProfileId) =>
-        [.. (await FiledPeriodsAsync(employeeProfileId))
-            .Select(p => new PayrollLoans.Period(p.Year, p.Month))];
+    // them. Drafts are free to change; they are marked for a re-run.
+    private async Task<(IReadOnlyList<PayrollLoans.Period> Locked, IReadOnlyList<PayrollLoans.Period> Drafts)>
+        PeriodsAsync(string employeeProfileId)
+    {
+        var months = await RunPeriodsAsync(employeeProfileId);
+        return (
+            [.. months.Where(IsLocked).Select(p => new PayrollLoans.Period(p.Year, p.Month))],
+            [.. months.Where(p => !IsLocked(p)).Select(p => new PayrollLoans.Period(p.Year, p.Month))]);
+    }
+
+    private static bool IsLocked(PayslipRunPeriod p) =>
+        p.Status is PayrollRunStatus.SUBMITTED or PayrollRunStatus.PENDING_APPROVAL;
 
     // Without the payslip store (hand-built instances in tests) every
     // employee is treated as on every month's run — the old month-level rule.
-    private async Task<IReadOnlyList<PayslipFiledPeriod>> FiledPeriodsAsync(string? employeeProfileId)
+    private async Task<IReadOnlyList<PayslipRunPeriod>> RunPeriodsAsync(string? employeeProfileId)
     {
-        if (_payslips is not null) return await _payslips.GetFiledPeriodsAsync(employeeProfileId);
+        if (_payslips is not null) return await _payslips.GetRunPeriodsAsync(employeeProfileId);
         return [.. (await _runs.GetAllAsync())
-            .Where(r => r.Status is PayrollRunStatus.SUBMITTED or PayrollRunStatus.PENDING_APPROVAL)
-            .Select(r => new PayslipFiledPeriod(employeeProfileId ?? string.Empty, r.PeriodYear, r.PeriodMonth, r.Status))];
+            .Select(r => new PayslipRunPeriod(employeeProfileId ?? string.Empty, r.PeriodYear, r.PeriodMonth, r.Status))];
     }
 
     // Everything ToDto needs, loaded once per request rather than per loan.
     private sealed record LoanContext(
         Func<string, IReadOnlyList<PayrollLoans.Period>> SubmittedFor,
         Func<string, IReadOnlyList<PayrollLoans.Period>> LockedFor,
+        Func<string, IReadOnlyList<PayrollLoans.Period>> DraftsFor,
         IReadOnlyDictionary<string, string> Names,
         IReadOnlyDictionary<string, EmployeeProfile> Profiles,
         ILookup<string, EmployeeLoan> LoansByEmployee);
@@ -738,7 +762,8 @@ public class EmployeeLoanService : IEmployeeLoanService
     private async Task<LoanContext> LoadContextAsync()
     {
         // One read for every borrower, then looked up per loan.
-        var filed = await FiledPeriodsAsync(null);
+        var months = await RunPeriodsAsync(null);
+        var filed = months.Where(IsLocked).ToList();
         var submittedBy = filed.Where(p => p.Status == PayrollRunStatus.SUBMITTED)
             .ToLookup(p => p.EmployeeProfileId, p => new PayrollLoans.Period(p.Year, p.Month), StringComparer.Ordinal);
         var lockedBy = filed
@@ -750,6 +775,12 @@ public class EmployeeLoanService : IEmployeeLoanService
         Func<string, IReadOnlyList<PayrollLoans.Period>> locked = _payslips is null
             ? _ => [.. lockedBy[string.Empty]]
             : id => [.. lockedBy[id]];
+
+        var draftsBy = months.Where(p => !IsLocked(p))
+            .ToLookup(p => p.EmployeeProfileId, p => new PayrollLoans.Period(p.Year, p.Month), StringComparer.Ordinal);
+        Func<string, IReadOnlyList<PayrollLoans.Period>> drafts = _payslips is null
+            ? _ => [.. draftsBy[string.Empty]]
+            : id => [.. draftsBy[id]];
 
         // The name lives on the User, not the profile, so the two are joined
         // the same way generation does it.
@@ -766,7 +797,7 @@ public class EmployeeLoanService : IEmployeeLoanService
         // For the 50%-of-salary check, which counts all of a person's loans.
         var loansByEmployee = (await _loans.GetActiveAsync()).ToLookup(l => l.EmployeeProfileId);
 
-        return new LoanContext(submitted, locked, names, profiles, loansByEmployee);
+        return new LoanContext(submitted, locked, drafts, names, profiles, loansByEmployee);
     }
 
     private static EmployeeLoanDto ToDto(EmployeeLoan loan, LoanContext context)
@@ -826,7 +857,7 @@ public class EmployeeLoanService : IEmployeeLoanService
             FirstEditableYear = firstEditablePeriod.Year,
             FirstEditableMonth = firstEditablePeriod.Month,
             RemainingToPlan = PayrollLoans.RemainingToPlan(
-                PayrollLoans.Settled(loan, lockedPeriods), PayrollLoans.PayrollBalance(loan), firstEditable),
+                PayrollLoans.Settled(loan, lockedPeriods, context.DraftsFor(loan.EmployeeProfileId)), PayrollLoans.PayrollBalance(loan), firstEditable),
             Warnings = PayrollLoans.Warnings(
                 loan,
                 context.LoansByEmployee[loan.EmployeeProfileId],

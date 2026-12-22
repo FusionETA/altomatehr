@@ -395,8 +395,10 @@ change below keeps money tied to its month.
   same `InsertSkipped`).
 - **Every change starts from `PayrollLoans.Settled`**, never `ResolveSchedule`:
   it writes RM 0 into months that passed without collecting — filed under a
-  pause or cancellation, or no payslip for the borrower though a later month is
-  filed — and moves that money later, so it can still be planned or repaid.
+  pause or cancellation, or no payslip for the borrower (not even a draft one)
+  though a later month is filed — and moves that money later, so it can still
+  be planned or repaid. A month back in DRAFT keeps its installment: December
+  can be reverted while January stays filed.
 - **Warnings are advisory**: repayments past the leaving date, and a month
   where the person's loans together exceed half the monthly salary.
 - **CANCELLED stops at a month too** (`PausedFrom`, the first unfiled one), so

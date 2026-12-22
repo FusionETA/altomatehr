@@ -135,7 +135,7 @@ public static class PayrollLoans
         var pausedFrom = PausedIndex(loan) ?? int.MaxValue;
         var displaced = 0m;
 
-        foreach (var index in LockedIndexes(loan, lockedPeriods))
+        foreach (var index in Indexes(loan, lockedPeriods))
         {
             if (index >= result.Count || index >= pausedFrom) continue;
             var taken = index < after.Count ? after[index] : 0m;
@@ -359,19 +359,21 @@ public static class PayrollLoans
         return first;
     }
 
-    private static SortedSet<int> LockedIndexes(EmployeeLoan loan, IEnumerable<Period> lockedPeriods) =>
-        [.. lockedPeriods.Select(p => PeriodIndex(loan, p.Year, p.Month)).Where(i => i >= 0)];
+    private static SortedSet<int> Indexes(EmployeeLoan loan, IEnumerable<Period> periods) =>
+        [.. periods.Select(p => PeriodIndex(loan, p.Year, p.Month)).Where(i => i >= 0)];
 
     // The schedule with every month that passed without collecting anything
     // written in as RM 0, and its installment moved later:
     //
     //   • months filed under a pause or a cancellation;
     //   • months the borrower had no payslip for, though a later one is filed.
-    //     Months are filed in order, so payroll will not go back for them.
+    //     A payslip on a DRAFT is not that: December can be reverted while
+    //     January stays filed, and its re-run must deduct the same again.
     //
     // Everything that changes a plan starts from this, so money still owed can
     // always be re-planned or repaid. Safe to repeat.
-    public static IReadOnlyList<decimal> Settled(EmployeeLoan loan, IReadOnlyCollection<Period> lockedPeriods)
+    public static IReadOnlyList<decimal> Settled(
+        EmployeeLoan loan, IReadOnlyCollection<Period> lockedPeriods, IReadOnlyCollection<Period> draftPeriods)
     {
         var schedule = ResolveSchedule(loan);
         var firstEditable = FirstEditableIndex(loan, lockedPeriods);
@@ -381,13 +383,13 @@ public static class PayrollLoans
             schedule = InsertSkipped(schedule, pausedAt, firstEditable - pausedAt);
         }
 
-        var locked = LockedIndexes(loan, lockedPeriods);
+        var onPayroll = Indexes(loan, lockedPeriods.Concat(draftPeriods));
         var result = schedule.ToList();
         var missed = new List<decimal>();
 
         for (var i = 0; i < Math.Min(firstEditable, schedule.Count); i++)
         {
-            if (locked.Contains(i) || result[i] == 0m) continue;
+            if (onPayroll.Contains(i) || result[i] == 0m) continue;
             missed.Add(result[i]);
             result[i] = 0m;
         }
@@ -480,6 +482,19 @@ public static class PayrollLoans
             result.Add(skipped.Contains(i) ? 0m : owed.Dequeue());
         }
 
+        return result;
+    }
+
+    // The same installments from a start month `months` later (or earlier).
+    // Skipped months are calendar decisions, so they stay where they were.
+    public static IReadOnlyList<decimal> MoveStart(IReadOnlyList<decimal> schedule, int months)
+    {
+        var skipped = Enumerable.Range(0, schedule.Count)
+            .Where(i => schedule[i] == 0m).Select(i => i - months).ToHashSet();
+        var owed = new Queue<decimal>(schedule.Where(n => n > 0m));
+
+        List<decimal> result = [];
+        for (var i = 0; owed.Count > 0; i++) result.Add(skipped.Contains(i) ? 0m : owed.Dequeue());
         return result;
     }
 

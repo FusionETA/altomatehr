@@ -509,7 +509,7 @@ function Row({
                     otherwise the payslips that took money would have nothing
                     explaining them. The server enforces it; this just avoids
                     offering a button that would be refused. */}
-                {!loan.hasStarted && loan.outsideRepayments.length === 0 ? (
+                {loan.paidAmount === 0 && loan.outsideRepayments.length === 0 ? (
                   <button
                     type="button"
                     className={BUTTON_DANGER_SM}
@@ -556,7 +556,10 @@ function Row({
               <p className="text-sm text-muted-foreground">Nothing for payroll to deduct.</p>
             ) : null}
             <ul className="grid gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
-              {loan.schedule.map((installment) => (
+              {loan.schedule.map((installment) => {
+                // Support view blanks every amount to 0, which is not a skip.
+                const skipped = installment.amount === 0 && !readOnly;
+                return (
                 <li
                   key={installment.index}
                   className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-card px-3 py-1.5 text-sm"
@@ -568,20 +571,21 @@ function Row({
                     <span className="tabular-nums">{rm(installment.amount)}</span>
                     {installment.paid ? (
                       <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                        {installment.amount === 0 ? "skipped" : "paid"}
+                        {skipped ? "skipped" : "paid"}
                       </span>
                     ) : installment.paused ? (
                       <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                         {loan.status === "CANCELLED" ? "not collected" : "paused"}
                       </span>
-                    ) : installment.amount === 0 ? (
+                    ) : skipped ? (
                       <span className="text-xs text-muted-foreground">skipped</span>
                     ) : installment.locked ? (
                       <span className="text-xs text-muted-foreground">awaiting approval</span>
                     ) : null}
                   </span>
                 </li>
-              ))}
+                );
+              })}
             </ul>
 
             {canRepay || loan.outsideRepayments.length > 0 ? (
