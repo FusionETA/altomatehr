@@ -17,6 +17,14 @@ public enum LoanRepaymentMode
     CUSTOM,
 }
 
+// What the money was. Both are repaid the same way; the type decides which
+// deduction the payslip shows, and so which Xero account it credits.
+public enum EmployeeLoanType
+{
+    LOAN,
+    ADVANCE,
+}
+
 public enum LoanStatus
 {
     ACTIVE,
@@ -43,6 +51,12 @@ public class EmployeeLoan : ITenantScoped
     [MaxLength(40)]
     public string EmployeeProfileId { get; set; } = string.Empty;
 
+    public EmployeeLoanType Type { get; set; } = EmployeeLoanType.LOAN;
+
+    // The day the employee received the money. Null when nobody recorded it —
+    // every loan from before the field existed.
+    public DateOnly? PaidOutOn { get; set; }
+
     [Precision(12, 2)]
     public decimal PrincipalAmount { get; set; }
 
@@ -64,7 +78,8 @@ public class EmployeeLoan : ITenantScoped
 
     public LoanStatus Status { get; set; } = LoanStatus.ACTIVE;
 
-    // The first month a PAUSED loan stops deducting. Null unless PAUSED.
+    // The first month a PAUSED or CANCELLED loan stops deducting. Null while
+    // ACTIVE, and on loans cancelled before this was recorded.
     public int? PausedFromYear { get; set; }
     public int? PausedFromMonth { get; set; }
 
@@ -73,7 +88,13 @@ public class EmployeeLoan : ITenantScoped
 
     // JSON array of per-installment amounts, one per period, in order. Null
     // falls back to an equal split — see PayrollLoans.ResolveSchedule.
+    // Adds up to the principal less OutsideRepayments: it is what PAYROLL
+    // collects.
     public string? ScheduleJson { get; set; }
+
+    // Repaid in cash or by transfer. Always loaded with the loan — without it
+    // the balance reads too high.
+    public List<EmployeeLoanRepayment> OutsideRepayments { get; set; } = [];
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

@@ -166,14 +166,17 @@ public class PayrollRunAdjustmentService : IPayrollRunAdjustmentService
                     ? "This employee's policy banks overtime as time off, so neither approved nor typed overtime is paid in cash."
                     : "This employee's policy has overtime switched off, so neither approved nor typed overtime is paid.",
 
-            LoanInstallments = loan > 0m
-                ? [new LoanInstallmentPreviewDto
+            LoanInstallments =
+            [
+                .. new[] { ("Loan repayment", loan?.Loans ?? 0m), ("Salary advance repayment", loan?.Advances ?? 0m) }
+                    .Where(row => row.Item2 > 0m)
+                    .Select(row => new LoanInstallmentPreviewDto
                     {
                         LoanId = string.Empty,
-                        Label = "Loan repayment",
-                        Amount = loan,
-                    }]
-                : [],
+                        Label = row.Item1,
+                        Amount = row.Item2,
+                    }),
+            ],
 
             Editable = run.Status == PayrollRunStatus.DRAFT,
         };

@@ -3029,6 +3029,42 @@ public class PayrollRunServiceTests : IDisposable
         Assert.Equal(withoutLoan.NetPay - 100m, withLoan.NetPay);
     }
 
+    // An advance is its own line beside a loan, and like a loan it comes off
+    // take-home only — unlike "Advance Deduction", which cuts the wage.
+    [Fact]
+    public async Task GenerateAsync_AnAdvanceIsItsOwnLine_AndOnlyLowersNetPay()
+    {
+        var profile = AddEmployee("usr-1", "Aisyah", monthlySalary: 5000m);
+        var run = await CreateRunAsync(2026, 1);
+        await _service.GenerateAsync(run.Id);
+        var before = (await _service.GetAsync(run.Id))!.Payslips.Single();
+
+        foreach (var (type, amount) in new[] { (EmployeeLoanType.LOAN, 100m), (EmployeeLoanType.ADVANCE, 300m) })
+        {
+            await _loanService.CreateAsync(new SaveEmployeeLoanDto
+            {
+                EmployeeProfileId = profile.Id,
+                Type = type,
+                PrincipalAmount = amount,
+                Mode = LoanRepaymentMode.FIXED,
+                InstallmentCount = 1,
+                StartYear = 2026,
+                StartMonth = 1,
+            });
+        }
+
+        await _service.GenerateAsync(run.Id);
+        var after = (await _service.GetAsync(run.Id))!.Payslips.Single();
+
+        Assert.Equal(100m, after.LineItems.Single(li => li.Category == PayrollAdjustmentCategories.DeductLoanRepayment).Amount);
+        Assert.Equal(300m, after.LineItems.Single(li => li.Category == PayrollAdjustmentCategories.DeductAdvanceRepayment).Amount);
+        Assert.Equal(before.GrossPay, after.GrossPay);
+        Assert.Equal(before.EpfEmployee, after.EpfEmployee);
+        Assert.Equal(before.SocsoEmployee, after.SocsoEmployee);
+        Assert.Equal(before.Pcb, after.Pcb);
+        Assert.Equal(before.NetPay - 400m, after.NetPay);
+    }
+
     [Fact]
     public async Task GenerateAsync_ACancelledLoanDeductsNothing()
     {

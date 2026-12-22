@@ -1539,7 +1539,7 @@ public class PayrollRunService : IPayrollRunService
         EmployeePolicy? policy,
         HoursBucketsDto? hours,
         decimal unpaidLeaveDays,
-        decimal loanRepayment,
+        LoanRepaymentsDue? loanRepayment,
         PayrollOvertimeHours.Hours overtime,
         IReadOnlyList<UnpaidLeaveCarryForward.Carry>? carries = null,
         FixedAllowance? taxBornePerquisite = null,
@@ -1926,24 +1926,41 @@ public class PayrollRunService : IPayrollRunService
         return line;
     }
 
-    // A staff loan's installment for this period, as a deduction row.
+    // What loans and salary advances take this period, as deduction rows — one
+    // each, so the payslip says which and Xero can credit each to its account.
     //
     // It goes through the same merged list as everything else so it obeys its
-    // category's flags — `deduct_loan_repayment` does NOT reduce the statutory
+    // category's flags — neither category reduces the statutory
     // bases, because repaying a loan is the employee spending money they
     // earned, not earning less. EPF, SOCSO, EIS and PCB are all computed on
     // the wage before it.
     private static IReadOnlyList<FixedAllowance> WithLoanRepayment(
-        IReadOnlyList<FixedAllowance> rows, decimal repayment)
+        IReadOnlyList<FixedAllowance> rows, LoanRepaymentsDue? due)
     {
-        if (repayment <= 0m) return rows;
+        if (due is null) return rows;
 
-        return [.. rows, new FixedAllowance
+        List<FixedAllowance> result = [.. rows];
+        if (due.Loans > 0m)
         {
-            Category = PayrollAdjustmentCategories.DeductLoanRepayment,
-            Name = "Loan Repayment",
-            Amount = repayment,
-        }];
+            result.Add(new FixedAllowance
+            {
+                Category = PayrollAdjustmentCategories.DeductLoanRepayment,
+                Name = "Loan Repayment",
+                Amount = due.Loans,
+            });
+        }
+
+        if (due.Advances > 0m)
+        {
+            result.Add(new FixedAllowance
+            {
+                Category = PayrollAdjustmentCategories.DeductAdvanceRepayment,
+                Name = "Salary Advance Repayment",
+                Amount = due.Advances,
+            });
+        }
+
+        return result;
     }
 
     // How much of a declared prev* figure to add on top of this org's own YTD.

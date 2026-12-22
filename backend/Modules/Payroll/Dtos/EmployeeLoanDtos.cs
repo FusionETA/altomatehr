@@ -9,6 +9,9 @@ public class EmployeeLoanDto
     public string EmployeeProfileId { get; set; } = string.Empty;
     public string EmployeeName { get; set; } = string.Empty;
 
+    public EmployeeLoanType Type { get; set; }
+    public DateOnly? PaidOutOn { get; set; }
+
     public decimal PrincipalAmount { get; set; }
     public LoanRepaymentMode Mode { get; set; }
     public decimal InstallmentAmount { get; set; }
@@ -23,8 +26,13 @@ public class EmployeeLoanDto
     public IReadOnlyList<LoanInstallmentDto> Schedule { get; set; } = [];
 
     public int PaidInstallments { get; set; }
+    // Repaid through payroll. RemainingAmount is the principal less this and
+    // less RepaidOutsideAmount.
     public decimal PaidAmount { get; set; }
+    public decimal RepaidOutsideAmount { get; set; }
     public decimal RemainingAmount { get; set; }
+    // Cash or transfers, oldest first.
+    public IReadOnlyList<LoanRepaymentDto> OutsideRepayments { get; set; } = [];
     public int EndYear { get; set; }
     public int EndMonth { get; set; }
     public bool FullyRepaid { get; set; }
@@ -42,7 +50,9 @@ public class EmployeeLoanDto
     public int FirstEditableYear { get; set; }
     public int FirstEditableMonth { get; set; }
 
-    // What a re-plan has to spread: the principal less every locked installment.
+    // What a re-plan has to spread: the principal less every locked installment
+    // and everything repaid outside payroll. Also the most an outside repayment
+    // can be.
     public decimal RemainingToPlan { get; set; }
 
     // Advisory: repayments past the leaving date, loan deductions over half the
@@ -59,17 +69,44 @@ public class LoanInstallmentDto
     public decimal Amount { get; set; }
     public bool Paid { get; set; }
 
-    // Under a pause that has not been resumed yet — nothing is taken.
+    // Under a pause not resumed yet, or after a cancellation — nothing is taken.
     public bool Paused { get; set; }
 
     // Its month is submitted or awaiting approval, so it cannot change.
     public bool Locked { get; set; }
 }
 
+public class LoanRepaymentDto
+{
+    public string Id { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public DateOnly PaidOn { get; set; }
+    public string? Notes { get; set; }
+}
+
+// Money repaid outside payroll. Shortens the plan from its end.
+public class SaveLoanRepaymentDto
+{
+    [Range(0.01, 10_000_000)]
+    public decimal Amount { get; set; }
+
+    [Required]
+    public DateOnly? PaidOn { get; set; }
+
+    [MaxLength(500)]
+    public string? Notes { get; set; }
+}
+
 public class SaveEmployeeLoanDto
 {
     [Required, MaxLength(40)]
     public string EmployeeProfileId { get; set; } = string.Empty;
+
+    // Omitted: a new record is a LOAN, an existing one keeps its type.
+    public EmployeeLoanType? Type { get; set; }
+
+    // The day the employee received the money. Optional.
+    public DateOnly? PaidOutOn { get; set; }
 
     [Range(0.01, 10_000_000)]
     public decimal PrincipalAmount { get; set; }
@@ -94,7 +131,8 @@ public class SaveEmployeeLoanDto
     public string? Notes { get; set; }
 
     // A hand-varied schedule — a lighter month, a lump sum at bonus time.
-    // Must add up to the principal. Omitted means an equal split.
+    // Must add up to the principal, less anything repaid outside payroll.
+    // Omitted means an equal split.
     public IReadOnlyList<decimal>? Schedule { get; set; }
 }
 

@@ -10,6 +10,9 @@ namespace AltomateHR.Api.Modules.Payroll;
 // complaint, and a sen less is a write-off nobody approved. The last
 // installment absorbs the rounding, and `ValidateSchedule` refuses anything
 // that does not reconcile.
+//
+// Money repaid outside payroll (cash, a transfer) comes off what the schedule
+// has to add up to: `PayrollBalance` is the principal less that.
 public static class PayrollLoans
 {
     public readonly record struct Period(int Year, int Month);
@@ -52,6 +55,99 @@ public static class PayrollLoans
     public static int PeriodIndex(EmployeeLoan loan, int year, int month) =>
         (year - loan.StartYear) * 12 + (month - loan.StartMonth);
 
+    // ─── Repaid outside payroll ─────────────────────────────────────────
+
+    public static decimal RepaidOutside(EmployeeLoan loan) =>
+        Money.Round2(loan.OutsideRepayments.Sum(r => r.Amount));
+
+    // What payroll has to collect in total, filed months included.
+    public static decimal PayrollBalance(EmployeeLoan loan) =>
+        Math.Max(0m, Money.Round2(loan.PrincipalAmount - RepaidOutside(loan)));
+
+    // Take an outside repayment off the END of the plan: the monthly amount
+    // stays what was agreed and the loan simply finishes sooner. An admin who
+    // wants smaller months instead re-plans. Locked months never change.
+    public static IReadOnlyList<decimal> TakeOffEnd(
+        IReadOnlyList<decimal> schedule, int firstEditable, decimal amount)
+    {
+        var result = schedule.ToList();
+        var left = Money.Round2(amount);
+
+        for (var i = result.Count - 1; i >= firstEditable && left > 0m; i--)
+        {
+            var taken = Math.Min(result[i], left);
+            result[i] = Money.Round2(result[i] - taken);
+            left = Money.Round2(left - taken);
+        }
+
+        // A plan never ends on an empty month — but a locked one stays.
+        while (result.Count > firstEditable && result[^1] == 0m) result.RemoveAt(result.Count - 1);
+
+        return result;
+    }
+
+    // The reverse, when a repayment is taken back out: fill the last month up
+    // to the regular amount, then add months. Never into a locked month — any
+    // that passed after the plan had ended took nothing, so they are RM 0.
+    public static IReadOnlyList<decimal> AddToEnd(
+        IReadOnlyList<decimal> schedule, int firstEditable, decimal amount, decimal monthly)
+    {
+        var result = schedule.ToList();
+        var left = Money.Round2(amount);
+        monthly = Money.Round2(monthly) > 0m ? Money.Round2(monthly) : left;
+
+        while (result.Count < firstEditable) result.Add(0m);
+
+        if (result.Count > firstEditable && result[^1] < monthly)
+        {
+            var top = Math.Min(monthly - result[^1], left);
+            result[^1] = Money.Round2(result[^1] + top);
+            left = Money.Round2(left - top);
+        }
+
+        while (left > 0m)
+        {
+            var next = Math.Min(monthly, left);
+
+            // A few sen of rounding go on the last month, not a month of their own.
+            if (next < 1m && next < monthly && result.Count > firstEditable && result[^1] > 0m)
+            {
+                result[^1] = Money.Round2(result[^1] + next);
+                break;
+            }
+
+            result.Add(next);
+            left = Money.Round2(left - next);
+        }
+
+        return result;
+    }
+
+    // Undo a repayment on a plan nobody has changed since it was recorded:
+    // the plan as it was, skipped months and lump sums included. Months filed
+    // meanwhile took what the shortened plan said, so the difference moves to
+    // the end. Months under a pause took nothing and are settled later.
+    public static IReadOnlyList<decimal> RestorePlan(
+        EmployeeLoan loan, IReadOnlyList<decimal> before, IReadOnlyList<decimal> after,
+        IReadOnlyCollection<Period> lockedPeriods)
+    {
+        var result = before.Select(Money.Round2).ToList();
+        var pausedFrom = PausedIndex(loan) ?? int.MaxValue;
+        var displaced = 0m;
+
+        foreach (var index in Indexes(loan, lockedPeriods))
+        {
+            if (index >= result.Count || index >= pausedFrom) continue;
+            var taken = index < after.Count ? after[index] : 0m;
+            displaced += result[index] - taken;
+            result[index] = taken;
+        }
+
+        return displaced > 0m
+            ? AddToEnd(result, FirstEditableIndex(loan, lockedPeriods), displaced, loan.InstallmentAmount)
+            : result;
+    }
+
     // ─── Schedules ──────────────────────────────────────────────────────
 
     // An equal split where the LAST installment absorbs the remainder, so the
@@ -87,27 +183,33 @@ public static class PayrollLoans
             return [.. stored.Select(Money.Round2)];
         }
 
-        return BuildEqualSchedule(loan.PrincipalAmount, loan.InstallmentAmount, loan.InstallmentCount);
+        return TakeOffEnd(
+            BuildEqualSchedule(loan.PrincipalAmount, loan.InstallmentAmount, loan.InstallmentCount),
+            0, RepaidOutside(loan));
     }
 
-    // Where a PAUSED loan's pause begins in its schedule. Null otherwise.
+    // Where a PAUSED or CANCELLED loan stops in its schedule. Null otherwise.
+    // Months filed from there on took nothing, so they are never repayments.
     public static int? PausedIndex(EmployeeLoan loan) =>
-        loan.Status == LoanStatus.PAUSED && loan.PausedFromYear is { } y && loan.PausedFromMonth is { } m
-            ? PeriodIndex(loan, y, m)
+        loan.Status is LoanStatus.PAUSED or LoanStatus.CANCELLED
+        && loan.PausedFromYear is { } y && loan.PausedFromMonth is { } m
+            ? Math.Max(0, PeriodIndex(loan, y, m))
             : null;
 
     // What this loan deducts in this period. Zero when the loan is not active
-    // or the period falls outside the window — a cancelled loan must stop
-    // deducting immediately, not at the end of its schedule. A paused loan
-    // still deducts the months BEFORE its pause.
+    // or the period falls outside the window. A paused or cancelled loan still
+    // deducts the months BEFORE it stopped: one of those can be sent back to
+    // draft and re-run, and it has to come out with the same deduction. A loan
+    // cancelled before the stop was recorded deducts nothing.
     public static decimal InstallmentForPeriod(EmployeeLoan loan, int year, int month)
     {
-        if (loan.Status is not (LoanStatus.ACTIVE or LoanStatus.PAUSED)) return 0m;
+        var stopsAt = PausedIndex(loan);
+        if (loan.Status != LoanStatus.ACTIVE && stopsAt is null) return 0m;
         if (loan.InstallmentCount <= 0 || loan.PrincipalAmount <= 0m) return 0m;
 
         var index = PeriodIndex(loan, year, month);
         if (index < 0 || index >= loan.InstallmentCount) return 0m;
-        if (PausedIndex(loan) is { } paused && index >= paused) return 0m;
+        if (index >= stopsAt) return 0m;
 
         var schedule = ResolveSchedule(loan);
 
@@ -145,16 +247,17 @@ public static class PayrollLoans
         var breakdown = Breakdown(loan, submittedPeriods);
         var paid = breakdown.Where(i => i.Paid).ToList();
         var paidAmount = Money.Round2(paid.Sum(i => i.Amount));
+        var remaining = Math.Max(0m, Money.Round2(loan.PrincipalAmount - paidAmount - RepaidOutside(loan)));
         var end = EndPeriod(loan);
 
         return new Summary(
             loan.InstallmentCount,
             paid.Count,
             paidAmount,
-            Math.Max(0m, Money.Round2(loan.PrincipalAmount - paidAmount)),
+            remaining,
             end.Year,
             end.Month,
-            paid.Count >= loan.InstallmentCount,
+            paid.Count >= loan.InstallmentCount || remaining == 0m,
             paid.Count > 0);
     }
 
@@ -256,6 +359,47 @@ public static class PayrollLoans
         return first;
     }
 
+    private static SortedSet<int> Indexes(EmployeeLoan loan, IEnumerable<Period> periods) =>
+        [.. periods.Select(p => PeriodIndex(loan, p.Year, p.Month)).Where(i => i >= 0)];
+
+    // The schedule with every month that passed without collecting anything
+    // written in as RM 0, and its installment moved later:
+    //
+    //   • months filed under a pause or a cancellation;
+    //   • months the borrower had no payslip for, though a later one is filed.
+    //     A payslip on a DRAFT is not that: December can be reverted while
+    //     January stays filed, and its re-run must deduct the same again.
+    //
+    // Everything that changes a plan starts from this, so money still owed can
+    // always be re-planned or repaid. Safe to repeat.
+    public static IReadOnlyList<decimal> Settled(
+        EmployeeLoan loan, IReadOnlyCollection<Period> lockedPeriods, IReadOnlyCollection<Period> draftPeriods)
+    {
+        var schedule = ResolveSchedule(loan);
+        var firstEditable = FirstEditableIndex(loan, lockedPeriods);
+
+        if (PausedIndex(loan) is { } pausedAt && firstEditable > pausedAt)
+        {
+            schedule = InsertSkipped(schedule, pausedAt, firstEditable - pausedAt);
+        }
+
+        var onPayroll = Indexes(loan, lockedPeriods.Concat(draftPeriods));
+        var result = schedule.ToList();
+        var missed = new List<decimal>();
+
+        for (var i = 0; i < Math.Min(firstEditable, schedule.Count); i++)
+        {
+            if (onPayroll.Contains(i) || result[i] == 0m) continue;
+            missed.Add(result[i]);
+            result[i] = 0m;
+        }
+
+        if (missed.Count == 0) return schedule;
+
+        while (result.Count < firstEditable) result.Add(0m);
+        return [.. result, .. missed];
+    }
+
     // What the locked installments leave to repay.
     public static decimal RemainingToPlan(
         IReadOnlyList<decimal> schedule, decimal principal, int firstEditable) =>
@@ -338,6 +482,19 @@ public static class PayrollLoans
             result.Add(skipped.Contains(i) ? 0m : owed.Dequeue());
         }
 
+        return result;
+    }
+
+    // The same installments from a start month `months` later (or earlier).
+    // Skipped months are calendar decisions, so they stay where they were.
+    public static IReadOnlyList<decimal> MoveStart(IReadOnlyList<decimal> schedule, int months)
+    {
+        var skipped = Enumerable.Range(0, schedule.Count)
+            .Where(i => schedule[i] == 0m).Select(i => i - months).ToHashSet();
+        var owed = new Queue<decimal>(schedule.Where(n => n > 0m));
+
+        List<decimal> result = [];
+        for (var i = 0; owed.Count > 0; i++) result.Add(skipped.Contains(i) ? 0m : owed.Dequeue());
         return result;
     }
 

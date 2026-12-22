@@ -88,6 +88,18 @@ public class PayrollLoansController : ControllerBase
     public async Task<IActionResult> Resume(string id, ResumeLoanDto dto) =>
         await Guarded(async () => OkOrNotFound(await _loans.ResumeAsync(id, dto)));
 
+    // Cash or a transfer: shortens the plan, and is never on a payslip.
+    [RequireScope("payroll:write")]
+    [HttpPost("{id}/repayments")]
+    public async Task<IActionResult> AddRepayment(string id, SaveLoanRepaymentDto dto) =>
+        await Guarded(async () => OkOrNotFound(await _loans.AddRepaymentAsync(id, dto)));
+
+    // One recorded by mistake. The amount goes back on the end of the plan.
+    [RequireScope("payroll:write")]
+    [HttpDelete("{id}/repayments/{repaymentId}")]
+    public async Task<IActionResult> RemoveRepayment(string id, string repaymentId) =>
+        await Guarded(async () => OkOrNotFound(await _loans.RemoveRepaymentAsync(id, repaymentId)));
+
     private IActionResult OkOrNotFound(EmployeeLoanDto? loan) =>
         loan is null ? NotFound() : Ok(loan);
 

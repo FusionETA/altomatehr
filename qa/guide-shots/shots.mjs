@@ -12,7 +12,7 @@
 import { chromium } from "playwright";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 
-const FRONT = "http://localhost:5173";
+const FRONT = process.env.GUIDE_FRONT ?? "http://localhost:5173"; // GUIDE_FRONT: another localhost port
 const PASSWORD = "password123"; // backend/Data/DbSeeder.cs
 const OUT = new URL("./.out/shots/", import.meta.url).pathname;
 async function openAdminOnly(page) {
@@ -750,9 +750,28 @@ const admin = {
     await page.mouse.move(800, 60);
     await shoot(page, "admin", "accounts-bank");
   },
-  loans: async (page) => {
+  // The runs list with Create draft above it.
+  "payroll-run": async (page) => {
+    await inDemoCo(page);
     await go(page, "payroll");
-    await clickText(page, "Loans");
+    await clickText(page, "Payroll runs");
+    await page.getByRole("button", { name: "Create draft" }).first().waitFor({ timeout: 15000 });
+    await settle(page, 800);
+    await shoot(page, "admin", "payroll-run");
+  },
+  "payroll-settings-general": async (page) => {
+    await inDemoCo(page);
+    await go(page, "payroll");
+    await clickText(page, "Settings");
+    await page.getByText("Working-days rule").first().waitFor({ timeout: 15000 });
+    await settle(page, 800);
+    await shoot(page, "admin", "payroll-settings-general");
+  },
+  // Needs: node setup.mjs loan advance (advance-remove afterwards).
+  loans: async (page) => {
+    await inDemoCo(page);
+    await go(page, "payroll");
+    await clickText(page, "Loans & advances");
     // Open the row so its month-by-month schedule (with the paused months) shows.
     await clickText(page, "Evan Employee");
     await settle(page, 800);

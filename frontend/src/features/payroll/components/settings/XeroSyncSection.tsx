@@ -5,6 +5,7 @@ import {
   getXeroTrackingCategories,
   XERO_ACCRUAL_SLOTS,
   XERO_EXPENSE_SLOTS,
+  XERO_LOAN_SLOTS,
   type PayrollXeroMapping,
   type XeroAggregationMode,
   type XeroTrackingCategory,
@@ -196,7 +197,7 @@ function StandardMapping({
         subtitle="The debit side. Charged to the P&L when a run posts."
         slots={XERO_EXPENSE_SLOTS}
         accountType="EXPENSE"
-        mapping={mapping}
+        values={mapping.accounts}
         accounts={accounts}
         onPick={setAccount}
       />
@@ -206,9 +207,25 @@ function StandardMapping({
         subtitle="The credit side — what is owed until it is paid out. One line per agency, always summed."
         slots={XERO_ACCRUAL_SLOTS}
         accountType="LIABILITY"
-        mapping={mapping}
+        values={mapping.accounts}
         accounts={accounts}
         onPick={setAccount}
+      />
+
+      <AccountGroup
+        title="Loans and advances"
+        subtitle="Where repayments deducted from pay are credited: the account the money was charged to when it was paid out."
+        slots={XERO_LOAN_SLOTS}
+        accountType="LIABILITY"
+        values={mapping.deductionAccounts}
+        accounts={accounts}
+        archivedNote="Archived or no longer in Xero, so these post to the Deductions account. Pick a current account."
+        onPick={(category, value) =>
+          onChange({
+            ...mapping,
+            deductionAccounts: { ...mapping.deductionAccounts, [category]: value },
+          })
+        }
       />
     </div>
   );
@@ -260,16 +277,20 @@ function AccountGroup({
   subtitle,
   slots,
   accountType,
-  mapping,
+  values,
   accounts,
+  archivedNote = "Archived or no longer in Xero — the journal can't post to it. Pick a current account.",
   onPick,
 }: {
   title: string;
   subtitle: string;
   slots: readonly { key: string; label: string }[];
   accountType: SlotAccountType;
-  mapping: PayrollXeroMapping;
+  // The picked account id per slot key.
+  values: Record<string, string | null>;
   accounts: ChartOfAccount[];
+  // What happens to the slot while its account is archived.
+  archivedNote?: string;
   onPick: (slot: string, value: string | null) => void;
 }) {
   const offered = accounts.filter(
@@ -293,7 +314,7 @@ function AccountGroup({
 
       <div className="grid gap-4 sm:grid-cols-2">
         {slots.map((slot) => {
-          const selected = mapping.accounts[slot.key] ?? null;
+          const selected = values[slot.key] ?? null;
           // Only accounts of the slot's type that can still take a journal
           // line are offered. The one already picked stays visible whatever
           // it is — archived (inactive in Xero, or retired because the
@@ -330,8 +351,7 @@ function AccountGroup({
               />
               {selectedArchived ? (
                 <p className="mt-1.5 text-xs text-destructive">
-                  Archived or no longer in Xero — the journal can't post to it. Pick a
-                  current account.
+                  {archivedNote}
                 </p>
               ) : selectedWrongType ? (
                 <p className="mt-1.5 text-xs text-destructive">

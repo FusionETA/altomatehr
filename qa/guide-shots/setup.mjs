@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, statSync } 
 
 const API = process.env.GUIDE_API ?? "http://localhost:5001"; // GUIDE_API: another localhost port
 const PASSWORD = "password123"; // backend/Data/DbSeeder.cs
+const ADVANCE_NOTE = "Demo advance";
 if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(API)) throw new Error("local demo stack only");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -288,12 +289,49 @@ const steps = {
       installmentCount: 10,
       startYear: 2026,
       startMonth: 8,
-      notes: "Laptop advance",
+      notes: "Laptop",
     });
     console.log("create loan:", created.status, created.data?.id ?? created.data);
     if (created.status === 200) {
       const paused = await call(admin, "POST", `/payroll/loans/${created.data.id}/pause`, { fromYear: 2026, fromMonth: 11 });
       console.log("pause:", paused.status, paused.data?.status ?? paused.data);
+    }
+  },
+
+  // A salary advance from January 2027 (Sara, or anyone with a payroll profile), partly repaid by transfer, so
+  // the loans shot shows both types. Remove with advance-remove.
+  advance: async () => {
+    const admin = await demoAdmin();
+    const staff = (await call(admin, "GET", "/payroll/employees")).data ?? [];
+    const borrower = staff.find((e) => e.hasPayrollProfile && e.name === "Sara Supervisor")
+      ?? staff.find((e) => e.hasPayrollProfile);
+    if (!borrower) throw new Error("no one in the demo company has a payroll profile — save one first");
+    const created = await call(admin, "POST", "/payroll/loans", {
+      employeeProfileId: borrower.employeeProfileId,
+      type: "ADVANCE",
+      paidOutOn: "2026-12-10",
+      principalAmount: 500,
+      mode: "FIXED",
+      installmentCount: 1,
+      startYear: 2027,
+      startMonth: 1,
+      notes: ADVANCE_NOTE,
+    });
+    console.log("create advance:", created.status, created.data?.id ?? JSON.stringify(created.data));
+    if (created.status !== 200) return;
+    const paid = await call(admin, "POST", `/payroll/loans/${created.data.id}/repayments`, {
+      amount: 200, paidOn: "2026-12-15", notes: "Bank transfer",
+    });
+    console.log("repayment:", paid.status, paid.data?.remainingAmount ?? JSON.stringify(paid.data));
+  },
+  "advance-remove": async () => {
+    const admin = await demoAdmin();
+    const loans = (await call(admin, "GET", "/payroll/loans")).data ?? [];
+    for (const loan of loans.filter((l) => l.type === "ADVANCE" && l.notes === ADVANCE_NOTE)) {
+      for (const r of loan.outsideRepayments) {
+        await call(admin, "DELETE", `/payroll/loans/${loan.id}/repayments/${r.id}`);
+      }
+      console.log("remove advance:", (await call(admin, "DELETE", `/payroll/loans/${loan.id}`)).status);
     }
   },
 

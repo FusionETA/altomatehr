@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 4c3c876
+  user-guide-covered-up-to: 0483b62
 -->
 <html lang="en">
 <head>
@@ -790,6 +790,11 @@
     <p>With Xero connected: how expense lines are grouped, the tracking category for projects, and which Xero
       accounts each payroll line posts to (including the optional <em>PCB borne by employer</em> expense account; left
       blank, it posts to Salary).</p>
+    <p>Three more accounts are optional, all set on <span class="btn-name">Standard mapping</span>:</p>
+    <ul>
+      <li><strong>Zakat payable</strong>, with the payables. Left blank, zakat stays inside PCB payable.</li>
+      <li><strong>Loan repayments</strong> and <strong>Salary advance repayments</strong>, under <strong>Loans and advances</strong>. Pick the account the money was charged to when it was paid out. Left blank, each posts to the Deductions account.</li>
+    </ul>
     <p><strong>People with no main project.</strong> If anyone currently employed is on teams in more than one project
       and has no main project, a warning panel appears on the Standard mapping, above the expense accounts. It says how
       many people are affected, lists their names (press <em>and … more</em> to see the rest), and explains that their
@@ -1833,7 +1838,7 @@
           (with a number, e.g. <em>Add all 12</em>) to add every one in the list. Staff numbers show beside the names. Once
           there are more than five claims, a search box appears: type an employee's name, staff ID, a claim number or a
           title, and the button becomes <span class="btn-name">Add these</span> for just the claims that match. Long
-          lists scroll inside the card, so the run's Submit button stays in reach. Each added claim has a ✕ to take it off again. When you add a one-off allowance or deduction, the <strong>Display name</strong> you type is what the employee sees on their payslip; leave it blank and the category name is shown. Payslips list deductions by name (Loan Repayment, Zakat, CP38, your one-off deductions) rather than as one <em>Other deductions</em> amount, and show an <strong>Overtime</strong> table with a row for each multiplier (rate, hours, amount); payslips made before this change show only the total until the run is re-run. Unpaid leave is deducted automatically from approved
+          lists scroll inside the card, so the run's Submit button stays in reach. Each added claim has a ✕ to take it off again. When you add a one-off allowance or deduction, the <strong>Display name</strong> you type is what the employee sees on their payslip; leave it blank and the category name is shown. Payslips list deductions by name (Loan Repayment, Salary Advance Repayment, Zakat, CP38, your one-off deductions) rather than as one <em>Other deductions</em> amount, and show an <strong>Overtime</strong> table with a row for each multiplier (rate, hours, amount); payslips made before this change show only the total until the run is re-run. Unpaid leave is deducted automatically from approved
           unpaid leave; for staff whose unpaid leave isn't in the Leave module yet, type it in — see
           <em>Unpaid days not in the Leave module</em> below. For a part-month Basic, see
           <em>Basic this month</em> below. The <strong>Needs attention</strong> tab lists anyone
@@ -1960,7 +1965,7 @@
         these change:</p>
       <ul>
         <li>an employee's payroll details, or a salary change</li>
-        <li>a loan</li>
+        <li>a loan or salary advance, including a repayment recorded or removed</li>
         <li>approved unpaid leave or overtime in that month</li>
         <li>unpaid leave for an earlier month being approved or cancelled, or an earlier run being approved or
           reverted</li>
@@ -2100,7 +2105,7 @@
     <figure class="shot" data-place="Running payroll">
       <div class="shot-grid" data-orient="screen">
         <div class="shot-item">
-          <img src="shots/admin/payroll-run.png" alt="Payroll → Payroll runs with Create draft and the import of earlier 2026 payroll" loading="lazy">
+          <img src="shots/admin/payroll-run.png" alt="Payroll → Payroll runs with Create draft and the list of runs" loading="lazy">
           <p class="shot-cap">Payroll runs</p>
         </div>
         <div class="shot-item">
@@ -2222,7 +2227,7 @@
     <p>The <strong>Cost to employer</strong> column on <strong>Payroll runs</strong> (and the <em>Cost</em> figure on the
       Overview, and on each person's payslip detail) is what the company actually pays out for the month: gross pay plus
       its own EPF, SOCSO, EIS and HRDF contributions, plus any PCB it pays for the person (see
-      <a href="#payroll-borne-pcb">When the company pays someone's PCB</a>). A deduction the company keeps — <em>Loan Repayment</em> and
+      <a href="#payroll-borne-pcb">When the company pays someone's PCB</a>). A deduction the company keeps — <em>Loan Repayment</em>, <em>Salary Advance Repayment</em> and
       <em>Miscellaneous / Other Deduction</em> — is taken off that cost as well as off the person's net pay, because the
       company never pays that money out. Deductions passed on to someone else, such as CP38 and extra PCB to LHDN, or
       zakat, still count as cost. Months you imported from earlier payroll follow the same rule.</p>
@@ -2230,8 +2235,8 @@
     <h3>Gross on the payroll screens</h3>
     <p>The <strong>Gross</strong> column on <strong>Payroll runs</strong> (each person's row and the <strong>Total</strong>
       row), the <strong>Gross</strong> in the runs list, the <em>Gross</em> figure on the Overview, and the Gross in the
-      Payroll Summary PDF and Excel all show pay <em>after</em> the deductions the company keeps — <em>Loan Repayment</em>
-      and <em>Miscellaneous / Other Deduction</em>. This is how PayrollPanda shows it, so the figures line up when you compare the two, and a row
+      Payroll Summary PDF and Excel all show pay <em>after</em> the deductions the company keeps — <em>Loan Repayment</em>,
+      <em>Salary Advance Repayment</em> and <em>Miscellaneous / Other Deduction</em>. This is how PayrollPanda shows it, so the figures line up when you compare the two, and a row
       adds up to net pay once the other deductions (EPF, SOCSO, EIS, PCB and so on) come off. For example, someone
       with RM 5,000 of earnings and RM 200 of Miscellaneous / Other Deduction shows a Gross of RM 4,800. With no such
       deduction, Gross is simply their total pay.</p>
@@ -2424,7 +2429,7 @@
       <li><strong>Allowance report</strong> lists every allowance on the run. Benefits in kind are listed but not
         counted as cash in the totals.</li>
       <li><strong>Deduction report</strong> lists deductions other than EPF, SOCSO, EIS and PCB, such as loans, unpaid
-        leave and advances. Unpaid leave and advances are listed but not added into the total, because the payslip
+        leave and advances. Unpaid leave and <em>Advance Deduction</em> are listed but not added into the total, because the payslip
         takes them off gross pay instead.</li>
     </ul>
     <h3>AB Pay timesheet (Excel)</h3>
@@ -2491,29 +2496,44 @@
   <details class="topic" id="loans" open>
     <summary><h2>Loans &amp; advances</h2></summary>
     <div class="topic-body">
-    <p class="topic-lede"><strong>Payroll → Loans.</strong> Money lent to an employee, repaid from their pay.</p>
-    <p><span class="btn-name">Record a loan</span> — the employee, the amount, and either <em>over a number of months</em> or
-      <em>a fixed amount each month</em>, starting from the month you choose. Each payroll run deducts the instalment
-      by itself. The table shows what's outstanding and the repayment schedule, with a warning under a loan if
-      repayments run past the employee's leaving date or loans together are over half their monthly salary.</p>
-    <p>Once repayments have been taken, the amount lent and the months already filed are locked — but you can still change
-      what's left:</p>
+    <p class="topic-lede"><strong>Payroll → Loans &amp; advances.</strong> Staff loans and salary advances, repaid from the employee's pay.</p>
+    <ol class="steps">
+      <li>Press <span class="btn-name">Record a loan or advance</span> and pick the <strong>Employee</strong>.</li>
+      <li>Choose the <strong>Type</strong>: <span class="btn-name">Staff loan</span> or <span class="btn-name">Salary advance</span>.</li>
+      <li>If you like, fill in <strong>Date paid out</strong>, the day the employee received the money. Then enter <strong>Amount paid out (RM)</strong>.</li>
+      <li>Under <strong>Repayment</strong>, choose <em>Over a number of months</em> or <em>A fixed amount each month</em>, then set the <strong>First deduction</strong> month and year. <strong>Notes</strong> are optional.</li>
+      <li>Press <span class="btn-name">Record loan</span> or <span class="btn-name">Record advance</span>.</li>
+    </ol>
+    <p>Each payroll run then deducts the instalment by itself. It comes off take-home pay only; EPF, SOCSO, EIS and PCB don't change. On the payslip it shows as <em>Loan Repayment</em> or <em>Salary Advance Repayment</em>. A loan or advance can only be recorded for someone who has saved payroll details.</p>
+    <h3>Salary advance</h3>
+    <p>A salary advance is a month's pay taken early. For one taken against January's pay, set <strong>First deduction</strong> to January and change <strong>Number of months</strong> to 1 (the form starts at 12). January's payslip then deducts the whole amount. If January's payroll is already approved for that person, start from February instead: an approved month counts as repaid.</p>
+    <p>Employees can't ask for an advance in the app. Agree it with them, pay it, then record it here. Don't also add an <em>Advance Deduction</em> to their payroll run, or it is taken twice.</p>
+    <h3>The list</h3>
+    <p>Press <span class="btn-name">All</span>, <span class="btn-name">Loans</span> or <span class="btn-name">Advances</span> to choose what is listed. The top of the page shows what is still outstanding for loans and for advances. Each row shows the type, the date paid out, the progress and the balance, with a warning if repayments run past the employee's leaving date or loans together are over half their monthly salary. Press the employee's name to open the repayment schedule.</p>
+    <h3>Repaid in cash or by bank transfer</h3>
+    <ol class="steps">
+      <li>Press the employee's name to open the row, then press <span class="btn-name">Add repayment</span> under <strong>Repaid outside payroll</strong>.</li>
+      <li>Enter <strong>Amount repaid (RM)</strong> and <strong>Date repaid</strong>, with <strong>Notes</strong> such as a receipt number.</li>
+      <li>Press <span class="btn-name">Record repayment</span>. The monthly deduction stays the same and the plan finishes sooner.</li>
+    </ol>
+    <p>Don't enter payroll deductions here; they are counted when the month is approved. You can't record more than is left after the months already submitted or awaiting approval. Entered one by mistake? Press <span class="btn-name">Remove</span> beside it and confirm, and the amount goes back onto the plan.</p>
+    <h3>Changing what's left</h3>
+    <p>Before any month is submitted or awaiting approval, press <span class="btn-name">Edit</span> to change the details. After that, the amount paid out and those months are locked, but you can still change the rest:</p>
     <ul>
       <li><span class="btn-name">Re-plan</span> — spread the balance <em>over a number of months</em>, as <em>a fixed
         amount each month</em>, <em>set each month</em>, or <em>settle it all next payroll</em>. Months already submitted
         or awaiting approval can't change; the page names the earliest month that can.</li>
       <li><span class="btn-name">Pause</span> — <em>skip a number of months</em>, or pause <em>until I resume it</em>,
-        from the month you pick. Nothing is forgiven: what was due moves into the next months that aren't skipped, so the
-        loan ends later. Skipped months show as “skipped” in the schedule.</li>
-      <li><span class="btn-name">Resume</span> — on a paused loan, choose the month to start deducting again.</li>
+        from the month you pick. Nothing is forgiven: what was due moves into the next months that aren't skipped, so
+        repayment ends later. Skipped months show as “skipped” in the schedule.</li>
+      <li><span class="btn-name">Resume</span> — on a paused one, choose the month to start deducting again.</li>
       <li><span class="btn-name">Cancel</span> — stops the remaining deductions.</li>
     </ul>
-    <p>A loan can only be recorded for someone who has saved payroll details.</p>
     
     <figure class="shot" data-place="Loans">
       <div class="shot-grid" data-orient="screen">
         <div class="shot-item">
-          <img src="shots/admin/loans.png" alt="Payroll → Loans: a paused loan with Resume and Cancel, and its repayment schedule showing paid and paused months" loading="lazy">
+          <img src="shots/admin/loans.png" alt="Payroll → Loans &amp; advances: a salary advance partly repaid outside payroll, and a paused loan opened to show its paid and paused months" loading="lazy">
         </div>
       </div>
       <p class="shot-cap shot-cap-main">Loans and advances</p>
@@ -2903,7 +2923,7 @@
       <li><strong>Claims</strong> — approved claims become a bill (own money) or a spend-money transaction (company money).</li>
       <li><strong>Payroll</strong> — the payroll journal is posted when a run is approved, if you've switched it on. In
         <strong>Payroll → Settings → Xero sync</strong>, the expense lines offer expense accounts and the payables
-        (EPF, SOCSO, EIS, PCB, net salary) offer liability accounts — sync from Xero first if a list is empty. A saved
+        (EPF, SOCSO, EIS, PCB, net salary and the optional zakat) and the optional loan and advance repayment accounts offer liability accounts — sync from Xero first if a list is empty. A saved
         account of the wrong type is flagged so you can pick again. There is one optional expense account,
         <strong>PCB borne by employer</strong>: PCB the company pays for staff is posted there as its own line, and if you
         leave it blank it goes to the Salary account instead.</li>

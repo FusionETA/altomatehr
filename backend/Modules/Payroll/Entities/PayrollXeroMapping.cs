@@ -248,12 +248,15 @@ public static class PayrollXeroAccounts
     public const string AccrualPcb = "accrualPcb";
     public const string AccrualHrdf = "accrualHrdf";
     public const string AccrualSalary = "accrualSalary";
+    // Optional: zakat withheld from pay, which goes to the zakat centre, not
+    // LHDN. Unset, it stays inside PCB payable (as before).
+    public const string AccrualZakat = "accrualZakat";
 
     public static readonly IReadOnlyList<string> All =
     [
         Salary, Allowance, Deduction,
         EpfEmployer, SocsoEmployer, EisEmployer, HrdfEmployer, TaxBorneByEmployer,
-        AccrualEpf, AccrualSocso, AccrualEis, AccrualPcb, AccrualHrdf, AccrualSalary,
+        AccrualEpf, AccrualSocso, AccrualEis, AccrualPcb, AccrualHrdf, AccrualSalary, AccrualZakat,
     ];
 
     // What the settings page calls each slot (XERO_EXPENSE_SLOTS /
@@ -275,6 +278,7 @@ public static class PayrollXeroAccounts
         AccrualEis => "EIS payable",
         AccrualPcb => "PCB payable",
         AccrualHrdf => "HRD Corp levy payable",
+        AccrualZakat => "Zakat payable",
         _ => slot,
     };
 }
