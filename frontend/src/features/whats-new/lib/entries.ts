@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 0483b62
+// whats-new-covered-up-to: 74120c4
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -40,6 +40,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     improved: [
       admins("The Loans tab is now Loans & advances, with All, Loans and Advances filters."),
       admins("Payroll settings → Xero sync has optional accounts for loan repayments, advance repayments and Zakat payable. Pick liability accounts only. Left blank, posting works as before."),
+      "On Apply for leave, replacement leave with no days left now has a Request days button. The form also shows when your request is waiting for approval.",
     ],
     fixed: [
       admins("When you cancel a loan, months approved afterwards no longer count as repaid. A month the person wasn't paid in can now be re-planned."),
