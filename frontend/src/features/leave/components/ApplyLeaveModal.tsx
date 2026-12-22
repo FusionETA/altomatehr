@@ -4,6 +4,7 @@ import { LoaderCircle, Paperclip, X } from "lucide-react";
 import {
   applyLeave,
   editLeave,
+  getMyCreditRequests,
   previewLeaveDays,
   uploadLeaveAttachment,
   type LeaveApplication,
@@ -13,6 +14,7 @@ import {
 } from "../api";
 import { isEarnedType, requestableTypes } from "../lib/earned-leave";
 import { RequestDaysModal } from "./RequestDaysModal";
+import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import {
   Select,
   SelectContent,
@@ -164,7 +166,25 @@ export function ApplyLeaveModal({
   const selectedBalance = balanceByType.get(leaveTypeId) ?? null;
 
   const requestable = useMemo(() => requestableTypes(offered), [offered]);
-  const canRequestDays = (id: string) => editing === null && requestable.some((t) => t.id === id);
+  // Asked for before this form was opened, so it doesn't tell someone who is
+  // already waiting on an approver to ask again.
+  const creditRequestsQuery = useCachedQuery("/leave/credit-requests", getMyCreditRequests, {
+    enabled: editing === null,
+  });
+  const hasPendingRequest = (id: string) =>
+    (daysRequest?.leaveTypeId === id && daysRequest.status === "PENDING") ||
+    (creditRequestsQuery.data ?? []).some((r) => r.leaveTypeId === id && r.status === "PENDING");
+  // A once-only type already granted or asked for would always be refused. A
+  // grant from an earlier year isn't visible here; the server still refuses it.
+  const canRequestDays = (id: string) => {
+    if (editing !== null) return false;
+    const t = requestable.find((x) => x.id === id);
+    if (!t) return false;
+    return (
+      t.grantLimit !== "ONCE" ||
+      ((balanceByType.get(id)?.entitlementDays ?? 0) <= 0 && !hasPendingRequest(id))
+    );
+  };
   const selectedType = offered.find((t) => t.id === leaveTypeId) ?? null;
   const noEarnedDays =
     editing === null &&
@@ -173,6 +193,35 @@ export function ApplyLeaveModal({
     selectedBalance !== null &&
     selectedBalance.remainingDays <= 0;
   const sentRequest = daysRequest?.leaveTypeId === leaveTypeId ? daysRequest : null;
+  // One line on where the days stand, or null when there is nothing to say.
+  const earnedDaysNote =
+    sentRequest?.status === "APPROVED"
+      ? "Your days are approved and in your balance. You can apply for the leave now."
+      : sentRequest
+        ? "Request sent. Once it's approved, the days are added to your balance and you can apply for the leave here."
+        : !noEarnedDays
+          ? null
+          : hasPendingRequest(leaveTypeId)
+            ? "Your request for days is awaiting approval. Once it's approved, you can apply for the leave here."
+            : canRequestDays(leaveTypeId)
+              ? `You have no days of this leave right now. Request them first; once approved, come back here to apply.${
+                  selectedType?.grantLimit === "ONCE"
+                    ? " This leave is granted once only."
+                    : selectedType?.grantLimit === "PER_YEAR" && selectedType.maxGrantsPerYear
+                      ? ` This leave is granted up to ${selectedType.maxGrantsPerYear}× a year.`
+                      : ""
+                }`
+              : selectedType?.grantAdminOnly
+                ? "You have no days of this leave right now. Your admin adds them."
+                : "You have no days of this leave left, and it is granted once only.";
+  const mustRequestFirst =
+    noEarnedDays && !sentRequest && canRequestDays(leaveTypeId) && !hasPendingRequest(leaveTypeId);
+
+  function openRequestDays() {
+    // A refusal for having no days would contradict the outcome shown on return.
+    setError(null);
+    setRequestingDays(true);
+  }
 
   // The server refuses an application that exceeds the balance. Saying so here
   // means the refusal isn't the first time somebody learns it — but it stays a
@@ -282,7 +331,9 @@ export function ApplyLeaveModal({
                         {!t.paid
                           ? " (unpaid)"
                           : b && b.remainingDays <= 0 && canRequestDays(t.id)
-                            ? " · request days first"
+                            ? hasPendingRequest(t.id)
+                              ? " · days awaiting approval"
+                              : " · request days first"
                             : b
                               ? ` · ${formatDays(b.remainingDays)} left`
                               : ""}
@@ -317,34 +368,27 @@ export function ApplyLeaveModal({
                 )
               ) : null}
 
-              {sentRequest ? (
-                <p className="rounded-2xl border border-border bg-muted/60 px-4 py-3 text-sm text-foreground">
-                  {sentRequest.status === "APPROVED"
-                    ? "Your days are approved and in your balance. You can apply for the leave now."
-                    : "Request sent. Once it's approved, the days are added to your balance and you can apply for the leave here."}
-                </p>
-              ) : noEarnedDays ? (
+              {earnedDaysNote ? (
                 <div className="rounded-2xl border border-border bg-muted/60 px-4 py-3">
-                  <p className="text-sm text-foreground">
-                    {canRequestDays(leaveTypeId)
-                      ? "You have no days of this leave right now. Request them first; once approved, come back here to apply."
-                      : "You have no days of this leave right now. Your admin adds them."}
-                  </p>
-                  {canRequestDays(leaveTypeId) ? (
+                  <p className="text-sm text-foreground">{earnedDaysNote}</p>
+                  {mustRequestFirst ? (
                     <button
                       type="button"
-                      onClick={() => setRequestingDays(true)}
-                      className="mt-3 rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+                      disabled={saving}
+                      onClick={openRequestDays}
+                      className="mt-3 rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90 disabled:opacity-50"
                     >
                       Request days
                     </button>
                   ) : null}
                 </div>
-              ) : canRequestDays(leaveTypeId) ? (
+              ) : null}
+              {canRequestDays(leaveTypeId) && !mustRequestFirst ? (
                 <button
                   type="button"
-                  onClick={() => setRequestingDays(true)}
-                  className="text-xs font-semibold text-primary hover:underline"
+                  disabled={saving}
+                  onClick={openRequestDays}
+                  className="text-xs font-semibold text-primary hover:underline disabled:opacity-50"
                 >
                   Need more? Request days
                 </button>
