@@ -8,8 +8,11 @@ import {
   uploadLeaveAttachment,
   type LeaveApplication,
   type LeaveBalance,
+  type LeaveCreditRequest,
   type LeaveType,
 } from "../api";
+import { isEarnedType, requestableTypes } from "../lib/earned-leave";
+import { RequestDaysModal } from "./RequestDaysModal";
 import {
   Select,
   SelectContent,
@@ -48,6 +51,7 @@ export function ApplyLeaveModal({
   editing = null,
   onClose,
   onCreated,
+  onDaysRequested,
 }: {
   /** Types to offer. When editing, include the request's own type even if it
    *  has since been archived — it is labelled so, and the server lets a
@@ -62,6 +66,10 @@ export function ApplyLeaveModal({
   onClose: () => void;
   /** Called with the new request — or, when editing, the updated one. */
   onCreated: (app: LeaveApplication) => void;
+  /** Called when days of an earned type (replacement leave) were asked for
+   *  from here. The form stays open; refresh the balances if it came back
+   *  already approved. */
+  onDaysRequested?: (request: LeaveCreditRequest) => void;
 }) {
   // The balances come from the server already narrowed to the types this
   // person may take (maternity for women, paternity for men) — a type that
@@ -85,6 +93,10 @@ export function ApplyLeaveModal({
   // requiring one would block annual leave on a document that doesn't exist.
   const [attachment, setAttachment] = useState<File | null>(null);
   const attachmentInput = useRef<HTMLInputElement | null>(null);
+  // Earned types (replacement leave) start at 0 days: the days are asked for
+  // first. People look for that here, so the form leads to it.
+  const [requestingDays, setRequestingDays] = useState(false);
+  const [daysRequest, setDaysRequest] = useState<LeaveCreditRequest | null>(null);
 
   // This form has no half-day control, so an edit carries the request's own
   // duration through unchanged — a half day stays a half day (0.5) as long as
@@ -151,6 +163,17 @@ export function ApplyLeaveModal({
   );
   const selectedBalance = balanceByType.get(leaveTypeId) ?? null;
 
+  const requestable = useMemo(() => requestableTypes(offered), [offered]);
+  const canRequestDays = (id: string) => editing === null && requestable.some((t) => t.id === id);
+  const selectedType = offered.find((t) => t.id === leaveTypeId) ?? null;
+  const noEarnedDays =
+    editing === null &&
+    selectedType !== null &&
+    isEarnedType(selectedType) &&
+    selectedBalance !== null &&
+    selectedBalance.remainingDays <= 0;
+  const sentRequest = daysRequest?.leaveTypeId === leaveTypeId ? daysRequest : null;
+
   // The server refuses an application that exceeds the balance. Saying so here
   // means the refusal isn't the first time somebody learns it — but it stays a
   // warning, not a block: the balance shown is today's, and the server decides
@@ -200,6 +223,23 @@ export function ApplyLeaveModal({
     }
   }
 
+  // In place of this form, not on top of it; what was typed here is kept.
+  if (requestingDays) {
+    return (
+      <RequestDaysModal
+        types={requestable}
+        initialTypeId={leaveTypeId}
+        onClose={() => setRequestingDays(false)}
+        onCreated={(created) => {
+          setLeaveTypeId(created.leaveTypeId);
+          setDaysRequest(created);
+          setRequestingDays(false);
+          onDaysRequested?.(created);
+        }}
+      />
+    );
+  }
+
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm">
       <div className="w-full max-w-[520px] overflow-hidden rounded-[32px] border border-white/40 bg-card/95 shadow-panel backdrop-blur-xl">
@@ -241,9 +281,11 @@ export function ApplyLeaveModal({
                         {t.isArchived ? " (archived)" : ""}
                         {!t.paid
                           ? " (unpaid)"
-                          : b
-                            ? ` · ${formatDays(b.remainingDays)} left`
-                            : ""}
+                          : b && b.remainingDays <= 0 && canRequestDays(t.id)
+                            ? " · request days first"
+                            : b
+                              ? ` · ${formatDays(b.remainingDays)} left`
+                              : ""}
                       </SelectItem>
                     );
                   })}
@@ -273,6 +315,39 @@ export function ApplyLeaveModal({
                     {selectedBalance.takenDays === 1 ? "" : "s"} taken so far.
                   </p>
                 )
+              ) : null}
+
+              {sentRequest ? (
+                <p className="rounded-2xl border border-border bg-muted/60 px-4 py-3 text-sm text-foreground">
+                  {sentRequest.status === "APPROVED"
+                    ? "Your days are approved and in your balance. You can apply for the leave now."
+                    : "Request sent. Once it's approved, the days are added to your balance and you can apply for the leave here."}
+                </p>
+              ) : noEarnedDays ? (
+                <div className="rounded-2xl border border-border bg-muted/60 px-4 py-3">
+                  <p className="text-sm text-foreground">
+                    {canRequestDays(leaveTypeId)
+                      ? "You have no days of this leave right now. Request them first; once approved, come back here to apply."
+                      : "You have no days of this leave right now. Your admin adds them."}
+                  </p>
+                  {canRequestDays(leaveTypeId) ? (
+                    <button
+                      type="button"
+                      onClick={() => setRequestingDays(true)}
+                      className="mt-3 rounded-2xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition hover:bg-primary/90"
+                    >
+                      Request days
+                    </button>
+                  ) : null}
+                </div>
+              ) : canRequestDays(leaveTypeId) ? (
+                <button
+                  type="button"
+                  onClick={() => setRequestingDays(true)}
+                  className="text-xs font-semibold text-primary hover:underline"
+                >
+                  Need more? Request days
+                </button>
               ) : null}
             </div>
 

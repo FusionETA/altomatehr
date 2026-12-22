@@ -778,6 +778,9 @@ export function DashboardView({
           balances={leaveBalances}
           onClose={() => setApplyLeaveOpen(false)}
           onCreated={() => setApplyLeaveOpen(false)}
+          onDaysRequested={(created) => {
+            if (created.status === "APPROVED") void getLeaveBalances().then(setLeaveBalances);
+          }}
         />
       ) : null}
     </div>
