@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 8d3442d
+  user-guide-covered-up-to: 4c3c876
 -->
 <html lang="en">
 <head>
@@ -1567,7 +1567,8 @@
         to bring them up to it.</li>
       <li><strong>Types</strong> — your leave types (code, name, annual days, paid or unpaid, and who it's <strong>For</strong>),
         and for Annual Leave: lump sum or pro-rated, and carry-forward with its expiry month and maximum days. Year tabs
-        above the table set the days from a later year (see below).</li>
+        above the table set the days from a later year (see below). Under the table, the <strong>Earned leave</strong> card
+        holds leave that has no yearly days (see below).</li>
     </ul>
     <h3 id="leave-from-year">Days that change from a year</h3>
     <p>Leave days are set as a whole set for each year, all leave types together. To give people different days from next
@@ -1597,6 +1598,38 @@
       for Annual Leave) and a <span class="btn-name">Reset</span> button. Press <span class="btn-name">Save 2027 entitlements</span>
       to save the whole year's set at once. On the next-year tab a note says that only the leave types you change are
       opened now; the rest open at the January rollover, which also adds any days carried forward.</p>
+    <h3 id="leave-earned">Earned leave, such as Replacement Leave</h3>
+    <p>Some leave isn't given as yearly days: staff earn it first — Replacement Leave for a rest day or public holiday
+      they worked, say — and then apply for it as usual. These types live on the <strong>Earned leave</strong> card under
+      <em>Leave</em> → <em>Types</em>, not in the yearly table. They don't appear in the From-a-year tabs, in a policy's
+      <strong>Leave entitlements</strong> or in a person's yearly entitlements.</p>
+    <ol>
+      <li>On the <strong>Earned leave</strong> card press <span class="btn-name">Add replacement leave</span> for the
+        ready-made Replacement Leave type, or <span class="btn-name">Add earned leave type</span> for your own. (The
+        first button goes once you have a replacement leave type.)</li>
+      <li>Fill in <em>Name</em>, then <em>Days each time</em>: the days given for each approved request. Leave it blank
+        and staff say how many days they want; for replacement leave, blank means staff choose a full or half day (at most
+        1).</li>
+      <li>Set <em>Use within (days)</em>: how long the days last. Leave it blank and they never lapse. It counts from the
+        date worked for replacement leave, otherwise from the approval date.</li>
+      <li>For anything else, press <span class="btn-name">More options</span> (it opens by itself when you edit a type
+        that already uses one). There you can set who it's <em>For</em>, <em>How often</em> it can be granted
+        (<em>No limit</em>, <em>A number of times a year</em> with a times-a-year box, or <em>Once in their
+        employment</em>), and the <em>Code</em>, which fills in from the name. Tick <em>Replacement leave</em> (staff name
+        the rest day or public holiday they worked, one day worked earns at most one day, and that date can't also be
+        claimed as overtime), <em>A supporting document is required to request days</em>, or <em>Only admins add days
+        (staff can't request them)</em>.</li>
+      <li>Press <span class="btn-name">Add</span> (or <span class="btn-name">Save</span> when editing). Each type on the
+        card has <span class="btn-name">Edit</span> and <span class="btn-name">Archive</span> (then
+        <span class="btn-name">Restore</span>).</li>
+    </ol>
+    <p>Staff ask for days from their My Leave page and their supervisor approves them (see the
+      <a href="/employee">employee guide</a>). To add days yourself, open the person under <em>Balances</em>: the
+      <strong>Earned days</strong> section shows what they've earned, with what's left and when it lapses. Press
+      <span class="btn-name">Add days</span>, pick the <em>Leave type</em>, the <em>Days</em>, the <em>Earned on</em> date and
+      an optional <em>Note</em>, then <span class="btn-name">Add days</span> again. Expiry counts from the earned-on date;
+      the request limits and the rest-day check don't apply to days you add. A grant that hasn't been used at all has
+      <span class="btn-name">Take back</span>, which removes it.</p>
     <h3>Employment Act minimum for annual and sick leave</h3>
     <p>Whatever your policy or leave type says, nobody gets less annual or sick leave than the Employment Act
       requires for their years of service. The days are counted on 1 January of the leave year, from the join date on the
@@ -1744,6 +1777,14 @@
         <div class="shot-item">
           <img src="shots/admin/leave-statutory-minimum.png" alt="One person's leave window with Annual Leave showing the line Raised to the Employment Act minimum of 8 days for their years of service" loading="lazy">
           <p class="shot-cap">Entitlement raised to the minimum</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/admin/leave-earned-types.png" alt="Leave → Types, the Earned leave card with Replacement Leave and its settings open: name, days each time and use within, with More options open showing for, how often, code and the replacement leave, document and admin-only tick boxes" loading="lazy">
+          <p class="shot-cap">Earned leave types</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/admin/leave-earned-days.png" alt="One person's leave window with the Earned days section: Add days, the days left and pending, and each grant with Take back" loading="lazy">
+          <p class="shot-cap">A person's earned days</p>
         </div>
       </div>
       <p class="shot-cap shot-cap-main">Leave balances and types</p>
@@ -2299,11 +2340,32 @@
     <p>The file is refused, with a message saying why, if a bank setting is missing or an employee's bank isn't
       recognised, as with the other banks. For Hong Leong, the <strong>Recipient reference</strong> box likewise starts
       with the period, such as <em>SALARY OCT 2026</em>.</p>
+    <h3>OCBC: statutory payments (EPF, SOCSO, EIS, PCB)</h3>
+    <p>With OCBC you can also pay the month's statutory contributions from your OCBC account, instead of on each agency's
+      portal. Below the bank file boxes is an <strong>OCBC statutory payments (EPF, SOCSO, EIS, PCB)</strong> panel, and the
+      Bank group has four more rows, each uploaded under <strong>Statutory payment upload</strong> in Velocity@ocbc:</p>
+    <ul>
+      <li><span class="btn-name">OCBC statutory payment — EPF (KWSP)</span></li>
+      <li><span class="btn-name">OCBC statutory payment — SOCSO</span> (SOCSO and SKBBK to PERKESO)</li>
+      <li><span class="btn-name">OCBC statutory payment — EIS</span></li>
+      <li><span class="btn-name">OCBC statutory payment — PCB / CP38 (LHDN)</span></li>
+    </ul>
+    <p>These rows are never ticked by <span class="btn-name">Select all</span>; tick the ones you want. In the panel, fill in:</p>
+    <ul>
+      <li><strong>Debit date</strong> — starts as the 15th of next month (the due date), or the Friday before if the 15th is
+        a weekend. As with the payment date above, a weekend shows a red line with a <span class="btn-name">Use Fri …</span>
+        button, and a company holiday shows an amber warning.</li>
+      <li><strong>First tape ID</strong> — starts at 101. EPF uses it, then SOCSO, EIS and PCB take the next three numbers
+        (the line under the box shows them), so the four files never share a tape ID.</li>
+      <li><strong>Test file</strong> — tick it for the first EPF and SOCSO file you ever send: KWSP and PERKESO want one test
+        file accepted before the first live payment. Untick it once they have accepted it. It doesn't apply to EIS or PCB.</li>
+    </ul>
+    <p>A file is refused, naming the person, if someone is missing a number it needs.</p>
     <figure class="shot" data-place="Files">
       <div class="shot-grid" data-orient="screen">
         <div class="shot-item">
-          <img src="shots/admin/payroll-downloads-ocbc.png" alt="The Download files dialog for a company whose payroll bank is OCBC: payment date, recipient reference, tape ID and ID check above the OCBC Velocity GIRO (Payroll) and Manual Payments rows" loading="lazy">
-          <p class="shot-cap">OCBC Velocity GIRO file</p>
+          <img src="shots/admin/payroll-downloads-ocbc.png" alt="The Download files dialog for a company whose payroll bank is OCBC: payment date, recipient reference, tape ID and ID check above the OCBC Velocity GIRO (Payroll) row, with the OCBC statutory payments panel and its four statutory rows" loading="lazy">
+          <p class="shot-cap">OCBC bank file and statutory payments</p>
         </div>
       </div>
       <p class="shot-cap shot-cap-main">Downloading the OCBC bank file</p>

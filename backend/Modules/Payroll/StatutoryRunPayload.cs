@@ -64,6 +64,10 @@ public sealed record StatutoryEmployeeRow
 
     public DateTime? JoinDate { get; init; }
 
+    // Read live like JoinDate. OCBC's SOCSO/EIS file marks someone who left
+    // in the month as quit, with this date.
+    public DateTime? LeaveDate { get; init; }
+
     // Where they work, read live like the identifiers above. Only the AB Pay
     // timesheet export uses these (its Group and Outlet columns).
     public string? Department { get; init; }

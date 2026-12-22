@@ -74,6 +74,8 @@ public partial class AppDbContext : DbContext
     public DbSet<LeaveTypeDaysChange> LeaveTypeDaysChanges => Set<LeaveTypeDaysChange>();
     public DbSet<LeaveApplication> LeaveApplications => Set<LeaveApplication>();
     public DbSet<LeaveEntitlement> LeaveEntitlements => Set<LeaveEntitlement>();
+    public DbSet<LeaveCreditRequest> LeaveCreditRequests => Set<LeaveCreditRequest>();
+    public DbSet<LeaveCredit> LeaveCredits => Set<LeaveCredit>();
     public DbSet<OvertimeRequest> OvertimeRequests => Set<OvertimeRequest>();
     public DbSet<EmployeePolicy> EmployeePolicies => Set<EmployeePolicy>();
     public DbSet<PolicyLeaveEntitlement> PolicyLeaveEntitlements => Set<PolicyLeaveEntitlement>();
@@ -238,6 +240,24 @@ public partial class AppDbContext : DbContext
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<LeaveTypeDaysChange>()
             .HasIndex(c => new { c.LeaveTypeId, c.FromYear }).IsUnique();
+        modelBuilder.Entity<LeaveType>()
+            .Property(t => t.DaysSource).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<LeaveType>()
+            .Property(t => t.GrantLimit).HasConversion<string>().HasMaxLength(20);
+        modelBuilder.Entity<LeaveType>()
+            .Property(t => t.GrantRule).HasConversion<string>().HasMaxLength(20);
+
+        var creditRequest = modelBuilder.Entity<LeaveCreditRequest>();
+        creditRequest.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
+        creditRequest.HasIndex(r => new { r.OrganizationId, r.Status });
+        creditRequest.HasIndex(r => new { r.EmployeeId, r.WorkedDate });
+
+        var credit = modelBuilder.Entity<LeaveCredit>();
+        credit.Property(c => c.Source).HasConversion<string>().HasMaxLength(20);
+        credit.HasIndex(c => new { c.EmployeeId, c.LeaveTypeId });
+        // One credit per approved request: a second approval of the same
+        // request fails here instead of granting its days twice.
+        credit.HasIndex(c => c.RequestId).IsUnique();
 
 
         modelBuilder.Entity<LeaveApplication>()
@@ -559,6 +579,12 @@ public partial class AppDbContext : DbContext
         modelBuilder.Entity<LeaveEntitlement>().HasQueryFilter(
             e => (_currentUser.OrganizationId == null || e.OrganizationId == _currentUser.OrganizationId)
                  && (_scope.UserIds == null || _scope.UserIds.Contains(e.EmployeeId)));
+        modelBuilder.Entity<LeaveCreditRequest>().HasQueryFilter(
+            r => (_currentUser.OrganizationId == null || r.OrganizationId == _currentUser.OrganizationId)
+                 && (_scope.UserIds == null || _scope.UserIds.Contains(r.EmployeeId)));
+        modelBuilder.Entity<LeaveCredit>().HasQueryFilter(
+            c => (_currentUser.OrganizationId == null || c.OrganizationId == _currentUser.OrganizationId)
+                 && (_scope.UserIds == null || _scope.UserIds.Contains(c.EmployeeId)));
         modelBuilder.Entity<OvertimeRequest>().HasQueryFilter(
             r => (_currentUser.OrganizationId == null || r.OrganizationId == _currentUser.OrganizationId)
                  && (_scope.UserIds == null || _scope.UserIds.Contains(r.EmployeeId)));

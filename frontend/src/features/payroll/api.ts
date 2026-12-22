@@ -846,6 +846,27 @@ export const downloadBankFile = (
 
 export type HlbChannel = "ConnectFirst" | "ConnectBiz";
 
+// OCBC Velocity statutory payments: the month's EPF, SOCSO, EIS or PCB paid
+// from the company's OCBC account. `debitDate` is when OCBC debits it (the
+// server defaults to the 15th of the next month); `testFile` marks KWSP's and
+// PERKESO's first, test submission (ignored for EIS and PCB).
+export type OcbcStatutoryFile = "epf" | "socso" | "eis" | "pcb";
+
+export const downloadOcbcStatutory = (
+  runId: string,
+  file: OcbcStatutoryFile,
+  options: { debitDate?: string; tapeId?: string; testFile?: boolean },
+) => {
+  const query = new URLSearchParams();
+  if (options.debitDate) query.set("debitDate", options.debitDate);
+  if (options.tapeId) query.set("tapeId", options.tapeId);
+  if (options.testFile) query.set("testFile", "true");
+  return download(
+    `/payroll/runs/${runId}/documents/ocbc/${file}${query.size > 0 ? `?${query}` : ""}`,
+    `OCBC_${file.toUpperCase()}.txt`,
+  );
+};
+
 export const downloadEpfCsv = (runId: string) =>
   download(`/payroll/runs/${runId}/files/epf`, "EPF_iAkaun.csv");
 

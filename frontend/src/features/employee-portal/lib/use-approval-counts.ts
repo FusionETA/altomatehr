@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from "react";
 import { getTeamAttendanceApprovals, getTeamBreakApprovals, pendingApprovalIds } from "@/features/attendance/api";
 import { getTeamClaims } from "@/features/claims/api";
-import { getTeamLeave } from "@/features/leave/api";
+import { getTeamCreditRequests, getTeamLeave } from "@/features/leave/api";
 import { getTeamOvertime } from "@/features/overtime/api";
 import { useCachedQuery } from "@/shared/lib/use-cached-query";
 import { useRealtimeEvent } from "@/shared/lib/use-realtime";
@@ -36,6 +36,12 @@ export function useApprovalCounts(isSupervisor: boolean): ApprovalCounts {
   // one, and the queue screen itself will say what went wrong.
   const claims = useCachedQuery("/claims/team", () => getTeamClaims().catch(() => []), live);
   const leave = useCachedQuery("/leave/team", () => getTeamLeave().catch(() => []), live);
+  // Requests for days of earned leave (replacement leave) wait in the same queue.
+  const leaveDays = useCachedQuery(
+    "/leave/credit-requests/team",
+    () => getTeamCreditRequests().catch(() => []),
+    live,
+  );
   const days = useCachedQuery(
     "/attendance/team",
     () => getTeamAttendanceApprovals().catch(() => []),
@@ -49,7 +55,12 @@ export function useApprovalCounts(isSupervisor: boolean): ApprovalCounts {
   const overtime = useCachedQuery("/overtime/team", () => getTeamOvertime().catch(() => []), live);
 
   const refreshClaims = claims.refresh;
-  const refreshLeave = leave.refresh;
+  const refreshLeaveApps = leave.refresh;
+  const refreshLeaveDays = leaveDays.refresh;
+  const refreshLeave = useCallback(() => {
+    refreshLeaveApps();
+    refreshLeaveDays();
+  }, [refreshLeaveApps, refreshLeaveDays]);
   const refreshDays = days.refresh;
   const refreshBreaks = breaks.refresh;
   const refreshOvertime = overtime.refresh;
@@ -88,9 +99,10 @@ export function useApprovalCounts(isSupervisor: boolean): ApprovalCounts {
     // counting every pending one would advertise another step's work.
     claims: (claims.data ?? []).filter((c) => c.canAct).length,
     // New requests AND requests to cancel approved leave both wait on them.
-    leave: (leave.data ?? []).filter(
-      (l) => l.status === "PENDING" || (l.status === "APPROVED" && l.cancellationStatus === "PENDING"),
-    ).length,
+    leave:
+      (leave.data ?? []).filter(
+        (l) => l.status === "PENDING" || (l.status === "APPROVED" && l.cancellationStatus === "PENDING"),
+      ).length + (leaveDays.data ?? []).length,
     attendance:
       // Decisions, not days: one shift can have a clock-in AND a clock-out
       // waiting, which is two things to review.

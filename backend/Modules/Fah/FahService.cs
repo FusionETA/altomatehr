@@ -43,6 +43,11 @@ public partial class FahService : IFahService
           Settings → Policies, Edit policy, Leave entitlements. For one employee: Leave → Balances,
           open them, pick the year's tab and save. Leave days given in the preview of a new policy
           apply to that type in every year's set.
+        - Earned leave types (e.g. replacement leave) have no yearly days. Staff ask for days and
+          their approval chain approves (as for leave), or an admin adds them; the types are set up in the "Earned leave" card under Leave → Types,
+          and one person's earned days are in "Earned days" in their leave window (Leave → Balances).
+          For these types a balance's entitlement is the days granted this year, and the remaining
+          days are the credits not yet lapsed.
         - An approved payroll run's payslips stay hidden from employees until the admin presses
           "Release payslips to employees" on that run in Payroll (usually after downloading and
           checking them). Emailing payslips waits for that too.

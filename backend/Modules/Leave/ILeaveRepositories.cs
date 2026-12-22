@@ -44,3 +44,34 @@ public interface ILeaveApplicationRepository
     // in that gap would otherwise be overwritten back to PENDING.
     Task<bool> SaveEditIfUntouchedAsync(LeaveApplication edited);
 }
+
+// Requests for days of an EARNED leave type. Org-scoped by the query filter.
+public interface ILeaveCreditRequestRepository
+{
+    Task<List<LeaveCreditRequest>> GetAllAsync();
+    Task<List<LeaveCreditRequest>> GetPendingAsync();
+    Task<List<LeaveCreditRequest>> GetByEmployeeAsync(string employeeId);
+    Task<LeaveCreditRequest?> GetByIdAsync(string id);
+    Task<LeaveCreditRequest?> GetByXeroFileIdAsync(string xeroFileId);
+    Task AddAsync(LeaveCreditRequest request);
+    Task UpdateAsync(LeaveCreditRequest request);
+
+    // Saves the approved request and the credit it earns in ONE write, so a
+    // request can't end up approved without its days, or the reverse.
+    Task ApproveWithCreditAsync(LeaveCreditRequest request, LeaveCredit credit);
+
+    // A pending or approved request for days naming this worked date — the
+    // overtime check that stops one rest day being both paid and credited.
+    Task<bool> AnyLiveForWorkedDateAsync(string employeeId, DateTime workedDate);
+}
+
+// Granted days of EARNED leave types. Org-scoped by the query filter.
+public interface ILeaveCreditRepository
+{
+    // Every credit in the org, revoked ones included (callers filter).
+    Task<List<LeaveCredit>> GetAllAsync();
+    Task<List<LeaveCredit>> GetByEmployeeAsync(string employeeId);
+    Task<LeaveCredit?> GetByIdAsync(string id);
+    Task AddAsync(LeaveCredit credit);
+    Task UpdateAsync(LeaveCredit credit);
+}

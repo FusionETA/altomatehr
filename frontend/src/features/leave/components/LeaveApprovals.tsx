@@ -17,6 +17,7 @@ import {
 import { formatDateRange, relativeDaysAgo, urgencyLabel } from "../lib/leave-formatters";
 import { LeaveStatusBadge } from "./LeaveStatusBadge";
 import { LeaveDetailsModal } from "./LeaveDetailsModal";
+import { DayRequestApprovals } from "./DayRequestApprovals";
 import { LEAVE_PAGE_SIZE, PaginationControls } from "./PaginationControls";
 import { personName } from "@/features/employee-portal/lib/employee-formatters";
 import { SearchInput } from "@/shared/components/SearchInput";
@@ -275,6 +276,8 @@ export function LeaveApprovals() {
 
   return (
     <>
+      <DayRequestApprovals />
+
       <div className="mb-4 space-y-3 md:hidden">
         <SearchInput
           value={searchTerm}

@@ -32,7 +32,8 @@ public sealed class PayrollVaultService(
     IVaultJobRunner jobs,
     IVaultMigrationRepository migration,
     VaultSessionOpener opener,
-    Employees.IDirectoryService directory) : IPayrollVaultService
+    Employees.IDirectoryService directory,
+    VaultTurnOnLocks turnOnLocks) : IPayrollVaultService
 {
     private bool IsOwner => string.Equals(currentUser.Role, OrgRoles.Owner, StringComparison.OrdinalIgnoreCase);
 
@@ -136,13 +137,11 @@ public sealed class PayrollVaultService(
     // first's keys while the first's encrypt job seals everything with a key
     // nobody holds any more. A single API process, so a lock here is enough;
     // the encrypt job also checks its key against the company's before
-    // sealing anything (VaultJobRunner).
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> TurnOnLocks =
-        new(StringComparer.Ordinal);
-
+    // sealing anything (VaultJobRunner). The locks live in the VaultTurnOnLocks
+    // singleton.
     public async Task<VaultOutcome<VaultTurnOnResultDto>> TurnOnAsync(string password)
     {
-        var gate = TurnOnLocks.GetOrAdd(currentUser.OrganizationId ?? "", _ => new SemaphoreSlim(1, 1));
+        var gate = turnOnLocks.For(currentUser.OrganizationId ?? "");
         if (!await gate.WaitAsync(0))
             return VaultOutcome<VaultTurnOnResultDto>.Refuse(VaultRefusal.Conflict, "The Payroll Vault is already being turned on.");
         try

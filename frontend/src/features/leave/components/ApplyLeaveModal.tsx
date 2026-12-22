@@ -258,8 +258,10 @@ export function ApplyLeaveModal({
                       {formatDays(selectedBalance.remainingDays)} day
                       {selectedBalance.remainingDays === 1 ? "" : "s"} left
                     </span>{" "}
-                    of {formatDays(selectedBalance.entitlementDays)} · {formatDays(selectedBalance.takenDays)}{" "}
-                    taken
+                    {selectedBalance.daysSource === "EARNED"
+                      ? "of the days granted to you"
+                      : `of ${formatDays(selectedBalance.entitlementDays)}`}{" "}
+                    · {formatDays(selectedBalance.takenDays)} taken
                     {selectedBalance.pendingDays > 0
                       ? ` · ${formatDays(selectedBalance.pendingDays)} awaiting approval`
                       : ""}

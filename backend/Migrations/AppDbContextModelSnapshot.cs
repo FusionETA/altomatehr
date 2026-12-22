@@ -2168,6 +2168,153 @@ namespace AltomateHR.Api.Migrations
                     b.ToTable("LeaveApplications");
                 });
 
+            modelBuilder.Entity("AltomateHR.Api.Modules.Leave.Entities.LeaveCredit", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<double>("Days")
+                        .HasColumnType("double");
+
+                    b.Property<DateTime>("EarnedOn")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("EmployeeId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("GrantedById")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("LeaveTypeId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<string>("OrganizationId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("RequestId")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<DateTime?>("RevokedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("RevokedById")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RequestId")
+                        .IsUnique();
+
+                    b.HasIndex("EmployeeId", "LeaveTypeId");
+
+                    b.ToTable("LeaveCredits");
+                });
+
+            modelBuilder.Entity("AltomateHR.Api.Modules.Leave.Entities.LeaveCreditRequest", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("Approvals")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("AttachmentName")
+                        .HasMaxLength(260)
+                        .HasColumnType("varchar(260)");
+
+                    b.Property<string>("AttachmentUrl")
+                        .HasMaxLength(400)
+                        .HasColumnType("varchar(400)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("CurrentStep")
+                        .HasColumnType("int");
+
+                    b.Property<double>("Days")
+                        .HasColumnType("double");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("EmployeeId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<double?>("GrantedDays")
+                        .HasColumnType("double");
+
+                    b.Property<string>("LeaveTypeId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("OrganizationId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<string>("ReviewNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("WorkedDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("XeroFileId")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeId", "WorkedDate");
+
+                    b.HasIndex("OrganizationId", "Status");
+
+                    b.ToTable("LeaveCreditRequests");
+                });
+
             modelBuilder.Entity("AltomateHR.Api.Modules.Leave.Entities.LeaveEntitlement", b =>
                 {
                     b.Property<string>("Id")
@@ -2258,10 +2405,37 @@ namespace AltomateHR.Api.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("DaysSource")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<double>("DefaultDays")
                         .HasColumnType("double");
 
                     b.Property<string>("EligibleGender")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<bool>("GrantAdminOnly")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<double?>("GrantDays")
+                        .HasColumnType("double");
+
+                    b.Property<int?>("GrantExpiryDays")
+                        .HasColumnType("int");
+
+                    b.Property<string>("GrantLimit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<bool>("GrantNeedsAttachment")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("GrantRule")
+                        .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
@@ -2270,6 +2444,9 @@ namespace AltomateHR.Api.Migrations
 
                     b.Property<double?>("MaxCarryForwardDays")
                         .HasColumnType("double");
+
+                    b.Property<int?>("MaxGrantsPerYear")
+                        .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()

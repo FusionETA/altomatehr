@@ -206,7 +206,8 @@ const steps = {
   // Writes its start date to .out/leave.json for the `leave-cancel` recipe.
   leave: async () => {
     const today = mytDate();
-    const mine = (await call(evan, "GET", "/leave")).data ?? [];
+    const mei = await login("mei.ling.chan@altomate.com");
+    const mine = (await call(mei, "GET", "/leave")).data ?? [];
     // Future, and no cancellation already asked for (the `leave-request-cancel`
     // recipe sends one, after which the admin's cancel button changes).
     const future = (a) => (a.startDate ?? "") > today && !a.cancellationStatus;
@@ -430,6 +431,46 @@ const steps = {
     }
     for (const t of (await call(token, "GET", "/leave-types")).data ?? [])
       console.log(" ", t.code, t.eligibleGender ?? "everyone");
+  },
+
+
+  // Earned leave: a "Replacement Leave" type (if the company has none), a day of
+  // it earned by Chan Mei Ling (an admin adds it), and a request from her for a
+  // Sunday she worked, waiting for Sara. Rerunnable: skips what is already there.
+  "earned-leave": async () => {
+    const token = await demoAdmin();
+    let types = (await call(token, "GET", "/leave-types")).data ?? [];
+    let type = types.find((t) => t.grantRule === "WORKED_OFF_DAY" && !t.isArchived);
+    if (!type) {
+      const r = await call(token, "POST", "/leave-types", {
+        code: "REPLACEMENT", name: "Replacement Leave", paid: true, defaultDays: 0,
+        daysSource: "EARNED", grantRule: "WORKED_OFF_DAY", grantExpiryDays: 90, grantLimit: "NONE",
+        grantNeedsAttachment: false, grantAdminOnly: false,
+      });
+      console.log("replacement leave type:", r.status, r.data?.message ?? "");
+      type = r.data;
+    }
+    const emps = (await call(token, "GET", "/employees")).data ?? [];
+    const e = emps.find((x) => x.email === "mei.ling.chan@altomate.com");
+    if (!e) throw new Error("no Mei Ling in the demo company");
+    const credits = (await call(token, "GET", `/leave/credits/${e.id}`)).data ?? [];
+    if (!credits.some((c) => c.leaveTypeId === type.id && !c.revokedAt)) {
+      const r = await call(token, "POST", `/leave/credits/${e.id}`, {
+        leaveTypeId: type.id, days: 1, earnedOn: mytDate(-14), note: "Worked a public holiday",
+      });
+      console.log("add days:", r.status, r.data?.message ?? "");
+    }
+    const mei = await login("mei.ling.chan@altomate.com");
+    const mine = (await call(mei, "GET", "/leave/credit-requests")).data ?? [];
+    if (!mine.some((r) => r.status === "PENDING")) {
+      let d = new Date(`${mytDate(-3)}T00:00:00Z`);
+      while (d.getUTCDay() !== 0) d = new Date(d.getTime() - 86_400_000); // last Sunday
+      const r = await call(mei, "POST", "/leave/credit-requests", {
+        leaveTypeId: type.id, workedDate: d.toISOString().slice(0, 10), days: 1,
+        reason: "Site handover on Sunday",
+      });
+      console.log("request days:", r.status, r.data?.message ?? "");
+    }
   },
 
   // A small demo chart of accounts (existing codes are refused, so rerunnable).

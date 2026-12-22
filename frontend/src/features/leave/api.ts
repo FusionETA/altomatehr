@@ -33,8 +33,26 @@ export type LeaveType = {
   /** Who may take it: null = everyone. Maternity is FEMALE and paternity MALE
    *  by default. Someone with no gender on their profile can take either. */
   eligibleGender: LeaveEligibleGender | null;
+  /** YEARLY: a set allowance each year. EARNED: none until days are granted
+   *  (an approved request for days, or an admin adding them). Fixed once the
+   *  type exists. The grant* fields only apply to EARNED. */
+  daysSource: LeaveDaysSource;
+  /** Days one grant gives; null = the person says how many. */
+  grantDays: number | null;
+  /** A grant lapses this many days after it was earned; null = never. */
+  grantExpiryDays: number | null;
+  grantLimit: LeaveGrantLimit;
+  maxGrantsPerYear: number | null;
+  grantNeedsAttachment: boolean;
+  /** Staff can't ask; only an admin adds days. */
+  grantAdminOnly: boolean;
+  /** WORKED_OFF_DAY = replacement leave: a rest day or public holiday worked. */
+  grantRule: LeaveGrantRule;
 };
 export type LeaveEligibleGender = "FEMALE" | "MALE";
+export type LeaveDaysSource = "YEARLY" | "EARNED";
+export type LeaveGrantLimit = "NONE" | "PER_YEAR" | "ONCE";
+export type LeaveGrantRule = "NONE" | "WORKED_OFF_DAY";
 export type SaveLeaveType = {
   code: string;
   name: string;
@@ -51,6 +69,14 @@ export type SaveLeaveType = {
   prorateFirstYear?: boolean;
   // Saving is a full replace: omit this and the type becomes open to everyone.
   eligibleGender?: LeaveEligibleGender | null;
+  daysSource?: LeaveDaysSource;
+  grantDays?: number | null;
+  grantExpiryDays?: number | null;
+  grantLimit?: LeaveGrantLimit;
+  maxGrantsPerYear?: number | null;
+  grantNeedsAttachment?: boolean;
+  grantAdminOnly?: boolean;
+  grantRule?: LeaveGrantRule;
 };
 
 export type LeaveApplication = {
@@ -117,6 +143,70 @@ export type LeaveBalance = {
   statutoryMinimumDays?: number | null;
   /** The policy figure was below that minimum and was lifted to it. */
   raisedToStatutoryMinimum?: boolean;
+  /** "EARNED": entitlementDays is the days granted this year, remainingDays
+   *  every unexpired grant less approved leave. */
+  daysSource?: LeaveDaysSource;
+  /** EARNED only: granted days that lapsed unused. */
+  expiredDays?: number;
+  /** EARNED only: the soonest lapse among what remains, and its days. */
+  nextExpiresAt?: string | null;
+  nextExpiringDays?: number;
+};
+
+/** A request to be granted days of an EARNED leave type. */
+export type LeaveCreditRequest = {
+  id: string;
+  employeeId: string;
+  employeeName: string | null;
+  employeeEmail: string | null;
+  leaveTypeId: string;
+  leaveTypeName: string;
+  /** yyyy-MM-dd — the rest day or public holiday worked (replacement leave). */
+  workedDate: string | null;
+  days: number;
+  /** What the last approver granted; null until approved. */
+  grantedDays: number | null;
+  reason: string | null;
+  attachmentName: string | null;
+  attachmentUrl: string | null;
+  status: LeaveStatus;
+  currentStep: number;
+  reviewNotes: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+};
+export type CreateLeaveCreditRequest = {
+  leaveTypeId: string;
+  workedDate?: string;
+  days?: number;
+  reason?: string;
+  attachmentUrl?: string;
+  attachmentName?: string;
+  xeroFileId?: string;
+};
+/** One grant of days, and how much of it is left. */
+export type LeaveCredit = {
+  id: string;
+  employeeId: string;
+  leaveTypeId: string;
+  leaveTypeName: string;
+  days: number;
+  usedDays: number;
+  leftDays: number;
+  earnedOn: string;
+  expiresAt: string | null;
+  expired: boolean;
+  source: "REQUEST" | "ADMIN";
+  requestId: string | null;
+  grantedByName: string | null;
+  note: string | null;
+  revokedAt: string | null;
+};
+export type GrantLeaveCredit = {
+  leaveTypeId: string;
+  days: number;
+  earnedOn?: string;
+  note?: string;
 };
 
 export type OnLeaveToday = {
@@ -296,6 +386,25 @@ export const isCancellationUnderReview = (a: LeaveApplication) =>
   a.status === "APPROVED" && a.cancellationStatus === "PENDING";
 
 // `date` is a yyyy-MM-dd string; omit for today.
+export const getMyCreditRequests = () => apiGet<LeaveCreditRequest[]>("/leave/credit-requests");
+export const getTeamCreditRequests = () =>
+  apiGet<LeaveCreditRequest[]>("/leave/credit-requests/team");
+export const getAllCreditRequests = () => apiGet<LeaveCreditRequest[]>("/leave/credit-requests/all");
+export const requestLeaveCredit = (body: CreateLeaveCreditRequest) =>
+  apiPost<LeaveCreditRequest>("/leave/credit-requests", body);
+export const approveCreditRequest = (id: string, grantedDays?: number) =>
+  apiPost<LeaveCreditRequest>(`/leave/credit-requests/${id}/approve`, { grantedDays });
+export const rejectCreditRequest = (id: string, reviewNotes?: string) =>
+  apiPost<LeaveCreditRequest>(`/leave/credit-requests/${id}/reject`, { reviewNotes });
+export const cancelCreditRequest = (id: string) =>
+  apiPost<LeaveCreditRequest>(`/leave/credit-requests/${id}/cancel`);
+export const getLeaveCredits = (employeeId: string) =>
+  apiGet<LeaveCredit[]>(`/leave/credits/${employeeId}`);
+export const grantLeaveCredit = (employeeId: string, body: GrantLeaveCredit) =>
+  apiPost<LeaveCredit>(`/leave/credits/${employeeId}`, body);
+export const revokeLeaveCredit = (creditId: string, reason?: string) =>
+  apiPost<LeaveCredit>(`/leave/credits/${creditId}/revoke`, { reason });
+
 export const getOnLeaveToday = (date?: string) =>
   apiGet<OnLeaveToday[]>(`/leave/on-leave-today${date ? `?date=${date}` : ""}`);
 

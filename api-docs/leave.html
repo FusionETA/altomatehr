@@ -195,6 +195,10 @@
             <tr><td><code>eligible</code></td><td>boolean</td><td>Whether the leave type is open to this person, going by the type's <code>eligibleGender</code> and the gender on their profile. <code>false</code> only on a gender-restricted type they have pending or approved leave of that year (see below); a new request for it is refused.</td></tr>
             <tr><td><code>statutoryMinimumDays</code></td><td>number | null</td><td>The Employment Act 1955 minimum for this type at the person's years of service, measured on 1 January of <code>year</code>. Only for annual and sick leave (codes <code>ANNUAL</code>/<code>AL</code> and <code>MEDICAL</code>/<code>MC</code>), and only when a join date is on file; otherwise <code>null</code>. See the callout below.</td></tr>
             <tr><td><code>raisedToStatutoryMinimum</code></td><td>boolean</td><td><code>true</code> when the policy or leave-type figure was below <code>statutoryMinimumDays</code> and <code>entitlementDays</code> was lifted to it. <code>false</code> when the figure was already at or above the minimum, or was set by hand above it.</td></tr>
+            <tr><td><code>daysSource</code></td><td>string</td><td><code>YEARLY</code> (a set yearly allowance, as described above) or <code>EARNED</code> (days exist only once granted; see <a href="#earned">Earned leave</a>). For <code>EARNED</code>, <code>entitlementDays</code> and <code>accruedDays</code> are the days <em>granted</em> in this year, <code>remainingDays</code> is every unexpired grant less approved leave, and the carry fields are unused.</td></tr>
+            <tr><td><code>expiredDays</code></td><td>number</td><td><code>EARNED</code> only: granted days that lapsed unused. <code>0</code> otherwise.</td></tr>
+            <tr><td><code>nextExpiresAt</code></td><td>string (timestamp) | null</td><td><code>EARNED</code> only: the soonest lapse date among the days that remain. <code>null</code> otherwise.</td></tr>
+            <tr><td><code>nextExpiringDays</code></td><td>number</td><td><code>EARNED</code> only: how many days lapse on <code>nextExpiresAt</code>. <code>0</code> otherwise.</td></tr>
           </tbody>
         </table>
       </div>
@@ -216,7 +220,11 @@
   "remainingDays": 12,
   "eligible": true,
   "statutoryMinimumDays": 8,
-  "raisedToStatutoryMinimum": false
+  "raisedToStatutoryMinimum": false,
+  "daysSource": "YEARLY",
+  "expiredDays": 0,
+  "nextExpiresAt": null,
+  "nextExpiringDays": 0
 }</code></pre>
       <div class="callout warn">
         <strong>Annual and sick leave never go below the Employment Act minimum.</strong> The
@@ -284,6 +292,14 @@
               <tr><td><code>maxCarryForwardDays</code></td><td>number | null</td><td>Ceiling on carried days; <code>null</code> = uncapped.</td></tr>
               <tr><td><code>prorateFirstYear</code></td><td>boolean</td><td>Stored with the type. Only meaningful with <code>LUMP_SUM</code>.</td></tr>
               <tr><td><code>eligibleGender</code></td><td>string | null</td><td>Who may take it: <code>FEMALE</code> or <code>MALE</code> for that gender only, <code>null</code> for everyone. Compared with the gender on the employee's profile (<a href="employees.html">employees.html</a>).</td></tr>
+              <tr><td><code>daysSource</code></td><td>string</td><td><code>YEARLY</code> or <code>EARNED</code>. An <code>EARNED</code> type has no yearly days: its days come from approved requests or an admin (<a href="#earned">Earned leave</a>). The <code>grant*</code> fields below only mean something for <code>EARNED</code>; on a <code>YEARLY</code> type they are <code>null</code> / <code>false</code> / <code>NONE</code>.</td></tr>
+              <tr><td><code>grantDays</code></td><td>number | null</td><td>Days one grant gives. <code>null</code> = the person says how many.</td></tr>
+              <tr><td><code>grantExpiryDays</code></td><td>number | null</td><td>A grant lapses this many days after it was earned. <code>null</code> = never.</td></tr>
+              <tr><td><code>grantLimit</code></td><td>string</td><td>How often one person may be granted days: <code>NONE</code>, <code>PER_YEAR</code> (at most <code>maxGrantsPerYear</code> a calendar year) or <code>ONCE</code> (once in their employment).</td></tr>
+              <tr><td><code>maxGrantsPerYear</code></td><td>number | null</td><td>Set when <code>grantLimit</code> is <code>PER_YEAR</code>.</td></tr>
+              <tr><td><code>grantNeedsAttachment</code></td><td>boolean</td><td>A request for days must carry a supporting document.</td></tr>
+              <tr><td><code>grantAdminOnly</code></td><td>boolean</td><td>Staff can't ask for these days; only an admin adds them.</td></tr>
+              <tr><td><code>grantRule</code></td><td>string</td><td><code>NONE</code> or <code>WORKED_OFF_DAY</code> (replacement leave: the request names a past rest day or public holiday the person worked; one date earns at most one day and can't also be claimed as overtime).</td></tr>
             </tbody>
           </table>
         </div>
@@ -326,6 +342,15 @@
               <tr><td><code>maxCarryForwardDays</code></td><td>number | null</td><td>No</td><td>0 or more. <code>null</code> = no cap.</td></tr>
               <tr><td><code>prorateFirstYear</code></td><td>boolean</td><td>No</td><td>Default <code>false</code>.</td></tr>
               <tr><td><code>eligibleGender</code></td><td>string | null</td><td>No</td><td><code>FEMALE</code> or <code>MALE</code> to limit the type to that gender; <code>null</code> or left out = everyone. Any other value is a <code>400</code>.</td></tr>
+              <tr><td><code>daysSource</code></td><td>string | null</td><td>No</td><td><code>YEARLY</code> or <code>EARNED</code>. Null or left out = <code>YEARLY</code> on create. <strong>Fixed once the type exists:</strong> sending a different value on update is a <code>400</code>; sending none leaves the source and every <code>grant*</code> setting as stored (so a client can rename an earned type without wiping it). An <code>EARNED</code> type must be paid, have <code>defaultDays</code> <code>0</code> (and no non-zero change), no <code>PRO_RATED</code> accrual, carry-forward or first-year proration, and can't use the <code>ANNUAL</code> or unpaid codes.</td></tr>
+              <tr><td><code>grantDays</code></td><td>number | null</td><td>No</td><td>0.5–365 in half days. <code>EARNED</code> only. Null = the person says how many. With <code>grantRule</code> <code>WORKED_OFF_DAY</code> at most <code>1</code>.</td></tr>
+              <tr><td><code>grantExpiryDays</code></td><td>number | null</td><td>No</td><td>1–3650. <code>EARNED</code> only. Null = never lapses.</td></tr>
+              <tr><td><code>grantLimit</code></td><td>string</td><td>No</td><td><code>NONE</code> (default), <code>PER_YEAR</code> or <code>ONCE</code>.</td></tr>
+              <tr><td><code>maxGrantsPerYear</code></td><td>number | null</td><td>When <code>grantLimit</code> is <code>PER_YEAR</code></td><td>1–366.</td></tr>
+              <tr><td><code>grantNeedsAttachment</code></td><td>boolean</td><td>No</td><td>Default <code>false</code>.</td></tr>
+              <tr><td><code>grantAdminOnly</code></td><td>boolean</td><td>No</td><td>Default <code>false</code>.</td></tr>
+              <tr><td><code>grantRule</code></td><td>string</td><td>No</td><td><code>NONE</code> (default) or <code>WORKED_OFF_DAY</code>.</td></tr>
+              <tr><td colspan="4">The <code>grant*</code> settings are stored for <code>EARNED</code> types only; on a <code>YEARLY</code> type they are ignored. Rule breaks are a <code>400</code> <code>{ "message": "…" }</code>, e.g. <code>Earned leave must be paid</code>, <code>Earned leave has no yearly days: its days come from approved requests</code>, <code>Replacement leave gives at most 1 day for each day worked</code>, <code>Enter how many times a year days can be granted</code>, <code>A leave type can't switch between yearly and earned days once it exists. Create a new leave type instead.</code></td></tr>
             </tbody>
           </table>
         </div>
@@ -367,7 +392,9 @@
           <code>false</code>, the carry fields and <code>eligibleGender</code> to <code>null</code> &mdash; so
           omitting <code>eligibleGender</code> lifts a gender restriction, e.g. on
           <code>MATERNITY</code>). Read the type first and send
-          it back with your change. <code>isArchived</code> is not touched — use
+          it back with your change. The exception is <code>daysSource</code>: leave it out and the
+          source and the <code>grant*</code> settings stay as stored; send it and the
+          <code>grant*</code> settings are replaced from the body like the rest. <code>isArchived</code> is not touched — use
           <a href="#archive-leave-type">archive/restore</a>.
         </div>
         <p>
@@ -1263,6 +1290,272 @@
       </section>
     </section>
 
+    <section class="section" id="earned">
+      <h2>Earned leave (replacement leave and the like)</h2>
+      <p>
+        A leave type with <code>daysSource</code> <code>EARNED</code> has no yearly allowance.
+        Its days appear only when granted: a staff member asks (a <em>credit request</em>) and
+        approvers decide, or an admin adds them directly. Each grant is a <em>credit</em> with its
+        own expiry; leave of that type is spent from them, soonest-expiring first. Spending the
+        days is an ordinary <a href="#on-behalf">leave application</a> of the type. Every endpoint
+        here needs the company's Leave module (<code>403</code> otherwise).
+      </p>
+      <div class="callout warn">
+        <strong>A key can't ask or approve.</strong> Asking for and withdrawing days are people-only
+        (see <a href="#people-only">below</a>), and, as with leave, a key is on no approval chain:
+        <code>approve</code> and <code>reject</code> always answer <code>403</code>. Use
+        <a href="#credit-grant">grant</a> to add days, and the read endpoints to see requests and
+        credits. <code>GET /leave/credit-requests</code> (the caller's own) and
+        <code>/leave/credit-requests/team</code> are always empty for a key.
+      </div>
+
+      <h3>The credit request object</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td>string</td><td></td></tr>
+            <tr><td><code>employeeId</code></td><td>string</td><td>The person's user id.</td></tr>
+            <tr><td><code>employeeName</code>, <code>employeeEmail</code></td><td>string | null</td><td></td></tr>
+            <tr><td><code>leaveTypeId</code>, <code>leaveTypeName</code></td><td>string</td><td></td></tr>
+            <tr><td><code>workedDate</code></td><td>string | null</td><td><code>yyyy-MM-dd</code>, the rest day or public holiday worked (replacement leave).</td></tr>
+            <tr><td><code>days</code></td><td>number</td><td>Days asked for.</td></tr>
+            <tr><td><code>grantedDays</code></td><td>number | null</td><td>Days actually granted once approved (may be fewer than asked).</td></tr>
+            <tr><td><code>reason</code>, <code>attachmentName</code>, <code>attachmentUrl</code></td><td>string | null</td><td></td></tr>
+            <tr><td><code>status</code></td><td>string</td><td><code>PENDING</code>, <code>APPROVED</code>, <code>REJECTED</code> or <code>CANCELLED</code>.</td></tr>
+            <tr><td><code>currentStep</code></td><td>number</td><td>Zero-based approval step now waiting.</td></tr>
+            <tr><td><code>reviewNotes</code></td><td>string | null</td><td>Rejection remark.</td></tr>
+            <tr><td><code>decidedAt</code></td><td>string | null</td><td>ISO 8601 UTC.</td></tr>
+            <tr><td><code>createdAt</code></td><td>string</td><td>ISO 8601 UTC.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>The credit object</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code></td><td>string</td><td>The credit id (used by <a href="#credit-revoke">revoke</a>).</td></tr>
+            <tr><td><code>employeeId</code></td><td>string</td><td>User id.</td></tr>
+            <tr><td><code>leaveTypeId</code>, <code>leaveTypeName</code></td><td>string</td><td></td></tr>
+            <tr><td><code>days</code></td><td>number</td><td>Days granted.</td></tr>
+            <tr><td><code>usedDays</code></td><td>number</td><td>Spent by approved leave (<code>0</code> once revoked).</td></tr>
+            <tr><td><code>leftDays</code></td><td>number</td><td>What is left (<code>0</code> once revoked).</td></tr>
+            <tr><td><code>earnedOn</code></td><td>string</td><td><code>yyyy-MM-dd</code>. Expiry counts from here.</td></tr>
+            <tr><td><code>expiresAt</code></td><td>string | null</td><td><code>yyyy-MM-dd</code>; <code>null</code> = never.</td></tr>
+            <tr><td><code>expired</code></td><td>boolean</td><td>The expiry date has passed.</td></tr>
+            <tr><td><code>source</code></td><td>string</td><td><code>REQUEST</code> or <code>ADMIN</code>.</td></tr>
+            <tr><td><code>requestId</code></td><td>string | null</td><td>The credit request behind it.</td></tr>
+            <tr><td><code>grantedByName</code></td><td>string | null</td><td></td></tr>
+            <tr><td><code>note</code></td><td>string | null</td><td>Includes <code>Taken back: …</code> after a revoke.</td></tr>
+            <tr><td><code>revokedAt</code></td><td>string | null</td><td>ISO 8601 UTC; set once taken back.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <section class="endpoint" id="credit-requests-all">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/leave/credit-requests/all</span>
+          <span class="tag scope">leave:read</span>
+        </div>
+        <p>Every credit request in the company, whatever its status.</p>
+        <h3>Response <code>200</code></h3>
+        <p>An array of credit requests.</p>
+<pre><code>curl https://&lt;api-host&gt;/leave/credit-requests/all \
+  -H "Authorization: Bearer wp_live_xxx"</code></pre>
+      </section>
+
+      <section class="endpoint" id="credit-requests-mine">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/leave/credit-requests</span>
+          <span class="tag scope">leave:read</span>
+        </div>
+        <p>The caller's own credit requests. A key is no person, so this is always <code>[]</code>.</p>
+        <h3>Response <code>200</code></h3>
+        <p>An array of credit requests.</p>
+      </section>
+
+      <section class="endpoint" id="credit-requests-team">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/leave/credit-requests/team</span>
+          <span class="tag scope">leave:read</span>
+        </div>
+        <p>Pending credit requests waiting on the caller as approver. Always <code>[]</code> for a key.</p>
+        <h3>Response <code>200</code></h3>
+        <p>An array of credit requests.</p>
+      </section>
+
+      <section class="endpoint" id="credit-approve">
+        <div class="endpoint-head">
+          <span class="method post">POST</span>
+          <span class="path">/leave/credit-requests/{id}/approve</span>
+          <span class="tag scope">leave:write</span>
+        </div>
+        <p>
+          Approve a pending request at the caller's step. Earlier steps just move it up; the last
+          step creates the credit. <strong>A key always gets <code>403</code></strong> (it is on no chain).
+        </p>
+        <h3>Request</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td><code>grantedDays</code></td><td>number | null</td><td>No</td><td>0.5–365, in half days, at most the days asked for. Only the last step may grant fewer; ignored earlier. Null = as asked. The body may be left out.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Response <code>200</code></h3>
+        <p>The credit request (<code>status: "APPROVED"</code> after the last step, otherwise still <code>PENDING</code> with a higher <code>currentStep</code>).</p>
+        <h3>Errors</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Status</th><th>When</th><th>Body</th></tr></thead>
+            <tbody>
+              <tr><td><code>400</code></td><td>Already decided; the worked date's days have lapsed; <code>grantedDays</code> is above the days asked or not a half day; leave type gone</td><td><code>{ "message": "…" }</code></td></tr>
+              <tr><td><code>403</code></td><td>The caller isn't an approver at this step (always, for a key)</td><td><code>{ "message": "You are not authorized to review this step" }</code></td></tr>
+              <tr><td><code>404</code></td><td>No such request</td><td><code>{ "message": "Request not found" }</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+<pre><code>curl -X POST https://&lt;api-host&gt;/leave/credit-requests/lcr_123/approve \
+  -H "Authorization: Bearer wp_live_xxx" \
+  -H "Content-Type: application/json" \
+  -d '{ "grantedDays": 0.5 }'</code></pre>
+      </section>
+
+      <section class="endpoint" id="credit-reject">
+        <div class="endpoint-head">
+          <span class="method post">POST</span>
+          <span class="path">/leave/credit-requests/{id}/reject</span>
+          <span class="tag scope">leave:write</span>
+        </div>
+        <p>Reject a pending request at the caller's step; it becomes <code>REJECTED</code> at once.</p>
+        <h3>Request</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td><code>reviewNotes</code></td><td>string</td><td>No</td><td>Max 1000 chars. Send <code>{}</code> for none.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Response <code>200</code> and errors</h3>
+        <p>The credit request with <code>status: "REJECTED"</code>. Errors as for <a href="#credit-approve">approve</a> (<code>400</code> already decided, <code>403</code> always for a key, <code>404</code>).</p>
+<pre><code>curl -X POST https://&lt;api-host&gt;/leave/credit-requests/lcr_123/reject \
+  -H "Authorization: Bearer wp_live_xxx" \
+  -H "Content-Type: application/json" \
+  -d '{ "reviewNotes": "Date not on the roster" }'</code></pre>
+      </section>
+
+      <section class="endpoint" id="credit-list">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/leave/credits/{employeeId}</span>
+          <span class="tag scope">leave:read</span>
+        </div>
+        <p>One person's granted days and what is left of each, newest <code>earnedOn</code> first, revoked and lapsed ones included. <code>{employeeId}</code> is the <strong>user id</strong>.</p>
+        <h3>Response <code>200</code></h3>
+        <p>An array of credits.</p>
+        <h3>Errors</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Status</th><th>When</th><th>Body</th></tr></thead>
+            <tbody>
+              <tr><td><code>403</code></td><td>The caller may not read this person (not themselves, not an admin or owner, not their supervisor). Not an issue for a key.</td><td>Empty</td></tr>
+              <tr><td><code>404</code></td><td>The id isn't a member of this company</td><td><code>{ "message": "Employee not found." }</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+<pre><code>curl https://&lt;api-host&gt;/leave/credits/emp_123 \
+  -H "Authorization: Bearer wp_live_xxx"</code></pre>
+      </section>
+
+      <section class="endpoint" id="credit-grant">
+        <div class="endpoint-head">
+          <span class="method post">POST</span>
+          <span class="path">/leave/credits/{employeeId}</span>
+          <span class="tag scope">leave:write</span>
+        </div>
+        <p>Add days of an <code>EARNED</code> type to a person directly: no request, no approval. <code>{employeeId}</code> is the <strong>user id</strong>.</p>
+        <h3>Request</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td><code>leaveTypeId</code></td><td>string</td><td>Yes</td><td>Max 40 chars. Must be an unarchived <code>EARNED</code> type.</td></tr>
+              <tr><td><code>days</code></td><td>number</td><td>Yes</td><td>0.5–365, in half days.</td></tr>
+              <tr><td><code>earnedOn</code></td><td>string (date)</td><td>No</td><td>When earned (the date worked, for replacement leave); expiry counts from here. Default today. Not in the future, and not so old it would already have lapsed.</td></tr>
+              <tr><td><code>note</code></td><td>string</td><td>No</td><td>Max 1000 chars.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout warn">
+          This skips the request rules (the per-year or once limit, the worked-off-day check,
+          attachment and admin-only flags). It is audited and notifies the person.
+        </div>
+        <h3>Response <code>200</code></h3>
+        <p>The credit object. Not <code>201</code>.</p>
+        <h3>Errors</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Status</th><th>When</th><th>Body</th></tr></thead>
+            <tbody>
+              <tr><td><code>400</code></td><td>A field is over its limit</td><td><code>{ "errors": { "Field": ["message"] } }</code></td></tr>
+              <tr><td><code>400</code></td><td>Type not found or archived (<code>Leave type not found</code>, <code>Leave type is archived</code>); type has yearly days (<code>… has yearly days. Change their entitlement instead.</code>); not a half day; future or already-lapsed <code>earnedOn</code>; the person is the calling admin's own record (see <a href="employees.html#own-record">own record</a>)</td><td><code>{ "message": "…" }</code></td></tr>
+              <tr><td><code>404</code></td><td>The id isn't a member of this company</td><td><code>{ "message": "Employee not found." }</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+<pre><code>curl -X POST https://&lt;api-host&gt;/leave/credits/emp_123 \
+  -H "Authorization: Bearer wp_live_xxx" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "leaveTypeId": "lt_456",
+    "days": 1,
+    "earnedOn": "2026-12-06",
+    "note": "Worked the Sunday stocktake"
+  }'</code></pre>
+      </section>
+
+      <section class="endpoint" id="credit-revoke">
+        <div class="endpoint-head">
+          <span class="method post">POST</span>
+          <span class="path">/leave/credits/{creditId}/revoke</span>
+          <span class="tag scope">leave:write</span>
+        </div>
+        <p>Take back a grant, only while no leave needs it. <code>{creditId}</code> is the credit <code>id</code>, not a user id.</p>
+        <h3>Request</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
+            <tbody>
+              <tr><td><code>reason</code></td><td>string</td><td>No</td><td>Max 1000 chars; appended to the credit's <code>note</code>. Send <code>{}</code> for none.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Response <code>200</code></h3>
+        <p>The credit, now with <code>revokedAt</code> set and <code>leftDays</code> <code>0</code>.</p>
+        <h3>Errors</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Status</th><th>When</th><th>Body</th></tr></thead>
+            <tbody>
+              <tr><td><code>400</code></td><td>Already taken back (<code>These days were already taken back.</code>); approved or pending leave is booked against them (<code>N day(s) of this are booked as leave. Cancel or change that leave first.</code>); the credit is the calling admin's own record</td><td><code>{ "message": "…" }</code></td></tr>
+              <tr><td><code>404</code></td><td>No such credit</td><td><code>{ "message": "Days not found." }</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+<pre><code>curl -X POST https://&lt;api-host&gt;/leave/credits/lc_123/revoke \
+  -H "Authorization: Bearer wp_live_xxx" \
+  -H "Content-Type: application/json" \
+  -d '{ "reason": "Granted by mistake" }'</code></pre>
+      </section>
+    </section>
+
     <section class="section" id="reports">
       <h2>Reports and exports</h2>
       <p>
@@ -1615,10 +1908,12 @@
         <code>POST /leave</code> (apply), <code>GET /leave/preview-days</code>,
         <code>PUT /leave/{id}</code> (edit your own request),
         <code>POST /leave/{id}/cancel</code>, <code>POST /leave/{id}/cancellation</code>,
-        <code>POST /leave/{id}/cancellation/withdraw</code> and
+        <code>POST /leave/{id}/cancellation/withdraw</code>,
+        <code>POST /leave/credit-requests</code> (ask for <a href="#earned">earned days</a>),
+        <code>POST /leave/credit-requests/{id}/cancel</code> and
         <code>POST /leave/attachments</code> (upload) are for signed-in people only and answer
         <code>403</code> to any key (the <code>{ "error": … }</code> shape on the
-        <a href="index.html#errors">overview</a>, message "This endpoint is not available to API keys."). Apply, preview, edit and upload also need the company's leave policy to be
+        <a href="index.html#errors">overview</a>, message "This endpoint is not available to API keys."). Apply, preview, edit, upload and asking for earned days also need the company's leave policy to be
         switched on for the person.
       </p>
       <p>

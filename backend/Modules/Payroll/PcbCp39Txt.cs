@@ -250,17 +250,55 @@ public static class PcbCp39Txt
     private static string? Validate(
         StatutoryEmployeeRow row, out string taxRef, out string newIc, out string passport)
     {
-        taxRef = StatutoryFileFields.NormaliseTaxRef(row.IncomeTaxNumber);
         newIc = IsMalaysian(row) ? StatutoryFileFields.DigitsOnly(row.IdNumber) : string.Empty;
         passport = IsMalaysian(row)
             ? string.Empty
             : StatutoryFileFields.AlphanumericOnly(row.IdNumber);
 
-        var who = string.IsNullOrWhiteSpace(row.EmployeeCode)
+        var who = Who(row);
+
+        var taxProblem = TaxRefSlot(row, out taxRef);
+        if (StatutoryFileFields.NormaliseTaxRef(row.IncomeTaxNumber).Length == 0)
+            return $"{who} has no income tax number.";
+        if (taxProblem is not null) return taxProblem;
+
+        if (IsMalaysian(row) && newIc.Length == 0) return $"{who} has no IC number.";
+
+        // A new IC is always 12 digits. A shorter one here is a passport with
+        // its letter stripped, which is how a 7-digit "IC" reached LHDN.
+        if (IsMalaysian(row) && newIc.Length != 12)
+        {
+            return $"{who} has a {newIc.Length}-digit IC number ({row.IdNumber}); a Malaysian IC "
+                 + "is 12 digits. If this is a passport, set the ID type to Passport.";
+        }
+
+        if (!IsMalaysian(row) && passport.Length == 0) return $"{who} has no passport number.";
+        if (string.IsNullOrWhiteSpace(row.EmployeeCode))
+        {
+            return $"{row.EmployeeName} has no employee number.";
+        }
+
+        return null;
+    }
+
+    // "Name (EMP-001)", or the name alone when there's no employee number.
+    internal static string Who(StatutoryEmployeeRow row) =>
+        string.IsNullOrWhiteSpace(row.EmployeeCode)
             ? row.EmployeeName
             : $"{row.EmployeeName} ({row.EmployeeCode.Trim()})";
 
-        if (taxRef.Length == 0) return $"{who} has no income tax number.";
+    // The income tax number as the 11-digit slot LHDN's PCB layouts carry —
+    // CP39's positions 2-12, and the bank files' 10-digit reference plus wife
+    // code, which are the same 11 bytes. Null when it fits; otherwise why not.
+    // A missing number comes back as eleven zeros: the caller decides whether
+    // that is allowed (CP39 refuses it before asking; OCBC's file takes it).
+    internal static string? TaxRefSlot(StatutoryEmployeeRow row, out string slot)
+    {
+        var taxRef = StatutoryFileFields.NormaliseTaxRef(row.IncomeTaxNumber);
+        slot = new string('0', TaxRefWidth);
+        if (taxRef.Length == 0) return null;
+
+        var who = Who(row);
 
         // Positions 2-12 are one fixed-width, 11-digit field. An IG number is
         // NOT always 11 digits: when LHDN swapped SG/OG for IG in 2023 it kept
@@ -285,24 +323,7 @@ public static class PcbCp39Txt
                  + "Check it against MyTax.";
         }
 
-        taxRef = taxRef.PadLeft(TaxRefWidth, '0');
-
-        if (IsMalaysian(row) && newIc.Length == 0) return $"{who} has no IC number.";
-
-        // A new IC is always 12 digits. A shorter one here is a passport with
-        // its letter stripped, which is how a 7-digit "IC" reached LHDN.
-        if (IsMalaysian(row) && newIc.Length != 12)
-        {
-            return $"{who} has a {newIc.Length}-digit IC number ({row.IdNumber}); a Malaysian IC "
-                 + "is 12 digits. If this is a passport, set the ID type to Passport.";
-        }
-
-        if (!IsMalaysian(row) && passport.Length == 0) return $"{who} has no passport number.";
-        if (string.IsNullOrWhiteSpace(row.EmployeeCode))
-        {
-            return $"{row.EmployeeName} has no employee number.";
-        }
-
+        slot = taxRef.PadLeft(TaxRefWidth, '0');
         return null;
     }
 
@@ -316,7 +337,7 @@ public static class PcbCp39Txt
     private const int TaxRefWidth = 11;
     private const int MinTaxRefDigits = 9;
 
-    private static bool IsMalaysian(StatutoryEmployeeRow row) =>
+    internal static bool IsMalaysian(StatutoryEmployeeRow row) =>
         row.IdType != Employees.Entities.IdType.PASSPORT
         && (row.HasPr || (row.Nationality ?? string.Empty).ToLowerInvariant() == "malaysian");
 
@@ -324,7 +345,7 @@ public static class PcbCp39Txt
     // number saved with its country code ("+60 88-123 456") drops the 60 for
     // the leading 0. A local Malaysian number always starts 0, so a leading
     // 60 is never part of it.
-    private static string CimbPhone(string? phone)
+    internal static string CimbPhone(string? phone)
     {
         var digits = StatutoryFileFields.DigitsOnly(phone);
         return digits.StartsWith("60", StringComparison.Ordinal) ? "0" + digits[2..] : digits;
@@ -333,7 +354,7 @@ public static class PcbCp39Txt
     // The file is UTF-8 and CIMB counts widths in bytes, so an accented
     // letter ("Chloé") would push the header past 137. Anything outside
     // printable ASCII becomes a space, as in CIMB's salary file.
-    private static string PrintableAscii(string? value) =>
+    internal static string PrintableAscii(string? value) =>
         string.Join(" ", new string((value ?? string.Empty)
                 .Select(c => c is >= ' ' and <= '~' ? c : ' ').ToArray())
             .Split(' ', StringSplitOptions.RemoveEmptyEntries));

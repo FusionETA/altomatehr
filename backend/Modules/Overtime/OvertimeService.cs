@@ -29,6 +29,11 @@ public class OvertimeService : IOvertimeService
 
     private readonly IOvertimeTypeService? _types;
 
+    // Optional so hand-built instances in tests need not supply it; the app
+    // always does. Without it a rest day claimed as replacement leave could
+    // also be claimed as overtime — paid twice.
+    private readonly Leave.ILeaveCreditLookup? _replacementDays;
+
     public OvertimeService(
         IOvertimeRepository requests,
         IOvertimePhotoStorage photos,
@@ -38,8 +43,10 @@ public class OvertimeService : IOvertimeService
         ITeamService teams,
         Xero.IXeroFileReader xero,
         Payroll.IPayrollDraftStaleness? drafts = null,
-        IOvertimeTypeService? types = null)
+        IOvertimeTypeService? types = null,
+        Leave.ILeaveCreditLookup? replacementDays = null)
     {
+        _replacementDays = replacementDays;
         _types = types;
         _drafts = drafts;
         _requests = requests;
@@ -156,6 +163,14 @@ public class OvertimeService : IOvertimeService
         var requestedMinutes = (int)Math.Round((endAt - startAt).TotalMinutes);
         if (requestedMinutes <= 0)
             return new OvertimeSubmitResult(false, null, "Overtime duration must be greater than zero.");
+
+        // A rest day or public holiday already claimed as replacement leave
+        // earns time off instead of pay — the two can't both be claimed.
+        if (_replacementDays is not null
+            && await _replacementDays.IsWorkedDateClaimedAsync(employeeId, dto.WorkDate.Value.Date))
+            return new OvertimeSubmitResult(false, null,
+                $"You've asked for replacement leave for {dto.WorkDate.Value:d MMM yyyy}. "
+                + "A day worked earns replacement leave or is paid as overtime, not both.");
 
         // The project decides which team approves this request — the router
         // looks the chain up by (employee, project) — and which site the hours

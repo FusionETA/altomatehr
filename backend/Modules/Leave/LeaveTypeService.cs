@@ -75,7 +75,7 @@ public class LeaveTypeService : ILeaveTypeService
 
     public async Task<LeaveTypeSaveResult> CreateAsync(SaveLeaveTypeDto dto)
     {
-        if (Validate(dto) is { } invalid)
+        if (Validate(dto, dto.DaysSource ?? LeaveDaysSource.YEARLY) is { } invalid)
             return new LeaveTypeSaveResult(false, null, invalid);
 
         var code = dto.Code.Trim();
@@ -98,9 +98,11 @@ public class LeaveTypeService : ILeaveTypeService
             MaxCarryForwardDays = dto.MaxCarryForwardDays,
             ProrateFirstYear = dto.ProrateFirstYear,
             EligibleGender = dto.EligibleGender,
+            DaysSource = dto.DaysSource ?? LeaveDaysSource.YEARLY,
             CreatedAt = now,
             UpdatedAt = now,
         };
+        ApplyGrantSettings(type, dto);
         await _repo.AddAsync(type);
         if (dto.DefaultDaysChanges is { Count: > 0 } changes)
             await _repo.ReplaceDaysChangesAsync(type, ToEntities(changes, [], now));
@@ -113,8 +115,13 @@ public class LeaveTypeService : ILeaveTypeService
         if (type is null)
             return new LeaveTypeSaveResult(false, null, null);   // → 404 in the controller
 
-        if (Validate(dto) is { } invalid)
+        if (Validate(dto, dto.DaysSource ?? type.DaysSource) is { } invalid)
             return new LeaveTypeSaveResult(false, null, invalid);
+
+        if (dto.DaysSource is { } source && source != type.DaysSource)
+            return new LeaveTypeSaveResult(false, null,
+                "A leave type can't switch between yearly and earned days once it exists. "
+                + "Create a new leave type instead.");
 
         var code = dto.Code.Trim();
         var clash = await _repo.GetByCodeAsync(code);
@@ -143,6 +150,8 @@ public class LeaveTypeService : ILeaveTypeService
         type.MaxCarryForwardDays = dto.MaxCarryForwardDays;
         type.ProrateFirstYear = dto.ProrateFirstYear;
         type.EligibleGender = dto.EligibleGender;
+        // Sent without a source: the grant settings stay as stored.
+        if (dto.DaysSource is not null) ApplyGrantSettings(type, dto);
         type.UpdatedAt = DateTime.UtcNow;
         await _repo.UpdateAsync(type);
         // Null = the caller said nothing about them: left as they are.
@@ -173,7 +182,7 @@ public class LeaveTypeService : ILeaveTypeService
     private static bool IsAnnualCode(string? code) =>
         (code ?? string.Empty).Trim().ToUpperInvariant() == LeaveDefaults.AnnualCode;
 
-    private static string? Validate(SaveLeaveTypeDto dto)
+    private static string? Validate(SaveLeaveTypeDto dto, LeaveDaysSource source)
     {
         if (string.IsNullOrWhiteSpace(dto.Code)) return "Code is required";
         if (string.IsNullOrWhiteSpace(dto.Name)) return "Name is required";
@@ -200,7 +209,44 @@ public class LeaveTypeService : ILeaveTypeService
 
         if (dto.MaxCarryForwardDays is < 0) return "Max carry-forward days cannot be negative";
 
+        if (source == LeaveDaysSource.EARNED && EarnedProblem(dto) is { } earned)
+            return earned;
+
         return null;
+    }
+
+    // The rules for a type whose days are earned by request.
+    private static string? EarnedProblem(SaveLeaveTypeDto dto)
+    {
+        if (IsAnnualCode(dto.Code) || IsProtected(dto.Code))
+            return "Annual and unpaid leave can't have earned days";
+        if (!dto.Paid)
+            return "Earned leave must be paid";
+        if (dto.DefaultDays != 0 || dto.DefaultDaysChanges?.Any(c => c.DefaultDays != 0) == true)
+            return "Earned leave has no yearly days: its days come from approved requests";
+        if (dto.AccrualMethod == LeaveAccrualMethod.PRO_RATED || dto.CarryForward || dto.ProrateFirstYear)
+            return "Earned leave can't accrue, carry forward or be prorated";
+        if (dto.GrantDays is { } days && (days <= 0 || Math.Abs(days * 2 - Math.Round(days * 2)) > 1e-9))
+            return "Days per grant must be in half days (0.5, 1, 1.5 …)";
+        if (dto.GrantRule == LeaveGrantRule.WORKED_OFF_DAY && dto.GrantDays is > 1)
+            return "Replacement leave gives at most 1 day for each day worked";
+        if (dto.GrantLimit == LeaveGrantLimit.PER_YEAR && dto.MaxGrantsPerYear is null or < 1)
+            return "Enter how many times a year days can be granted";
+        return null;
+    }
+
+    // Grant settings are stored for EARNED types only; a YEARLY type keeps the
+    // defaults, so nothing reads a stray value off it.
+    private static void ApplyGrantSettings(LeaveType type, SaveLeaveTypeDto dto)
+    {
+        var earned = type.DaysSource == LeaveDaysSource.EARNED;
+        type.GrantDays = earned ? dto.GrantDays : null;
+        type.GrantExpiryDays = earned ? dto.GrantExpiryDays : null;
+        type.GrantLimit = earned ? dto.GrantLimit : LeaveGrantLimit.NONE;
+        type.MaxGrantsPerYear = earned && dto.GrantLimit == LeaveGrantLimit.PER_YEAR ? dto.MaxGrantsPerYear : null;
+        type.GrantNeedsAttachment = earned && dto.GrantNeedsAttachment;
+        type.GrantAdminOnly = earned && dto.GrantAdminOnly;
+        type.GrantRule = earned ? dto.GrantRule : LeaveGrantRule.NONE;
     }
 
     // The dated-change rules (LeaveDaysSchedule.ChangesProblem) against what is
@@ -268,5 +314,13 @@ public class LeaveTypeService : ILeaveTypeService
         MaxCarryForwardDays = t.MaxCarryForwardDays,
         ProrateFirstYear = t.ProrateFirstYear,
         EligibleGender = t.EligibleGender,
+        DaysSource = t.DaysSource,
+        GrantDays = t.GrantDays,
+        GrantExpiryDays = t.GrantExpiryDays,
+        GrantLimit = t.GrantLimit,
+        MaxGrantsPerYear = t.MaxGrantsPerYear,
+        GrantNeedsAttachment = t.GrantNeedsAttachment,
+        GrantAdminOnly = t.GrantAdminOnly,
+        GrantRule = t.GrantRule,
     };
 }

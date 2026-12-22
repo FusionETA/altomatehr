@@ -141,6 +141,15 @@ public interface IStatutoryFileService
     // `Skipped`; with neither it is a refusal.
     Task<PayrollBundleResult> RenderLineReportsZipAsync(string runId);
 
+    // OCBC Velocity statutory payment file — EPF, SOCSO, EIS or PCB paid from
+    // the company's OCBC account (PayrollStatutoryOcbc). Approved runs only,
+    // and only for a company whose payroll bank is OCBC. `debitDate` null
+    // means the 15th of the month after the run's, or the Friday before.
+    // (Default keeps hand-written test doubles compiling.)
+    Task<StatutoryFileResult> RenderOcbcStatutoryAsync(
+        string runId, OcbcStatutoryFile file, DateTime? debitDate, string? tapeId, bool testFile) =>
+        Task.FromResult(StatutoryFileResult.Refused("Not available."));
+
     Task<StatutoryFileResult> RenderBankFileAsync(
         string runId,
         DateTime? paymentDate,
