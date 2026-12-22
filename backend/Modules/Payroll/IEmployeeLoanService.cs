@@ -26,6 +26,12 @@ public interface IEmployeeLoanService
     Task<EmployeeLoanDto?> PauseAsync(string id, PauseLoanDto dto);
     Task<EmployeeLoanDto?> ResumeAsync(string id, ResumeLoanDto dto);
 
+    // Money repaid outside payroll. Refused when it is more than payroll has
+    // left to collect after the filed months. Null when the loan (or the
+    // repayment) does not exist.
+    Task<EmployeeLoanDto?> AddRepaymentAsync(string id, SaveLoanRepaymentDto dto);
+    Task<EmployeeLoanDto?> RemoveRepaymentAsync(string id, string repaymentId);
+
     // False when it does not exist. A loan that has started repaying is
     // cancelled rather than deleted — deleting it would erase the explanation
     // for deductions already taken.
@@ -33,5 +39,12 @@ public interface IEmployeeLoanService
 
     // What each employee owes this period. Keyed by employee profile id; one
     // query for the whole run.
-    Task<IReadOnlyDictionary<string, decimal>> GetRepaymentsForPeriodAsync(int year, int month);
+    Task<IReadOnlyDictionary<string, LoanRepaymentsDue>> GetRepaymentsForPeriodAsync(int year, int month);
+}
+
+// One person's month: loans and advances apart, because each is its own line
+// on the payslip and its own account in Xero.
+public sealed record LoanRepaymentsDue(decimal Loans, decimal Advances)
+{
+    public decimal Total => Loans + Advances;
 }

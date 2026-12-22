@@ -70,6 +70,9 @@ public static class AuditActions
     public const string PayrollLoanSkip = "payroll.loan.skip";
     public const string PayrollLoanPause = "payroll.loan.pause";
     public const string PayrollLoanResume = "payroll.loan.resume";
+    // Money repaid outside payroll (cash, transfer), recorded or taken back out.
+    public const string PayrollLoanRepaymentAdd = "payroll.loan.repayment.add";
+    public const string PayrollLoanRepaymentRemove = "payroll.loan.repayment.remove";
 
     // A salary change is read back by LHDN, by an IR dispute, and by a
     // retrenchment payout turning on "last drawn salary".

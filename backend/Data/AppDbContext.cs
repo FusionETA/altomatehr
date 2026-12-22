@@ -114,6 +114,7 @@ public partial class AppDbContext : DbContext
     public DbSet<EmployeeTransfer> EmployeeTransfers => Set<EmployeeTransfer>();
     public DbSet<EmploymentPeriod> EmploymentPeriods => Set<EmploymentPeriod>();
     public DbSet<EmployeeLoan> EmployeeLoans => Set<EmployeeLoan>();
+    public DbSet<EmployeeLoanRepayment> EmployeeLoanRepayments => Set<EmployeeLoanRepayment>();
     public DbSet<SalaryChange> SalaryChanges => Set<SalaryChange>();
     public DbSet<PayrollPortalCredential> PayrollPortalCredentials => Set<PayrollPortalCredential>();
     public DbSet<PayrollSettings> PayrollSettings => Set<PayrollSettings>();
@@ -384,6 +385,13 @@ public partial class AppDbContext : DbContext
         loan.HasIndex(l => l.EmployeeProfileId);
         loan.Property(l => l.Mode).HasConversion<string>().HasMaxLength(20);
         loan.Property(l => l.Status).HasConversion<string>().HasMaxLength(20);
+        // A database default, so loans recorded before the type existed read
+        // as loans.
+        loan.Property(l => l.Type).HasConversion<string>().HasMaxLength(20)
+            .HasDefaultValue(EmployeeLoanType.LOAN);
+        loan.HasMany(l => l.OutsideRepayments).WithOne()
+            .HasForeignKey(r => r.EmployeeLoanId)
+            .OnDelete(DeleteBehavior.Cascade);
 
         var payrollSettings = modelBuilder.Entity<PayrollSettings>();
         payrollSettings.HasIndex(s => s.OrganizationId).IsUnique();
@@ -614,6 +622,8 @@ public partial class AppDbContext : DbContext
         modelBuilder.Entity<EmployeeLoan>().HasQueryFilter(
             l => (_currentUser.OrganizationId == null || l.OrganizationId == _currentUser.OrganizationId)
                  && (_scope.ProfileIds == null || _scope.ProfileIds.Contains(l.EmployeeProfileId)));
+        modelBuilder.Entity<EmployeeLoanRepayment>().HasQueryFilter(
+            r => _currentUser.OrganizationId == null || r.OrganizationId == _currentUser.OrganizationId);
         modelBuilder.Entity<SalaryChange>().HasQueryFilter(
             c => (_currentUser.OrganizationId == null || c.OrganizationId == _currentUser.OrganizationId)
                  && (_scope.ProfileIds == null || _scope.ProfileIds.Contains(c.EmployeeProfileId)));

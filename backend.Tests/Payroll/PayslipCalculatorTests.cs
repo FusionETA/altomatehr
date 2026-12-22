@@ -199,6 +199,8 @@ public class PayslipCalculatorTests
             "deduct_tp1_sports_equipment", "deduct_tp1_other",
             // Not v1: last year's employer-paid PCB, a stated yearly total.
             "bik_tax_borne_by_employer",
+            // Not v1: an advance paid outside payroll, repaid like a loan.
+            "deduct_advance_repayment",
         ];
 
         var unprorated = PayrollAdjustmentCategories.All.Values.Where(c => c.SkipProration).Select(c => c.Code).ToHashSet();

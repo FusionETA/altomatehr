@@ -207,4 +207,38 @@ public class PayrollJournalWithheldTests
         Assert.False(result.Ok);
         Assert.Contains("Zakat payable", result.Error);
     }
+
+    // ---- Loans and advances in their own accounts ----
+
+    [Fact]
+    public void A_loan_and_an_advance_each_credit_their_own_account()
+    {
+        var input = Input(Row(
+            [Item(DeductLoanRepayment, 300m), Item(DeductAdvanceRepayment, 200m), Item(DeductMiscellaneous, 40m)],
+            takenFromPay: 540m));
+        input = input with
+        {
+            Mapping = input.Mapping with
+            {
+                DeductionAccounts = new Dictionary<string, string?>
+                {
+                    [DeductLoanRepayment] = "acct-loans",
+                    [DeductAdvanceRepayment] = "acct-advances",
+                },
+            },
+            AccountCodeById = new Dictionary<string, string>(input.AccountCodeById)
+            {
+                ["acct-loans"] = "LOANS",
+                ["acct-advances"] = "ADVANCES",
+            },
+        };
+
+        var result = PayrollJournal.Build(input);
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(-300m, Posted(result, "LOANS"));
+        Assert.Equal(-200m, Posted(result, "ADVANCES"));
+        Assert.Equal(-40m, Posted(result, Deductions));
+        Assert.Equal(0m, result.Balance);
+    }
 }

@@ -263,16 +263,16 @@ export function PayrollOverview({
         <ul className="grid gap-3 sm:grid-cols-3">
           <Shortcut
             icon={HandCoins}
-            title="Loans"
+            title="Loans & advances"
             detail={
               // Support view gets every amount as 0, so count the loans instead.
               supportView
                 ? openLoans.length > 0
-                  ? `${openLoans.length} open loan${openLoans.length === 1 ? "" : "s"}, amounts hidden`
-                  : "No loans outstanding"
+                  ? `${openLoans.length} open record${openLoans.length === 1 ? "" : "s"}, amounts hidden`
+                  : "Nothing outstanding"
                 : outstanding > 0
                   ? `RM ${rm(outstanding)} still to repay`
-                  : "No loans outstanding"
+                  : "Nothing outstanding"
             }
             onClick={() => onGo("loans")}
           />

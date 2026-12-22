@@ -162,6 +162,7 @@ public static class PayrollAdjustmentCategories
     public const string DeductSalaryAdjustment = "deduct_salary_adjustment";
     public const string DeductAdvance = "deduct_advance";
     public const string DeductLoanRepayment = "deduct_loan_repayment";
+    public const string DeductAdvanceRepayment = "deduct_advance_repayment";
     public const string DeductMiscellaneous = "deduct_miscellaneous";
     public const string DeductCp38 = "deduct_cp38";
     public const string DeductAdditionalPcb = "deduct_additional_pcb";
@@ -640,8 +641,8 @@ public static class PayrollAdjustmentCategories
             // As in v1, it comes off the displayed GROSS, not only take-home,
             // so gross, statutory, cost and net all show the reduced wage —
             // behaviourally the same as Salary Adjustment. An advance paid
-            // OUTSIDE payroll (never taxed) belongs in Miscellaneous instead,
-            // so statutory stays on the full salary.
+            // OUTSIDE payroll (never taxed) belongs in Salary Advance
+            // Repayment instead, so statutory stays on the full salary.
             new PayrollAdjustmentCategoryMeta
             {
                 Code = DeductAdvance,
@@ -657,6 +658,20 @@ public static class PayrollAdjustmentCategories
             {
                 Code = DeductLoanRepayment,
                 Label = "Loan Repayment",
+                Kind = PayslipLineKind.DEDUCTION,
+                RetainedByEmployer = true,
+                SubjectToEpf = false, SubjectToSocso = false, SubjectToEis = false,
+                SubjectToPcb = false, SubjectToHrdf = false,
+                SkipProration = true,
+            },
+
+            // An advance paid OUTSIDE payroll, being repaid. Same flags as a
+            // loan: the wage was earned in full, so every contribution stays on
+            // it and only net pay falls. Not DeductAdvance above.
+            new PayrollAdjustmentCategoryMeta
+            {
+                Code = DeductAdvanceRepayment,
+                Label = "Salary Advance Repayment",
                 Kind = PayslipLineKind.DEDUCTION,
                 RetainedByEmployer = true,
                 SubjectToEpf = false, SubjectToSocso = false, SubjectToEis = false,

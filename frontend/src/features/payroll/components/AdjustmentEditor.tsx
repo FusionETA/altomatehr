@@ -692,7 +692,7 @@ export function AdjustmentEditor({
             {/* ── Loans, for information ─────────────────────────────── */}
             {context.loanInstallments.length > 0 ? (
               <Block
-                title="Loan repayments"
+                title="Loan and advance repayments"
                 hint="Deducted automatically from this month. Edited on the Loans tab, not here."
               >
                 <ul className="space-y-1 text-sm">

@@ -60,7 +60,7 @@ function AdminPayrollContent({
         items={[
           { id: "overview", label: "Overview" },
           { id: "runs", label: "Payroll runs", badge: awaitingApproval },
-          { id: "loans", label: "Loans" },
+          { id: "loans", label: "Loans & advances" },
           { id: "annual", label: "Annual forms" },
           { id: "settings", label: "Settings" },
         ]}
