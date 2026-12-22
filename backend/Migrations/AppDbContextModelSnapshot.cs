@@ -3036,6 +3036,9 @@ namespace AltomateHR.Api.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("varchar(40)");
 
+                    b.Property<DateOnly?>("PaidOutOn")
+                        .HasColumnType("date");
+
                     b.Property<int?>("PausedFromMonth")
                         .HasColumnType("int");
 
@@ -3060,6 +3063,13 @@ namespace AltomateHR.Api.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("varchar(20)");
 
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("LOAN");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -3070,6 +3080,48 @@ namespace AltomateHR.Api.Migrations
                     b.HasIndex("OrganizationId", "Status");
 
                     b.ToTable("EmployeeLoans");
+                });
+
+            modelBuilder.Entity("AltomateHR.Api.Modules.Payroll.Entities.EmployeeLoanRepayment", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("EmployeeLoanId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("OrganizationId")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ScheduleAfterJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("ScheduleBeforeJson")
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EmployeeLoanId");
+
+                    b.ToTable("EmployeeLoanRepayments");
                 });
 
             modelBuilder.Entity("AltomateHR.Api.Modules.Payroll.Entities.PayrollCompanyInfo", b =>
@@ -5343,9 +5395,23 @@ namespace AltomateHR.Api.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("AltomateHR.Api.Modules.Payroll.Entities.EmployeeLoanRepayment", b =>
+                {
+                    b.HasOne("AltomateHR.Api.Modules.Payroll.Entities.EmployeeLoan", null)
+                        .WithMany("OutsideRepayments")
+                        .HasForeignKey("EmployeeLoanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("AltomateHR.Api.Modules.Leave.Entities.LeaveType", b =>
                 {
                     b.Navigation("DaysChanges");
+                });
+
+            modelBuilder.Entity("AltomateHR.Api.Modules.Payroll.Entities.EmployeeLoan", b =>
+                {
+                    b.Navigation("OutsideRepayments");
                 });
 #pragma warning restore 612, 618
         }

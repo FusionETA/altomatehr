@@ -860,6 +860,9 @@ Four things have to be right for it to balance, each of which is its own test:
 - **CP38 and zakat settle into the PCB payable.** They are withheld alongside
   PCB and remitted with it; leaving them out puts the journal out by exactly
   their total.
+  Zakat can have its own optional "Zakat payable" account (`accrualZakat`):
+  it goes to the zakat centre, not LHDN, so with that set PCB payable is
+  exactly what LHDN is owed. Unset, zakat stays inside PCB payable.
 - **SKBBK settles into the SOCSO payable** — one PERKESO liability, not two.
 
 If the payslips and this arithmetic ever disagree by more than a sen, the

@@ -90,13 +90,13 @@ public interface IPayslipRepository
     Task<IReadOnlyDictionary<string, PayrollYtdTotals>> GetYtdByEmployeeInOrgAsync(
         string organizationId, int year, int? beforeMonth = null);
 
-    // Each person's months that sit in a SUBMITTED or PENDING_APPROVAL run,
+    // Each month a person has a payslip in, with its run's status,
     // optionally for one person. What a loan's "paid" and "locked" months
     // are read from: the borrower's own payslip, not just "the month has a
     // run" — once a month can hold several runs, another group's approved run
     // says nothing about this borrower. (Default keeps test doubles compiling.)
-    Task<IReadOnlyList<PayslipFiledPeriod>> GetFiledPeriodsAsync(string? employeeProfileId = null) =>
-        Task.FromResult<IReadOnlyList<PayslipFiledPeriod>>([]);
+    Task<IReadOnlyList<PayslipRunPeriod>> GetRunPeriodsAsync(string? employeeProfileId = null) =>
+        Task.FromResult<IReadOnlyList<PayslipRunPeriod>>([]);
 }
 
-public sealed record PayslipFiledPeriod(string EmployeeProfileId, int Year, int Month, PayrollRunStatus Status);
+public sealed record PayslipRunPeriod(string EmployeeProfileId, int Year, int Month, PayrollRunStatus Status);

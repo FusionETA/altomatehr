@@ -1,4 +1,4 @@
-import type { LoanStatus, PayrollRunStatus, PayrollRunSource } from "../api";
+import type { LoanStatus, LoanType, PayrollRunStatus, PayrollRunSource } from "../api";
 import { HIDDEN_FIGURE, payrollFiguresHidden } from "@/features/payroll-vault/lib/support-view";
 
 // How payroll money and status are spelled on screen.
@@ -123,6 +123,9 @@ export const loanStatusLabels: Record<LoanStatus, string> = {
   CANCELLED: "Cancelled",
   PAUSED: "Paused",
 };
+
+export const loanTypeLabels: Record<LoanType, string> = { LOAN: "Loan", ADVANCE: "Advance" };
+export const loanTypeNoun: Record<LoanType, string> = { LOAN: "loan", ADVANCE: "advance" };
 
 export const loanStatusTone: Record<LoanStatus, string> = {
   ACTIVE: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400",

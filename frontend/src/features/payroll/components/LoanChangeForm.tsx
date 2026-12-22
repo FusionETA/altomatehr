@@ -8,7 +8,7 @@ import {
   type EmployeeLoan,
   type ReplanLoan,
 } from "../api";
-import { MONTHS, periodLabel, rm } from "../lib/payroll-format";
+import { MONTHS, loanTypeNoun, periodLabel, rm } from "../lib/payroll-format";
 import { PayrollSelect } from "./PayrollSelect";
 import { BUTTON, BUTTON_GHOST, CARD, HINT, INPUT, LABEL, NOTE_PANEL } from "../lib/ui";
 
@@ -43,7 +43,7 @@ export function LoanChangeForm({
 
   const firstEditable: Period = { year: loan.firstEditableYear, month: loan.firstEditableMonth };
   const title =
-    kind === "replan" ? "Re-plan loan" : kind === "pause" ? "Pause loan" : "Resume loan";
+    `${kind === "replan" ? "Re-plan" : kind === "pause" ? "Pause" : "Resume"} ${loanTypeNoun[loan.type]}`;
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);
@@ -67,7 +67,7 @@ export function LoanChangeForm({
           {title} · {loan.employeeName}
         </h2>
         <p className={HINT}>
-          RM {rm(loan.principalAmount)} lent · RM {rm(loan.remainingAmount)} outstanding. Months
+          RM {rm(loan.principalAmount)} paid out · RM {rm(loan.remainingAmount)} outstanding. Months
           already submitted or awaiting approval stay exactly as they are.
         </p>
       </header>
@@ -84,7 +84,7 @@ export function LoanChangeForm({
 
       <div className="mt-4">
         <button type="button" className={BUTTON_GHOST} onClick={onCancel}>
-          Back to loans
+          Back to loans and advances
         </button>
       </div>
     </section>

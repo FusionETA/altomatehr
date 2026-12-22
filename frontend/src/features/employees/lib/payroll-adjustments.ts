@@ -60,6 +60,7 @@ export const DEDUCTION_CATEGORIES: AdjustmentCategory[] = [
   { code: "deduct_advance", label: "Advance Deduction", group: "Deductions" },
   { code: "deduct_miscellaneous", label: "Miscellaneous / Other Deduction", group: "Deductions" },
   { code: "deduct_loan_repayment", label: "Loan Repayment", group: "Deductions" },
+  { code: "deduct_advance_repayment", label: "Salary Advance Repayment", group: "Deductions" },
   { code: "deduct_cp38", label: "CP38 Arrears (LHDN Order)", group: "Deductions" },
   { code: "deduct_additional_pcb", label: "Additional PCB", group: "Deductions" },
   { code: "deduct_zakat", label: "Zakat — via salary deduction (PZB)", group: "Deductions" },

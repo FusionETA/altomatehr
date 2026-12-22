@@ -5,10 +5,11 @@ import {
   updateEmployeeLoan,
   type EmployeeLoan,
   type LoanRepaymentMode,
+  type LoanType,
   type PayrollEmployee,
   type SaveEmployeeLoan,
 } from "../api";
-import { MONTHS } from "../lib/payroll-format";
+import { MONTHS, loanTypeNoun } from "../lib/payroll-format";
 import { PayrollSelect } from "./PayrollSelect";
 import { BUTTON, BUTTON_GHOST, CARD, HINT, INPUT, LABEL, WARN_PANEL } from "../lib/ui";
 
@@ -36,6 +37,8 @@ export function LoanForm({
       employees.find((employee) => employee.hasPayrollProfile)?.employeeProfileId ??
       "",
   );
+  const [type, setType] = useState<LoanType>(existing?.type ?? "LOAN");
+  const [paidOutOn, setPaidOutOn] = useState(existing?.paidOutOn ?? "");
   const [principal, setPrincipal] = useState(String(existing?.principalAmount ?? ""));
   const [mode, setMode] = useState<LoanRepaymentMode>(existing?.mode ?? "FIXED");
   const [count, setCount] = useState(String(existing?.installmentCount ?? 12));
@@ -59,6 +62,8 @@ export function LoanForm({
 
     const body: SaveEmployeeLoan = {
       employeeProfileId,
+      type,
+      paidOutOn: paidOutOn || null,
       principalAmount: Number(principal),
       mode,
       // The server reads whichever one the mode names and works out the
@@ -91,7 +96,7 @@ export function LoanForm({
     <section className={CARD}>
       <header className="mb-4">
         <h2 className="text-base font-semibold text-foreground">
-          {existing ? "Edit loan" : "Record a loan or advance"}
+          {existing ? `Edit ${loanTypeNoun[existing.type]}` : "Record a loan or advance"}
         </h2>
         <p className={HINT}>
           Deducted from each month's pay automatically, from the starting period onwards. An
@@ -101,7 +106,7 @@ export function LoanForm({
 
       {locked ? (
         <div className={`${WARN_PANEL} mb-4`}>
-          Repayments have already been taken on this loan, so the amount lent and the months
+          Repayments have already been taken on this loan, so the amount paid out and the months
           already filed are fixed. Use Re-plan on the loans list to change what is still owed,
           or Pause to skip months.
         </div>
@@ -134,8 +139,43 @@ export function LoanForm({
           </div>
 
           <div>
+            <label className={LABEL} htmlFor="loanType">
+              Type
+            </label>
+            <PayrollSelect
+              id="loanType"
+              value={type}
+              disabled={locked}
+              onChange={(next) => next && setType(next as LoanType)}
+              options={[
+                { value: "LOAN", label: "Staff loan" },
+                { value: "ADVANCE", label: "Salary advance" },
+              ]}
+            />
+            <p className={HINT}>
+              Each shows under its own name on the payslip. Both come off take-home pay only; EPF,
+              SOCSO, EIS and PCB don't change.
+            </p>
+          </div>
+
+          <div>
+            <label className={LABEL} htmlFor="loanPaidOutOn">
+              Date paid out
+            </label>
+            <input
+              id="loanPaidOutOn"
+              type="date"
+              className={INPUT}
+              value={paidOutOn}
+              disabled={locked}
+              onChange={(e) => setPaidOutOn(e.target.value)}
+            />
+            <p className={HINT}>Optional. The day the employee received the money.</p>
+          </div>
+
+          <div>
             <label className={LABEL} htmlFor="loanPrincipal">
-              Amount lent (RM)
+              Amount paid out (RM)
             </label>
             <input
               id="loanPrincipal"
@@ -166,7 +206,7 @@ export function LoanForm({
             />
             <p className={HINT}>
               Either way the last installment takes up the rounding, so the total repaid is
-              exactly the amount lent.
+              exactly the amount paid out.
             </p>
           </div>
 
@@ -234,6 +274,10 @@ export function LoanForm({
                 />
               </div>
             </div>
+            <p className={HINT}>
+              Months already approved for this employee count as repaid. If nothing was deducted in
+              them, start from the next month.
+            </p>
           </div>
 
           <div>
@@ -257,7 +301,7 @@ export function LoanForm({
         <div className="flex flex-wrap gap-3">
           <button type="submit" className={BUTTON} disabled={busy || employees.length === 0}>
             {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : null}
-            {existing ? "Save changes" : "Record loan"}
+            {existing ? "Save changes" : `Record ${loanTypeNoun[type]}`}
           </button>
           <button type="button" className={BUTTON_GHOST} onClick={onCancel}>
             Cancel

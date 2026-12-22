@@ -33,6 +33,9 @@ Shots land in `.out/shots/<admin|employee>/<name>.png`, named as in
 `user-guide/shots/`. Look at each one before copying it across. A failed
 step leaves `.out/shots/debug-<name>.png`.
 
+Ports taken by another worktree? Run a second local demo stack on free ports and
+point the scripts at it with `GUIDE_API` (backend) and `GUIDE_FRONT` (frontend).
+
 ## What the seed doesn't have
 
 Most screens work from the seed plus a `setup.mjs` step. Payroll screens don't:

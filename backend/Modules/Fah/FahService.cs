@@ -51,6 +51,8 @@ public partial class FahService : IFahService
         - An approved payroll run's payslips stay hidden from employees until the admin presses
           "Release payslips to employees" on that run in Payroll (usually after downloading and
           checking them). Emailing payslips waits for that too.
+        - Staff loans, salary advances and repayments made outside payroll are recorded in
+          Payroll → Loans & advances.
         - One person's approved payslips for a year, as a ZIP: Company/User → Manage User, open
           the person, Documents, "Payslips for the year" card. It needs the Payroll module and
           an unlocked vault.

@@ -392,10 +392,33 @@ change below keeps money tied to its month.
   skip or pause never drags an earlier one along. A trailing RM 0 is invalid.
 - **PAUSED deducts nothing from `PausedFrom`**, and months under it are never
   "paid" whatever run exists. Resume writes the paused months in as RM 0 (the
-  same `InsertSkipped`); cancelling a paused loan does the same for the paused
-  months already filed, or they would read back as repaid.
+  same `InsertSkipped`).
+- **Every change starts from `PayrollLoans.Settled`**, never `ResolveSchedule`:
+  it writes RM 0 into months that passed without collecting — filed under a
+  pause or cancellation, or no payslip for the borrower (not even a draft one)
+  though a later month is filed — and moves that money later, so it can still
+  be planned or repaid. A month back in DRAFT keeps its installment: December
+  can be reverted while January stays filed.
 - **Warnings are advisory**: repayments past the leaving date, and a month
   where the person's loans together exceed half the monthly salary.
+- **CANCELLED stops at a month too** (`PausedFrom`, the first unfiled one), so
+  months filed afterwards never read as repaid. Months BEFORE it still deduct:
+  one can be sent back and re-run, and must come out the same. Reactivating
+  writes the stopped months in as RM 0, like Resume.
+- **LOAN or ADVANCE** (`EmployeeLoan.Type`). Same schedule rules; the type picks
+  the payslip line — `deduct_loan_repayment` or `deduct_advance_repayment` —
+  and so the Xero account (`DeductionAccounts[category]`, else the Deductions
+  slot). Both come off net pay only. `deduct_advance` is NOT this: it cuts
+  gross and every wage base, for an advance that was itself paid through payroll.
+- **Repaid outside payroll** (`EmployeeLoanRepayment`: cash, transfer) is the
+  only repayment that is stored. The schedule adds up to
+  `PayrollBalance` = principal − those, never the bare principal. Recording one
+  takes it off the END of the plan (`TakeOffEnd`), never a locked month, and at
+  most `RemainingToPlan`. Removing it restores the exact earlier plan if
+  nothing changed since (`RestorePlan`), else adds to the end (`AddToEnd`).
+  `AnyOrderOfChanges_KeepsTheBalanceTrue` checks all of this against what was
+  really deducted — extend it when adding a loan action. Always load a
+  loan with its `OutsideRepayments`, or its balance reads too high.
 - **A loan needs a real EmployeeProfile.** The payroll roster lists members
   without one under a stand-in id no payslip carries; `CreateAsync` refuses.
 

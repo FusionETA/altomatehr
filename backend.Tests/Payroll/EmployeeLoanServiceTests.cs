@@ -272,7 +272,7 @@ public class EmployeeLoanServiceTests : IDisposable
 
         var due = await _service.GetRepaymentsForPeriodAsync(2026, 1);
 
-        Assert.Equal(100m, due["emp-1"]);
+        Assert.Equal(new LoanRepaymentsDue(100m, 0m), due["emp-1"]);
     }
 
     // Someone with two loans repays both in the same month.
@@ -284,7 +284,7 @@ public class EmployeeLoanServiceTests : IDisposable
 
         var due = await _service.GetRepaymentsForPeriodAsync(2026, 1);
 
-        Assert.Equal(200m, due["emp-1"]);
+        Assert.Equal(new LoanRepaymentsDue(200m, 0m), due["emp-1"]);
     }
 
     // Cancelling has to stop the deduction from the very next run.
@@ -530,5 +530,533 @@ public class EmployeeLoanServiceTests : IDisposable
     }
 
     private async Task<decimal> RepaymentAsync(int year, int month) =>
-        (await _service.GetRepaymentsForPeriodAsync(year, month)).GetValueOrDefault("emp-1");
+        (await _service.GetRepaymentsForPeriodAsync(year, month)).GetValueOrDefault("emp-1")?.Total ?? 0m;
+
+    // ─── Loan or advance ────────────────────────────────────────────────
+
+    [Fact]
+    public async Task AnAdvance_IsKeptApartFromALoan()
+    {
+        await _service.CreateAsync(Save(principal: 1200m, count: 12));
+        var dto = Save(principal: 300m, count: 1);
+        dto.Type = EmployeeLoanType.ADVANCE;
+        dto.PaidOutOn = new DateOnly(2025, 12, 20);
+        var advance = await _service.CreateAsync(dto);
+
+        Assert.Equal(EmployeeLoanType.ADVANCE, advance.Type);
+        Assert.Equal(new DateOnly(2025, 12, 20), advance.PaidOutOn);
+        Assert.Equal(new LoanRepaymentsDue(100m, 300m),
+            (await _service.GetRepaymentsForPeriodAsync(2026, 1))["emp-1"]);
+    }
+
+    // An API caller from before the type existed doesn't send one.
+    [Fact]
+    public async Task ATypeLeftOut_IsALoanWhenNew_AndUnchangedWhenEdited()
+    {
+        Assert.Equal(EmployeeLoanType.LOAN, (await _service.CreateAsync(Save())).Type);
+
+        var dto = Save();
+        dto.Type = EmployeeLoanType.ADVANCE;
+        var advance = await _service.CreateAsync(dto);
+        var updated = await _service.UpdateAsync(advance.Id, Save(principal: 600m, count: 6));
+
+        Assert.Equal(EmployeeLoanType.ADVANCE, updated!.Type);
+    }
+
+    // ─── Cancelled loans keep a true balance ────────────────────────────
+
+    // Months filed after a cancellation deducted nothing.
+    [Fact]
+    public async Task MonthsFiledAfterCancelling_AreNotRepaid()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 400m, count: 4));
+        SeedSubmittedRun(2026, 1);
+        await _service.SetStatusAsync(loan.Id, LoanStatus.CANCELLED);
+        SeedSubmittedRun(2026, 2);
+        await _service.SetStatusAsync(loan.Id, LoanStatus.CANCELLED);   // again: must not move the stop
+        SeedSubmittedRun(2026, 3);
+
+        var cancelled = (await _service.GetAsync(loan.Id))!;
+        Assert.Equal(100m, cancelled.PaidAmount);
+        Assert.Equal(300m, cancelled.RemainingAmount);
+        Assert.Null(cancelled.PausedFromYear);
+
+        var active = (await _service.SetStatusAsync(loan.Id, LoanStatus.ACTIVE))!;
+        Assert.Equal([100, 0, 0, 100, 100, 100], Amounts(active));
+        Assert.Equal(300m, active.RemainingAmount);
+        Assert.Equal(300m, active.RemainingToPlan);
+        Assert.Equal(100m, await RepaymentAsync(2026, 4));
+    }
+
+    // A month awaiting approval when the loan is cancelled did deduct.
+    [Fact]
+    public async Task AMonthAwaitingApprovalWhenCancelled_StillCountsOnceApproved()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 400m, count: 4));
+        SeedRun(2026, 1, PayrollRunStatus.PENDING_APPROVAL);
+        await _service.SetStatusAsync(loan.Id, LoanStatus.CANCELLED);
+        (await _db.PayrollRuns.SingleAsync()).Status = PayrollRunStatus.SUBMITTED;
+        await _db.SaveChangesAsync();
+
+        Assert.Equal(300m, (await _service.GetAsync(loan.Id))!.RemainingAmount);
+    }
+
+    // January is sent back after the cancellation and re-run: it has to deduct
+    // the same RM 100 again, because it will count as repaid once approved.
+    [Fact]
+    public async Task AMonthBeforeTheCancellation_StillDeductsWhenReRun()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 400m, count: 4));
+        SeedRun(2026, 1, PayrollRunStatus.PENDING_APPROVAL);
+        await _service.SetStatusAsync(loan.Id, LoanStatus.CANCELLED);
+        (await _db.PayrollRuns.SingleAsync()).Status = PayrollRunStatus.DRAFT;
+        await _db.SaveChangesAsync();
+
+        Assert.Equal(100m, await RepaymentAsync(2026, 1));
+        Assert.Equal(0m, await RepaymentAsync(2026, 2));
+    }
+
+    [Fact]
+    public async Task ACancelledLoan_CannotBeEdited()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 400m, count: 4));
+        await _service.SetStatusAsync(loan.Id, LoanStatus.CANCELLED);
+
+        await Assert.ThrowsAsync<PayrollLoanException>(
+            () => _service.UpdateAsync(loan.Id, Save(principal: 400m, count: 4, startMonth: 6)));
+        Assert.Single(await _service.GetAllAsync());
+    }
+
+    [Fact]
+    public async Task ALoanInAMonthAwaitingApproval_CannotBeDeleted()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 400m, count: 4));
+        SeedRun(2026, 1, PayrollRunStatus.PENDING_APPROVAL);
+        await _service.SetStatusAsync(loan.Id, LoanStatus.CANCELLED);
+
+        await Assert.ThrowsAsync<PayrollLoanException>(() => _service.DeleteAsync(loan.Id));
+    }
+
+    // ─── A month the borrower was not paid in ───────────────────────────
+
+    // February passed without a payslip for them, so its RM 100 is still owed
+    // and can be re-planned or repaid in cash.
+    [Fact]
+    public async Task AMissedMonth_CanBeReplanned()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 300m, count: 3));
+        SeedSubmittedRun(2026, 1);
+        SeedSubmittedRun(2026, 3);
+
+        Assert.Equal(100m, (await _service.GetAsync(loan.Id))!.RemainingToPlan);
+        var after = (await _service.ReplanAsync(loan.Id, new ReplanLoanDto { InstallmentCount = 2 }))!;
+
+        Assert.Equal([100, 0, 100, 50, 50], Amounts(after));
+        Assert.Equal(100m, after.RemainingAmount);
+    }
+
+    [Fact]
+    public async Task AMissedMonth_CanBeRepaidInCash()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 300m, count: 3));
+        SeedSubmittedRun(2026, 1);
+        SeedSubmittedRun(2026, 3);
+
+        var paid = (await _service.AddRepaymentAsync(loan.Id, Cash(100m)))!;
+
+        Assert.Equal([100, 0, 100], Amounts(paid));
+        Assert.True(paid.FullyRepaid);
+        Assert.Equal(0m, paid.RemainingAmount);
+    }
+
+    // December is reverted while January stays filed (the cascade stops at the
+    // year end). Whatever changes before the re-run, December must come out
+    // with the deduction it had.
+    [Theory]
+    [InlineData("cash")]
+    [InlineData("replan")]
+    [InlineData("cancel")]
+    public async Task ARevertedMonthBeforeAFiledOne_KeepsItsDeduction(string change)
+    {
+        var loan = await _service.CreateAsync(Save(principal: 1200m, count: 12, startYear: 2026, startMonth: 11));
+        SeedSubmittedRun(2026, 11);
+        SeedRun(2026, 12, PayrollRunStatus.DRAFT);
+        SeedSubmittedRun(2027, 1);
+
+        switch (change)
+        {
+            case "cash": await _service.AddRepaymentAsync(loan.Id, Cash(50m)); break;
+            case "replan": await _service.ReplanAsync(loan.Id, new ReplanLoanDto { InstallmentCount = 3 }); break;
+            default: await _service.SetStatusAsync(loan.Id, LoanStatus.CANCELLED); break;
+        }
+
+        Assert.Equal(100m, await RepaymentAsync(2026, 12));
+    }
+
+    // ─── Moving the start month ─────────────────────────────────────────
+
+    [Fact]
+    public async Task MovingTheStart_KeepsASkippedCalendarMonth()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 400m, count: 4));
+        var skipped = (await _service.SkipMonthsAsync(
+            loan.Id, new SkipLoanMonthsDto { FromYear = 2026, FromMonth = 3, Months = 1 }))!;
+        var dto = Save(principal: 400m, startMonth: 2, mode: LoanRepaymentMode.CUSTOM, count: null, amount: skipped.InstallmentAmount);
+
+        var after = (await _service.UpdateAsync(loan.Id, dto))!;
+
+        Assert.Equal([100, 0, 100, 100, 100], Amounts(after));   // Feb, Mar skipped, Apr…
+    }
+
+    [Fact]
+    public async Task RemovingCashAfterMovingTheStart_DoesNotMoveAnOldSkip()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 400m, count: 4));
+        await _service.SkipMonthsAsync(loan.Id, new SkipLoanMonthsDto { FromYear = 2026, FromMonth = 2, Months = 1 });
+        var paid = (await _service.AddRepaymentAsync(loan.Id, Cash(300m)))!;
+        await _service.UpdateAsync(loan.Id, Save(
+            principal: 400m, startMonth: 3, mode: LoanRepaymentMode.CUSTOM, count: null, amount: paid.InstallmentAmount));
+
+        var back = (await _service.RemoveRepaymentAsync(loan.Id, paid.OutsideRepayments.Single().Id))!;
+
+        Assert.Equal([100, 100, 100, 100], Amounts(back));
+    }
+
+    [Fact]
+    public async Task ALoan_CannotBeMovedToAnotherPerson()
+    {
+        var loan = await _service.CreateAsync(Save());
+        var dto = Save();
+        dto.EmployeeProfileId = "emp-2";
+
+        await Assert.ThrowsAsync<PayrollLoanException>(() => _service.UpdateAsync(loan.Id, dto));
+    }
+
+    // Its only filed month was paused, so nothing was ever deducted.
+    [Fact]
+    public async Task ALoanThatNeverDeducted_CanBeDeleted()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 400m, count: 4));
+        await _service.PauseAsync(loan.Id, new PauseLoanDto { FromYear = 2026, FromMonth = 1 });
+        SeedSubmittedRun(2026, 1);
+        await _service.SetStatusAsync(loan.Id, LoanStatus.CANCELLED);
+
+        Assert.True(await _service.DeleteAsync(loan.Id));
+    }
+
+    // ─── Any order of events ────────────────────────────────────────────
+
+    // Whatever an admin does and in whatever order, what is still owed is the
+    // amount lent less what payslips really deducted less cash. The deduction
+    // is recorded here as each month is filed, not read back from the loan.
+    [Fact]
+    public async Task AnyOrderOfChanges_KeepsTheBalanceTrue()
+    {
+        for (var seed = 0; seed < 150; seed++)
+        {
+            var random = new Random(seed);
+            _db.PayrollRuns.RemoveRange(_db.PayrollRuns);
+            _db.EmployeeLoans.RemoveRange(_db.EmployeeLoans);
+            await _db.SaveChangesAsync();
+
+            var principal = random.Next(3, 40) * 50m + random.Next(0, 3) * 0.01m;
+            var id = (await _service.CreateAsync(Save(principal: principal, count: random.Next(1, 9)))).Id;
+            var deducted = new SortedDictionary<int, decimal>();   // filed month → what it took
+            var month = 1;
+            var log = new List<string>();
+
+            for (var step = 0; step < 25 && month <= 24; step++)
+            {
+                var loan = (await _service.GetAsync(id))!;
+                var (year, monthOfYear) = (2026 + (month - 1) / 12, (month - 1) % 12 + 1);
+                var action = random.Next(0, 11);
+                log.Add($"{action}@{month}");
+
+                try
+                {
+                    switch (action)
+                    {
+                        case 0 or 1 or 2:
+                            var due = await RepaymentAsync(year, monthOfYear);
+                            SeedSubmittedRun(year, monthOfYear);
+                            deducted[month++] = due;
+                            break;
+                        case 3:   // not on payroll this month
+                            month++;
+                            break;
+                        case 4 when deducted.Count > 0:   // the last filed month is reverted
+                            var last = deducted.Keys.Last();
+                            _db.PayrollRuns.Remove(await _db.PayrollRuns.SingleAsync(
+                                r => r.PeriodYear == 2026 + (last - 1) / 12 && r.PeriodMonth == (last - 1) % 12 + 1));
+                            await _db.SaveChangesAsync();
+                            deducted.Remove(last);
+                            month = last;
+                            break;
+                        case 5:
+                            await _service.AddRepaymentAsync(id, Cash(random.Next(1, 8) * 25m));
+                            break;
+                        case 6 when loan.OutsideRepayments.Count > 0:
+                            await _service.RemoveRepaymentAsync(
+                                id, loan.OutsideRepayments[random.Next(loan.OutsideRepayments.Count)].Id);
+                            break;
+                        case 7:
+                            await _service.PauseAsync(id, new PauseLoanDto { FromYear = year, FromMonth = monthOfYear });
+                            break;
+                        case 8:
+                            await _service.ResumeAsync(id, new ResumeLoanDto { Year = year, Month = monthOfYear });
+                            break;
+                        case 9:
+                            await _service.SetStatusAsync(
+                                id, loan.Status == LoanStatus.CANCELLED ? LoanStatus.ACTIVE : LoanStatus.CANCELLED);
+                            break;
+                        case 10 when random.Next(2) == 0:
+                            await _service.SkipMonthsAsync(id, new SkipLoanMonthsDto { FromYear = year, FromMonth = monthOfYear, Months = 1 });
+                            break;
+                        case 10:
+                            await _service.ReplanAsync(id, new ReplanLoanDto { InstallmentCount = random.Next(1, 6) });
+                            break;
+                    }
+                }
+                catch (PayrollLoanException)
+                {
+                    // Refused with a reason; nothing may have changed.
+                }
+
+                loan = (await _service.GetAsync(id))!;
+                var owed = principal - deducted.Values.Sum() - loan.RepaidOutsideAmount;
+                Assert.True(owed == loan.RemainingAmount && owed == loan.RemainingToPlan,
+                    $"seed {seed} [{string.Join(' ', log)}]: owed {owed}, shown {loan.RemainingAmount}, "
+                    + $"to plan {loan.RemainingToPlan}, {loan.Status}, plan {string.Join('/', Amounts(loan))}, "
+                    + $"deducted {string.Join('/', deducted)}");
+            }
+        }
+    }
+
+    // ─── Editing without changing the terms ─────────────────────────────
+
+    [Fact]
+    public async Task EditingOnlyTheNotes_KeepsThePlan()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 1200m, count: 12));
+        var paid = (await _service.AddRepaymentAsync(loan.Id, Cash(150m)))!;
+        var dto = Save(principal: 1200m, count: paid.InstallmentCount);
+        dto.Notes = "Car repair";
+
+        var after = (await _service.UpdateAsync(loan.Id, dto))!;
+
+        Assert.Equal("Car repair", after.Notes);
+        Assert.Equal([100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 50], Amounts(after));
+    }
+
+    // ─── Repaid outside payroll ─────────────────────────────────────────
+
+    // A repayment typed by mistake and removed leaves no trace on the plan.
+    [Theory]
+    [InlineData(10000, 12, 1000)]   // last month carries sen of rounding
+    [InlineData(1000, 3, 100)]
+    [InlineData(1000, 3, 1000)]
+    public async Task RecordingAndRemovingCash_IsANoOp(int principal, int count, int cash)
+    {
+        var loan = await _service.CreateAsync(Save(principal: principal, count: count));
+        var paid = (await _service.AddRepaymentAsync(loan.Id, Cash(cash)))!;
+        var back = (await _service.RemoveRepaymentAsync(loan.Id, paid.OutsideRepayments.Single().Id))!;
+
+        Assert.Equal(Amounts(loan), Amounts(back));
+    }
+
+    [Fact]
+    public async Task RemovingCash_BringsBackASkippedMonthAndAPause()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 400m, count: 4));
+        await _service.SkipMonthsAsync(loan.Id, new SkipLoanMonthsDto { FromYear = 2026, FromMonth = 3, Months = 1 });
+        SeedSubmittedRun(2026, 1);
+        await _service.PauseAsync(loan.Id, new PauseLoanDto { FromYear = 2026, FromMonth = 5 });
+
+        var paid = (await _service.AddRepaymentAsync(loan.Id, Cash(300m)))!;
+        Assert.True(paid.FullyRepaid);
+        var back = (await _service.RemoveRepaymentAsync(loan.Id, paid.OutsideRepayments.Single().Id))!;
+
+        Assert.Equal([100, 100, 0, 100, 100], Amounts(back));
+        Assert.Equal(LoanStatus.PAUSED, back.Status);
+        Assert.Equal(5, back.PausedFromMonth);
+    }
+
+    // The plan was changed in between, so the money goes on the end of it —
+    // with the sen on the last month, not a month of their own.
+    [Fact]
+    public async Task RemovingCashAfterAReplan_AddsToTheNewPlan()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 1000m, count: 3));
+        var paid = (await _service.AddRepaymentAsync(loan.Id, Cash(100m)))!;
+        await _service.ReplanAsync(loan.Id, new ReplanLoanDto { InstallmentCount = 9 });   // 9 × 100
+        var back = (await _service.RemoveRepaymentAsync(loan.Id, paid.OutsideRepayments.Single().Id))!;
+
+        Assert.Equal(10, back.Schedule.Count);
+        Assert.Equal(1000m, back.Schedule.Sum(i => i.Amount));
+    }
+
+    private static SaveLoanRepaymentDto Cash(decimal amount, string paidOn = "2026-02-10") =>
+        new() { Amount = amount, PaidOn = DateOnly.Parse(paidOn), Notes = "Cash" };
+
+    private static decimal[] Amounts(EmployeeLoanDto loan) => [.. loan.Schedule.Select(i => i.Amount)];
+
+    [Fact]
+    public async Task ACashRepayment_ShortensThePlanFromItsEnd()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 1200m, count: 12));
+        SeedSubmittedRun(2026, 1);
+
+        var after = (await _service.AddRepaymentAsync(loan.Id, Cash(250m)))!;
+
+        Assert.Equal([100, 100, 100, 100, 100, 100, 100, 100, 100, 50], Amounts(after));
+        Assert.Equal(100m, after.PaidAmount);
+        Assert.Equal(250m, after.RepaidOutsideAmount);
+        Assert.Equal(850m, after.RemainingAmount);
+        Assert.Equal(850m, after.RemainingToPlan);
+        Assert.Equal(100m, after.InstallmentAmount);
+        Assert.Equal(100m, await RepaymentAsync(2026, 2));
+        Assert.Equal(0m, await RepaymentAsync(2026, 11));
+    }
+
+    [Fact]
+    public async Task RemovingACashRepayment_PutsThePlanBack()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 1000m, mode: LoanRepaymentMode.CUSTOM, count: null, amount: 300m));
+        Assert.Equal([300, 300, 300, 100], Amounts(loan));
+
+        var paid = (await _service.AddRepaymentAsync(loan.Id, Cash(450m)))!;
+        Assert.Equal([300, 250], Amounts(paid));
+
+        var back = (await _service.RemoveRepaymentAsync(loan.Id, paid.OutsideRepayments.Single().Id))!;
+        Assert.Equal([300, 300, 300, 100], Amounts(back));
+        Assert.Empty(back.OutsideRepayments);
+        Assert.Equal(1000m, back.RemainingAmount);
+    }
+
+    [Fact]
+    public async Task PayingOffTheRest_StopsTheDeductions_AndCanBeUndone()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 300m, count: 3));
+        SeedSubmittedRun(2026, 1);
+
+        var settled = (await _service.AddRepaymentAsync(loan.Id, Cash(200m)))!;
+        Assert.True(settled.FullyRepaid);
+        Assert.Equal(0m, settled.RemainingAmount);
+        Assert.Equal(0m, await RepaymentAsync(2026, 2));
+
+        // February is filed with nothing taken, then the entry turns out wrong.
+        SeedSubmittedRun(2026, 2);
+        var back = (await _service.RemoveRepaymentAsync(loan.Id, settled.OutsideRepayments.Single().Id))!;
+        Assert.Equal([100, 0, 100, 100], Amounts(back));
+        Assert.Equal(200m, back.RemainingAmount);
+        Assert.False(back.FullyRepaid);
+    }
+
+    [Fact]
+    public async Task ALoanPaidOffBeforeItStarted_HasAnEmptyPlan()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 300m, count: 3));
+
+        var settled = (await _service.AddRepaymentAsync(loan.Id, Cash(300m)))!;
+
+        Assert.Empty(settled.Schedule);
+        Assert.True(settled.FullyRepaid);
+        Assert.Equal(0m, await RepaymentAsync(2026, 1));
+    }
+
+    // A month awaiting approval is already collecting its share; taking the
+    // same money in cash would collect it twice.
+    [Fact]
+    public async Task ACashRepayment_CannotCoverAMonthAwaitingApproval()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 300m, count: 3));
+        SeedRun(2026, 1, PayrollRunStatus.PENDING_APPROVAL);
+
+        var ex = await Assert.ThrowsAsync<PayrollLoanException>(
+            () => _service.AddRepaymentAsync(loan.Id, Cash(200.01m)));
+
+        Assert.Contains("RM 200.00", ex.Message);
+        Assert.Empty((await _service.GetAsync(loan.Id))!.OutsideRepayments);
+    }
+
+    [Fact]
+    public async Task ARepaymentDate_CannotBeInTheFutureOrBeforeThePayout()
+    {
+        var dto = Save();
+        dto.PaidOutOn = new DateOnly(2026, 1, 15);
+        var loan = await _service.CreateAsync(dto);
+
+        await Assert.ThrowsAsync<PayrollLoanException>(() => _service.AddRepaymentAsync(loan.Id, Cash(50m, "2026-01-14")));
+        await Assert.ThrowsAsync<PayrollLoanException>(() => _service.AddRepaymentAsync(loan.Id, Cash(50m, "2099-01-01")));
+        Assert.NotNull(await _service.AddRepaymentAsync(loan.Id, Cash(50m, "2026-01-15")));
+    }
+
+    // The months a pause covered took nothing. Cash on a paused loan must not
+    // make them look collected.
+    [Fact]
+    public async Task ACashRepayment_OnAPausedLoan_KeepsThePausedMonthsOwed()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 400m, count: 4));
+        SeedSubmittedRun(2026, 1);
+        await _service.PauseAsync(loan.Id, new PauseLoanDto { FromYear = 2026, FromMonth = 2 });
+        SeedSubmittedRun(2026, 2);
+
+        var paid = (await _service.AddRepaymentAsync(loan.Id, Cash(100m)))!;
+        Assert.Equal(200m, paid.RemainingAmount);
+        Assert.Equal(200m, paid.RemainingToPlan);
+
+        var resumed = (await _service.ResumeAsync(loan.Id, new ResumeLoanDto { Year = 2026, Month = 3 }))!;
+        Assert.Equal([100, 0, 100, 100], Amounts(resumed));
+        Assert.Equal(200m, resumed.RemainingAmount);
+    }
+
+    [Fact]
+    public async Task ReplanningAfterCash_SpreadsOnlyWhatIsLeft()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 1200m, count: 12));
+        SeedSubmittedRun(2026, 1);
+        await _service.AddRepaymentAsync(loan.Id, Cash(300m));
+
+        var after = (await _service.ReplanAsync(loan.Id, new ReplanLoanDto { InstallmentCount = 4 }))!;
+
+        Assert.Equal([100, 200, 200, 200, 200], Amounts(after));
+    }
+
+    // Before any month is filed the whole record can still be edited.
+    [Fact]
+    public async Task EditingTheTermsAfterCash_PlansOnlyWhatIsLeft()
+    {
+        var loan = await _service.CreateAsync(Save(principal: 1200m, count: 12));
+        await _service.AddRepaymentAsync(loan.Id, Cash(200m));
+
+        var after = (await _service.UpdateAsync(loan.Id, Save(principal: 1200m, count: 10)))!;
+
+        Assert.Equal(1000m, after.Schedule.Sum(i => i.Amount));
+        Assert.Equal(1000m, after.RemainingAmount);
+        await Assert.ThrowsAsync<PayrollLoanException>(() => _service.UpdateAsync(loan.Id, Save(principal: 200m, count: 1)));
+    }
+
+    [Fact]
+    public async Task ALoanWithCashRepayments_CannotBeDeleted()
+    {
+        var loan = await _service.CreateAsync(Save());
+        await _service.AddRepaymentAsync(loan.Id, Cash(50m));
+
+        await Assert.ThrowsAsync<PayrollLoanException>(() => _service.DeleteAsync(loan.Id));
+    }
+
+    [Fact]
+    public async Task AnotherOrg_CannotSeeOrTouchOurRepayments()
+    {
+        var loan = await _service.CreateAsync(Save());
+        var paid = (await _service.AddRepaymentAsync(loan.Id, Cash(50m)))!;
+
+        _currentUser.OrganizationId = "org-2";
+        Assert.Empty(await _db.EmployeeLoanRepayments.ToListAsync());
+        Assert.Null(await _service.AddRepaymentAsync(loan.Id, Cash(50m)));
+        Assert.Null(await _service.RemoveRepaymentAsync(loan.Id, paid.OutsideRepayments.Single().Id));
+
+        _currentUser.OrganizationId = "org-1";
+        Assert.Equal("org-1", (await _db.EmployeeLoanRepayments.SingleAsync()).OrganizationId);
+    }
 }

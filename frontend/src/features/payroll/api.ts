@@ -1029,6 +1029,18 @@ export type LoanRepaymentMode = "FIXED" | "CUSTOM";
 // PAUSED deducts nothing from `pausedFrom` until an admin resumes it.
 export type LoanStatus = "ACTIVE" | "COMPLETED" | "CANCELLED" | "PAUSED";
 
+// Repaid the same way; the type decides which deduction the payslip shows and
+// which Xero account it credits.
+export type LoanType = "LOAN" | "ADVANCE";
+
+// Money repaid outside payroll — cash, a transfer.
+export type LoanRepayment = {
+  id: string;
+  amount: number;
+  paidOn: string; // yyyy-mm-dd
+  notes: string | null;
+};
+
 export type LoanInstallment = {
   index: number;
   year: number;
@@ -1038,7 +1050,7 @@ export type LoanInstallment = {
   // stored. Reverting a month therefore un-pays its installment for free.
   paid: boolean;
   amount: number;
-  // Under a pause not yet resumed — nothing is taken.
+  // Under a pause not yet resumed, or after a cancellation — nothing is taken.
   paused: boolean;
   // Its month is submitted or awaiting approval, so it cannot change.
   locked: boolean;
@@ -1048,6 +1060,9 @@ export type EmployeeLoan = {
   id: string;
   employeeProfileId: string;
   employeeName: string;
+  type: LoanType;
+  // The day the money was given out, when it was recorded (yyyy-mm-dd).
+  paidOutOn: string | null;
   principalAmount: number;
   mode: LoanRepaymentMode;
   installmentAmount: number;
@@ -1058,7 +1073,10 @@ export type EmployeeLoan = {
   notes: string | null;
   schedule: LoanInstallment[];
   paidInstallments: number;
+  // Through payroll. `remainingAmount` is also less `repaidOutsideAmount`.
   paidAmount: number;
+  repaidOutsideAmount: number;
+  outsideRepayments: LoanRepayment[];
   remainingAmount: number;
   endYear: number;
   endMonth: number;
@@ -1071,7 +1089,8 @@ export type EmployeeLoan = {
   // The earliest month a re-plan, skip or pause can touch.
   firstEditableYear: number;
   firstEditableMonth: number;
-  // What a re-plan spreads: the amount lent less every locked installment.
+  // What a re-plan spreads: the amount lent less every locked installment and
+  // everything repaid outside payroll.
   remainingToPlan: number;
   // Advisory — repayments past the leaving date, loans over half the salary.
   warnings: string[];
@@ -1088,6 +1107,8 @@ export type ReplanLoan = {
 
 export type SaveEmployeeLoan = {
   employeeProfileId: string;
+  type: LoanType;
+  paidOutOn: string | null;
   principalAmount: number;
   mode: LoanRepaymentMode;
   installmentCount: number | null;
@@ -1137,6 +1158,16 @@ export const pauseEmployeeLoan = (id: string, body: { fromYear: number; fromMont
 // The given month deducts again; the paused months become RM 0.
 export const resumeEmployeeLoan = (id: string, body: { year: number; month: number }) =>
   apiPost<EmployeeLoan>(`/payroll/loans/${id}/resume`, body);
+
+// Cash or a transfer. Comes off the end of the plan.
+export const addLoanRepayment = (
+  id: string,
+  body: { amount: number; paidOn: string; notes: string | null },
+) => apiPost<EmployeeLoan>(`/payroll/loans/${id}/repayments`, body);
+
+// Recorded by mistake: the amount goes back on the end of the plan.
+export const removeLoanRepayment = (id: string, repaymentId: string) =>
+  apiDelete<EmployeeLoan>(`/payroll/loans/${id}/repayments/${repaymentId}`);
 
 // ─── Annual filings ───────────────────────────────────────────────────
 
@@ -1798,6 +1829,18 @@ export const XERO_ACCRUAL_SLOTS = [
   { key: "accrualEis", label: "EIS payable" },
   { key: "accrualPcb", label: "PCB payable" },
   { key: "accrualHrdf", label: "HRD Corp levy payable" },
+  // Optional — left blank, withheld zakat stays inside PCB payable.
+  { key: "accrualZakat", label: "Zakat payable (optional — PCB payable if blank)" },
+] as const;
+
+// Deductions that can have an account of their own, keyed by adjustment
+// category in `deductionAccounts`. Blank posts to the Deductions account.
+export const XERO_LOAN_SLOTS = [
+  { key: "deduct_loan_repayment", label: "Loan repayments (optional — Deductions if blank)" },
+  {
+    key: "deduct_advance_repayment",
+    label: "Salary advance repayments (optional — Deductions if blank)",
+  },
 ] as const;
 
 export type XeroTrackingCategory = {
