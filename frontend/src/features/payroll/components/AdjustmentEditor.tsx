@@ -693,7 +693,7 @@ export function AdjustmentEditor({
             {context.loanInstallments.length > 0 ? (
               <Block
                 title="Loan and advance repayments"
-                hint="Deducted automatically from this month. Edited on the Loans tab, not here."
+                hint="Deducted automatically from this month. Edited on the Loans & advances tab, not here."
               >
                 <ul className="space-y-1 text-sm">
                   {context.loanInstallments.map((installment) => (

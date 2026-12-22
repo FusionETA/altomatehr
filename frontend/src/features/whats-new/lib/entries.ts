@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 4c3c876
+// whats-new-covered-up-to: 0483b62
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,23 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-22",
+    title: "Salary advances and loan repayments",
+    new: [
+      admins("Payroll → Loans & advances can now record a salary advance as well as a staff loan. Each has its own payslip line, taken off net pay only."),
+      admins("Each loan or advance can now record the date the money was paid out."),
+      admins("Record repayments made outside payroll, in cash or by bank transfer. They shorten the plan, and you can remove one to undo it."),
+      admins("Only admins can record an advance. Employees can't request one."),
+    ],
+    improved: [
+      admins("The Loans tab is now Loans & advances, with All, Loans and Advances filters."),
+      admins("Payroll settings → Xero sync has optional accounts for loan repayments, advance repayments and Zakat payable. Pick liability accounts only. Left blank, posting works as before."),
+    ],
+    fixed: [
+      admins("When you cancel a loan, months approved afterwards no longer count as repaid. A month the person wasn't paid in can now be re-planned."),
+    ],
+  },
   {
     date: "2026-12-21",
     new: [

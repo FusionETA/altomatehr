@@ -482,6 +482,13 @@
           <span class="tag scope">payroll:read</span>
         </div>
         <p>Every adjustment category this org's payroll engine understands.</p>
+        <p>
+          Three deductions are easy to confuse. <code>deduct_advance</code> takes back pay advanced through payroll, so
+          it lowers gross pay and the statutory wages. <code>deduct_advance_repayment</code> ("Salary Advance Repayment")
+          repays an advance paid outside payroll: statutory figures stay on the full wage and only net pay falls, as with
+          <code>deduct_loan_repayment</code>. Payroll adds the last two itself from
+          <a href="#loans">loans and salary advances</a>.
+        </p>
         <h3>Response <code>200</code> — array of</h3>
         <div class="table-wrap">
           <table>
@@ -666,8 +673,8 @@
               <tr><td><code>pcbBorneByEmployer</code></td><td>decimal</td><td>The part of <code>pcb</code> the company paid instead of deducting it; <code>0.00</code> unless the employee's profile has <code>pcbBorneByEmployer</code> on. It is still inside <code>pcb</code> (and in the CP39 file), but is not taken from <code>netPay</code> and is added to <code>totalCostToEmployer</code>. See <a href="payroll-runs.html#pcb-borne">PCB borne by the employer</a>.</td></tr>
               <tr><td><code>pcbCalculationJson</code></td><td>string?</td><td>The LHDN formula decomposition, as a JSON string. Null for payslips generated before this feature shipped.</td></tr>
               <tr><td><code>grossPay</code>, <code>netPay</code></td><td>decimal</td><td><code>grossPay</code> is the statutory gross (what was earned).</td></tr>
-              <tr><td><code>grossShown</code></td><td>decimal</td><td><code>grossPay</code> less the deductions the company keeps (<code>deduct_miscellaneous</code>, <code>deduct_loan_repayment</code>), as the payroll screens and run summary show it. Worked out as <code>totalCostToEmployer</code> minus the employer EPF, SOCSO, EIS and HRDF and minus <code>pcbBorneByEmployer</code> (borne PCB is in the cost but was never pay). Display only; <code>grossPay</code> stays the figure EPF, SOCSO, EIS and PCB are worked on. Can be negative. See <a href="payroll-runs.html#payslip-object">the payslip object</a>. (The list row from <code>GET /payslips</code> does not carry it.)</td></tr>
-              <tr><td><code>totalCostToEmployer</code></td><td>decimal</td><td>Gross pay plus the employer EPF, SOCSO and EIS and HRDF, <strong>less any deduction the company keeps</strong> &mdash; the <code>deduct_loan_repayment</code> and <code>deduct_miscellaneous</code> categories (a loan or debt recovered from pay never leaves the company). Deductions passed on to someone else (PCB, CP38, zakat) stay in the cost. PCB the company pays for the employee (<code>pcbBorneByEmployer</code>) is added to it. Imported (YTD) payslips follow the same rule.</td></tr>
+              <tr><td><code>grossShown</code></td><td>decimal</td><td><code>grossPay</code> less the deductions the company keeps (<code>deduct_miscellaneous</code>, <code>deduct_loan_repayment</code>, <code>deduct_advance_repayment</code>), as the payroll screens and run summary show it. Worked out as <code>totalCostToEmployer</code> minus the employer EPF, SOCSO, EIS and HRDF and minus <code>pcbBorneByEmployer</code> (borne PCB is in the cost but was never pay). Display only; <code>grossPay</code> stays the figure EPF, SOCSO, EIS and PCB are worked on. Can be negative. See <a href="payroll-runs.html#payslip-object">the payslip object</a>. (The list row from <code>GET /payslips</code> does not carry it.)</td></tr>
+              <tr><td><code>totalCostToEmployer</code></td><td>decimal</td><td>Gross pay plus the employer EPF, SOCSO and EIS and HRDF, <strong>less any deduction the company keeps</strong> &mdash; the <code>deduct_loan_repayment</code>, <code>deduct_advance_repayment</code> and <code>deduct_miscellaneous</code> categories (a loan, advance or debt recovered from pay never leaves the company). Deductions passed on to someone else (PCB, CP38, zakat) stay in the cost. PCB the company pays for the employee (<code>pcbBorneByEmployer</code>) is added to it. Imported (YTD) payslips follow the same rule.</td></tr>
               <tr><td><code>statutoryWarnings</code></td><td>string[]</td><td></td></tr>
               <tr><td><code>lineItems</code></td><td>array</td><td><code>{ id, kind, label, amount, category, pcbTaxableAmount, claimId, subjectToEpf, subjectToSocso, subjectToEis, subjectToPcb }</code> each. A line settling unpaid leave from an earlier month has its month and days in the <code>label</code>; see <a href="payroll-runs.html#generate">Generate</a>.</td></tr>
               <tr><td><code>overtimeRows</code></td><td>object[]</td><td>The payslip's Overtime table, one row per multiplier, ascending: <code>{ "label": string, "multiplier": decimal, "rate": decimal, "hours": decimal, "amount": decimal }</code>. <code>label</code> is display text such as <code>"1.5 TIMES"</code>; <code>rate</code> is the pay for one hour at that multiplier, to <strong>4</strong> decimal places (not 2); built-in and custom types paying the same multiplier are merged. The rows add up to <code>otPay</code> (a sen or two of rounding is put on the largest row). <strong>Empty</strong> when there is no overtime, or the payslip was generated before overtime rates were kept, or it was imported &mdash; fall back to <code>otPay</code> and <code>otCustom</code>.</td></tr>
@@ -711,9 +718,21 @@
       </section>
     </section>
 
-    <section class="section">
-      <h2>Loans</h2>
-      <p>Staff loans and salary advances, repaid by deduction from payroll. Admin-only — an employee sees their own repayments on their payslip, not here.</p>
+    <section class="section" id="loans">
+      <h2>Loans and salary advances</h2>
+      <p>Staff loans and salary advances, repaid by deduction from payroll or in cash or by transfer. Admin-only — an employee sees their own payroll repayments on their payslip, not here.</p>
+      <p>
+        A record's <code>type</code> is <code>LOAN</code> or <code>ADVANCE</code>. Both are repaid the same way; the type
+        decides the payslip line (<code>deduct_loan_repayment</code> "Loan Repayment" or
+        <code>deduct_advance_repayment</code> "Salary Advance Repayment") and so which Xero account it credits.
+        Neither lowers EPF, SOCSO, EIS, PCB or HRDF wages. These endpoints use "loan" for both, in paths and error messages.
+      </p>
+      <p>
+        <strong>Module gate:</strong> Payroll (<code>403</code> when the plan lacks it). Every endpoint here answers
+        <code>423</code> when the company uses Payroll Vault (see <a href="index.html#errors">Errors</a>).
+        Refusals on the writes are <code>400</code> <code>{ "error": "…" }</code>; a field that fails validation is
+        <code>400</code> <code>{ "errors": { … } }</code>.
+      </p>
       <div class="callout warn">
         <strong>Needs a real payroll profile.</strong> Creating a loan against an
         <code>employeeProfileId</code> with <code>hasPayrollProfile: false</code> (a placeholder)
@@ -721,8 +740,9 @@
         <strong>Locked months never change:</strong> once the borrower's own payslip for a month is in a
         run that is submitted or awaiting approval, that month's installment is fixed (another
         staff group's approved run in the same month does not lock it); use Replan to re-spread what's left, not Update.
-        A loan that has started repaying cannot be deleted — cancel it instead, so the
-        repayments already filed stay explained.
+        A loan that has been deducted in a submitted or awaiting-approval run, or that has a repayment made outside
+        payroll recorded on it, cannot be deleted — cancel it instead.
+        Saving a change here marks draft payroll runs stale; run them again to pick it up.
       </div>
 
       <section class="endpoint">
@@ -746,18 +766,24 @@
             <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
             <tbody>
               <tr><td><code>id</code>, <code>employeeProfileId</code>, <code>employeeName</code></td><td>string</td><td></td></tr>
-              <tr><td><code>principalAmount</code></td><td>decimal</td><td></td></tr>
+              <tr><td><code>type</code></td><td>string</td><td><code>LOAN</code> or <code>ADVANCE</code>.</td></tr>
+              <tr><td><code>paidOutOn</code></td><td>string (date) | null</td><td>The day the employee received the money; <code>null</code> when not recorded.</td></tr>
+              <tr><td><code>principalAmount</code></td><td>decimal</td><td>The amount lent or advanced.</td></tr>
               <tr><td><code>mode</code></td><td>string</td><td><code>FIXED</code> ("over N months") or <code>CUSTOM</code> ("RM X a month"); always <code>CUSTOM</code> after a re-plan.</td></tr>
               <tr><td><code>installmentAmount</code>, <code>installmentCount</code></td><td>decimal, int</td><td></td></tr>
               <tr><td><code>startYear</code>, <code>startMonth</code></td><td>int</td><td></td></tr>
+              <tr><td><code>notes</code></td><td>string | null</td><td></td></tr>
               <tr><td><code>status</code></td><td>string</td><td><code>ACTIVE</code>, <code>COMPLETED</code>, <code>CANCELLED</code>, <code>PAUSED</code>.</td></tr>
-              <tr><td><code>schedule</code></td><td>array</td><td><code>{ index, year, month, periodLabel, amount, paid, paused, locked }</code> per installment.</td></tr>
-              <tr><td><code>paidInstallments</code>, <code>paidAmount</code>, <code>remainingAmount</code></td><td></td><td></td></tr>
-              <tr><td><code>endYear</code>, <code>endMonth</code>, <code>fullyRepaid</code></td><td></td><td></td></tr>
-              <tr><td><code>hasStarted</code></td><td>boolean</td><td>At least one installment is locked; Update is refused, use Replan.</td></tr>
+              <tr><td><code>schedule</code></td><td>array</td><td><code>{ index, year, month, periodLabel, amount, paid, paused, locked }</code> per installment. It covers only what payroll collects: the principal less outside repayments. <code>paused</code> = nothing is taken that month, because of a pause or a cancellation. <code>locked</code> = the month is submitted or awaiting approval.</td></tr>
+              <tr><td><code>paidInstallments</code>, <code>paidAmount</code></td><td>int, decimal</td><td>Repaid through payroll (submitted runs only).</td></tr>
+              <tr><td><code>repaidOutsideAmount</code></td><td>decimal</td><td>Total of <code>outsideRepayments</code>.</td></tr>
+              <tr><td><code>remainingAmount</code></td><td>decimal</td><td><code>principalAmount</code> less <code>paidAmount</code> and <code>repaidOutsideAmount</code>, never below 0.</td></tr>
+              <tr><td><code>outsideRepayments</code></td><td>object[]</td><td>Cash or transfers, oldest first: <code>{ id, amount, paidOn, notes }</code> (string, decimal, date, string | null). See <a href="#loan-repayment-add">Record a repayment</a>.</td></tr>
+              <tr><td><code>endYear</code>, <code>endMonth</code>, <code>fullyRepaid</code></td><td>int, int, boolean</td><td>The last month of the schedule; <code>fullyRepaid</code> is true once every installment is paid or nothing remains.</td></tr>
+              <tr><td><code>hasStarted</code></td><td>boolean</td><td>At least one installment is in a submitted run. Update is refused as soon as any month of the schedule is submitted <em>or</em> awaiting approval, which can be true while this is still <code>false</code>.</td></tr>
               <tr><td><code>pausedFromYear</code>, <code>pausedFromMonth</code></td><td>int?</td><td>Set only while <code>PAUSED</code>.</td></tr>
               <tr><td><code>firstEditableYear</code>, <code>firstEditableMonth</code></td><td>int</td><td>Earliest month Replan/Skip/Pause can touch.</td></tr>
-              <tr><td><code>remainingToPlan</code></td><td>decimal</td><td>What a re-plan has to spread: principal less every locked installment.</td></tr>
+              <tr><td><code>remainingToPlan</code></td><td>decimal</td><td>What a re-plan has to spread: principal less every locked installment and everything repaid outside payroll. Also the most an outside repayment can be.</td></tr>
               <tr><td><code>warnings</code></td><td>string[]</td><td>Advisory (e.g. deductions past the leaving date). The plan saves regardless.</td></tr>
             </tbody>
           </table>
@@ -779,20 +805,22 @@
           <span class="path">/payroll/loans</span>
           <span class="tag scope">payroll:write</span>
         </div>
-        <p>Record a new loan.</p>
+        <p>Record a new loan or salary advance. It records the debt and its repayment plan; it does not pay any money out.</p>
         <h3>Request</h3>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Meaning</th></tr></thead>
             <tbody>
               <tr><td><code>employeeProfileId</code></td><td>string</td><td>Yes</td><td>Must already have a payroll profile.</td></tr>
+              <tr><td><code>type</code></td><td>string</td><td>No</td><td><code>LOAN</code> or <code>ADVANCE</code>. Omitted: <code>LOAN</code> on create, unchanged on update.</td></tr>
+              <tr><td><code>paidOutOn</code></td><td>string (date) | null</td><td>No</td><td>The day the employee received the money.</td></tr>
               <tr><td><code>principalAmount</code></td><td>decimal</td><td>Yes</td><td>0.01–10,000,000.</td></tr>
               <tr><td><code>mode</code></td><td>string</td><td>No (default <code>FIXED</code>)</td><td><code>FIXED</code> or <code>CUSTOM</code>.</td></tr>
               <tr><td><code>installmentCount</code></td><td>int</td><td>If <code>mode=FIXED</code></td><td>1–600.</td></tr>
               <tr><td><code>installmentAmount</code></td><td>decimal</td><td>If <code>mode=CUSTOM</code></td><td>0.01–10,000,000.</td></tr>
               <tr><td><code>startYear</code>, <code>startMonth</code></td><td>int</td><td>Yes</td><td>Year 2000–2100, month 1–12.</td></tr>
               <tr><td><code>notes</code></td><td>string</td><td>No</td><td>Max 500.</td></tr>
-              <tr><td><code>schedule</code></td><td>decimal[]</td><td>No</td><td>A hand-varied schedule; must sum to <code>principalAmount</code>. Omitted = equal split.</td></tr>
+              <tr><td><code>schedule</code></td><td>decimal[]</td><td>No</td><td>A hand-varied schedule; must sum (within 0.01) to <code>principalAmount</code> less anything repaid outside payroll. No negative entries, and the last one must be above 0. Omitted = equal split.</td></tr>
             </tbody>
           </table>
         </div>
@@ -802,7 +830,7 @@
         <p><code>400</code> <code>{ "error": "This employee has no payroll profile yet. Open them under Payroll → Employees, save their details, then record the loan." }</code> — and similarly for terms that don't resolve to a repayable schedule.</p>
 <pre><code>curl -X POST https://&lt;api-host&gt;/payroll/loans \
   -H "Authorization: Bearer wp_live_xxx" -H "Content-Type: application/json" \
-  -d '{"employeeProfileId":"emp_123","principalAmount":1200.00,"mode":"FIXED","installmentCount":6,"startYear":2026,"startMonth":2}'</code></pre>
+  -d '{"employeeProfileId":"emp_123","type":"ADVANCE","paidOutOn":"2026-01-15","principalAmount":1200.00,"mode":"FIXED","installmentCount":6,"startYear":2026,"startMonth":2}'</code></pre>
       </section>
 
       <section class="endpoint">
@@ -811,13 +839,25 @@
           <span class="path">/payroll/loans/{id}</span>
           <span class="tag scope">payroll:write</span>
         </div>
-        <p>Replaces the loan's terms. Refused once the loan has started repaying (<code>hasStarted: true</code>) — use Replan — or while it is <code>PAUSED</code> (resume first).</p>
+        <p>Replaces the loan's details. Refused once any month of it is submitted or awaiting approval (use Replan), and while it is <code>PAUSED</code> or <code>CANCELLED</code> (resume or reactivate first).</p>
         <h3>Request</h3>
-        <p>Same body as Create (<code>employeeProfileId</code> here reassigns the loan).</p>
+        <p>Same body as Create. <code>employeeProfileId</code> must be the loan's current one.</p>
+        <ul>
+          <li><code>type</code> omitted keeps the current type. <code>paidOutOn</code> and <code>notes</code> are replaced: omitting one clears it.</li>
+          <li>The plan is split again only when <code>schedule</code> is sent, or <code>principalAmount</code>, <code>mode</code>, or the figure that mode reads (<code>installmentCount</code> for <code>FIXED</code>, <code>installmentAmount</code> for <code>CUSTOM</code>) changes. Otherwise the plan, including skipped months, is kept; a new start month moves the installments and leaves skipped months on the same calendar months.</li>
+          <li>With outside repayments recorded, only <code>principalAmount</code> less those is spread.</li>
+        </ul>
         <h3>Response</h3>
         <p><code>200</code> with the updated loan, or <code>404</code>.</p>
         <h3>Errors</h3>
-        <p><code>400</code> <code>{ "error": "This loan has already started repaying, so the amount lent and the months already deducted are fixed. Use Re-plan to change what is still owed." }</code></p>
+        <ul>
+          <li><code>400</code> <code>{ "error": "This loan is paused. Resume it before changing its terms." }</code></li>
+          <li><code>400</code> <code>{ "error": "This loan is cancelled. Reactivate it before changing its terms." }</code></li>
+          <li><code>400</code> <code>{ "error": "This loan has already started repaying, so the amount lent and the months already deducted are fixed. Use Re-plan to change what is still owed." }</code></li>
+          <li><code>400</code> <code>{ "error": "A loan cannot be moved to a different person. Record a new one instead." }</code></li>
+          <li><code>400</code> <code>{ "error": "RM 500.00 has already been repaid outside payroll, which covers the whole amount. Remove a repayment first if one was recorded by mistake." }</code></li>
+          <li><code>400</code> terms that don't resolve to a repayable schedule.</li>
+        </ul>
       </section>
 
       <section class="endpoint">
@@ -826,7 +866,7 @@
           <span class="path">/payroll/loans/{id}/cancel</span>
           <span class="tag scope">payroll:write</span>
         </div>
-        <p>Stops future deductions; repayments already taken stay explained on their payslips. No body. <code>200</code> with the updated loan, or <code>404</code>.</p>
+        <p>Stops deductions from the first month that is not submitted or awaiting approval; earlier months still deduct, including if one is reverted to draft and run again. Works on an active or paused loan; cancelling twice changes nothing. No body. <code>200</code> with the updated loan, or <code>404</code>.</p>
       </section>
 
       <section class="endpoint">
@@ -835,7 +875,8 @@
           <span class="path">/payroll/loans/{id}/reactivate</span>
           <span class="tag scope">payroll:write</span>
         </div>
-        <p>No body. <code>200</code>/<code>404</code>. <code>400</code> if the loan isn't currently cancellable back to active (e.g. it's <code>PAUSED</code> — resume instead).</p>
+        <p>Makes a cancelled loan active again. Months filed while it was cancelled took nothing, so they become RM 0 and those installments move later. No body. <code>200</code> with the loan (unchanged if already active), or <code>404</code>.</p>
+        <p><code>400</code> <code>{ "error": "This loan is paused. Resume it, choosing the month deductions restart." }</code></p>
       </section>
 
       <section class="endpoint">
@@ -844,7 +885,7 @@
           <span class="path">/payroll/loans/{id}/replan</span>
           <span class="tag scope">payroll:write</span>
         </div>
-        <p>Re-spread what a started loan still owes. Locked (submitted/awaiting-approval) months are untouched; re-planning always sets <code>mode</code> to <code>CUSTOM</code>.</p>
+        <p>Re-spread what an active loan still owes. Locked (submitted/awaiting-approval) months are untouched. <code>mode</code> becomes <code>CUSTOM</code> when any month is locked or <code>remainder</code> is sent.</p>
         <h3>Request</h3>
         <div class="table-wrap">
           <table>
@@ -853,11 +894,11 @@
               <tr><td><code>mode</code></td><td>string</td><td><code>FIXED</code> or <code>CUSTOM</code>, for how the remainder is spread.</td></tr>
               <tr><td><code>installmentCount</code></td><td>int?</td><td>1–600, if <code>FIXED</code>.</td></tr>
               <tr><td><code>installmentAmount</code></td><td>decimal?</td><td>If <code>CUSTOM</code>.</td></tr>
-              <tr><td><code>remainder</code></td><td>decimal[]?</td><td>Typed month by month from <code>firstEditableYear</code>/<code>Month</code> onwards; must sum to <code>remainingToPlan</code>.</td></tr>
+              <tr><td><code>remainder</code></td><td>decimal[]?</td><td>Typed month by month from <code>firstEditableYear</code>/<code>Month</code> onwards; every entry above 0, summing to <code>remainingToPlan</code>.</td></tr>
             </tbody>
           </table>
         </div>
-        <p><code>200</code> with the updated loan, or <code>404</code>. <code>400</code> on terms that don't add up.</p>
+        <p><code>200</code> with the updated loan, or <code>404</code>. <code>400</code> on terms that don't add up, or a loan that isn't <code>ACTIVE</code>.</p>
       </section>
 
       <section class="endpoint">
@@ -907,15 +948,78 @@
         <p><code>200</code>/<code>404</code>. <code>400</code> <code>{ "error": "Only a paused loan can be resumed." }</code> or a month-ordering message.</p>
       </section>
 
+      <section class="endpoint" id="loan-repayment-add">
+        <div class="endpoint-head">
+          <span class="method post">POST</span>
+          <span class="path">/payroll/loans/{id}/repayments</span>
+          <span class="tag scope">payroll:write</span>
+        </div>
+        <p>Record money the employee repaid outside payroll (cash, a bank transfer). Allowed on an active or paused loan.</p>
+        <h3>Request</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>amount</code></td><td>decimal</td><td>Yes</td><td>0.01–10,000,000, and no more than the loan's <code>remainingToPlan</code>.</td></tr>
+              <tr><td><code>paidOn</code></td><td>string (date)</td><td>Yes</td><td>The day the money came in. Not after today (Malaysia time), and not before <code>paidOutOn</code> when that is set.</td></tr>
+              <tr><td><code>notes</code></td><td>string</td><td>No</td><td>Max 500, e.g. a receipt or transfer reference.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Response <code>200</code></h3>
+        <p>The updated loan (same shape as the list row), with the new entry in <code>outsideRepayments</code>. <code>404</code> if the loan is not found.</p>
+        <h3>Errors</h3>
+        <ul>
+          <li><code>400</code> <code>{ "errors": { … } }</code> — <code>amount</code> out of range, <code>paidOn</code> missing or <code>notes</code> too long.</li>
+          <li><code>400</code> <code>{ "error": "This loan is cancelled. Reactivate it before changing its repayments." }</code></li>
+          <li><code>400</code> <code>{ "error": "The repayment date is in the future. Record it once the money has come in." }</code></li>
+          <li><code>400</code> <code>{ "error": "The repayment date is before the money was paid out (15 Jan 2026)." }</code></li>
+          <li><code>400</code> <code>{ "error": "Only RM 400.00 is left to repay after the months already submitted or awaiting approval." }</code></li>
+          <li><code>400</code> <code>{ "error": "Nothing is left to repay: every remaining installment is already submitted or awaiting approval." }</code></li>
+        </ul>
+        <h3>Things that bite</h3>
+        <ul>
+          <li><strong>It shortens the plan from the end.</strong> The monthly amount stays and the loan finishes sooner. Use Replan afterwards for smaller months instead.</li>
+          <li><strong>It is never on a payslip</strong>, and draft runs are marked stale.</li>
+          <li><strong>Not idempotent.</strong> Sending it twice records two repayments; after a timeout, read the loan before retrying.</li>
+        </ul>
+<pre><code>curl -X POST https://&lt;api-host&gt;/payroll/loans/loan_123/repayments \
+  -H "Authorization: Bearer wp_live_xxx" -H "Content-Type: application/json" \
+  -d '{"amount":200.00,"paidOn":"2026-03-05","notes":"Bank transfer"}'</code></pre>
+      </section>
+
+      <section class="endpoint" id="loan-repayment-remove">
+        <div class="endpoint-head">
+          <span class="method delete">DELETE</span>
+          <span class="path">/payroll/loans/{id}/repayments/{repaymentId}</span>
+          <span class="tag scope">payroll:write</span>
+        </div>
+        <p>Remove an outside repayment recorded by mistake. No body.</p>
+        <h3>Response <code>200</code></h3>
+        <p>The updated loan (not <code>204</code>). <code>404</code> if the loan, or that repayment on it, is not found.</p>
+        <p>
+          If the plan has not changed since the repayment was recorded, the earlier plan is restored (months filed in
+          between keep what they took, and the difference moves to the end). Otherwise the amount is added to the end of
+          the current plan. Draft runs are marked stale.
+        </p>
+        <h3>Errors</h3>
+        <p><code>400</code> <code>{ "error": "This loan is cancelled. Reactivate it before changing its repayments." }</code></p>
+<pre><code>curl -X DELETE https://&lt;api-host&gt;/payroll/loans/loan_123/repayments/rep_123 \
+  -H "Authorization: Bearer wp_live_xxx"</code></pre>
+      </section>
+
       <section class="endpoint">
         <div class="endpoint-head">
           <span class="method delete">DELETE</span>
           <span class="path">/payroll/loans/{id}</span>
           <span class="tag scope">payroll:write</span>
         </div>
-        <p><code>204</code> on success, <code>404</code> if not found.</p>
+        <p>Delete a loan recorded by mistake. No body. <code>204</code> on success, <code>404</code> if not found.</p>
         <h3>Errors</h3>
-        <p><code>400</code> <code>{ "error": "This loan has already been deducted from at least one submitted run, so it cannot be deleted. Cancel it instead — the repayments stay explained." }</code></p>
+        <ul>
+          <li><code>400</code> <code>{ "error": "This loan has already been deducted in at least one run that is submitted or awaiting approval, so it cannot be deleted. Cancel it instead — the repayments stay explained." }</code></li>
+          <li><code>400</code> <code>{ "error": "Repayments made outside payroll are recorded on this loan, so it cannot be deleted. Cancel it instead, or remove those repayments first if they were a mistake." }</code></li>
+        </ul>
       </section>
     </section>
 
@@ -978,7 +1082,7 @@
               <tr><td><code>payslipEarningsByType</code></td><td>boolean</td><td><code>true</code> = payslips show one total per pay type under Earnings, with the lines behind each in a Breakdown section. Default <code>false</code>. Layout only: no pay figure changes. See <code>earningLines</code> / <code>earningBreakdown</code> on the payslip.</td></tr>
               <tr><td><code>lockPayslips</code></td><td>boolean</td><td>Read-only here. <code>true</code> when every payslip PDF is password-protected. See <a href="#payslip-password">Payslip password</a>.</td></tr>
               <tr><td><code>payslipPasswordHint</code></td><td>string</td><td>Read-only here. What employees are told opens the PDF, always <code>"your payslip password, shown at the top of your Payslips page in AltomateHR"</code>. Never the password itself. There is no longer a <code>payslipPasswordRule</code> field: see <a href="#payslip-password">Payslip password</a>.</td></tr>
-              <tr><td><code>syncClaimsToXeroOnSubmit</code>, <code>syncPayrollToXeroOnSubmit</code>, <code>xeroMappingJson</code></td><td></td><td><code>xeroMappingJson</code> is a JSON string whose <code>accounts</code> object is keyed by slot name. The optional <code>taxBorneByEmployer</code> slot ("PCB borne by employer") is the expense account for PCB the company pays for staff; unset, that amount posts to <code>salary</code>. See <a href="payroll-runs.html#xero-preview">Xero journal preview</a>. The same JSON also carries the optional AI-split settings: <code>journalMode</code>, <code>splitPrompt</code> and <code>splitRules</code> (see <a href="#xero-split">AI split of the Xero journal</a>).</td></tr>
+              <tr><td><code>syncClaimsToXeroOnSubmit</code>, <code>syncPayrollToXeroOnSubmit</code>, <code>xeroMappingJson</code></td><td></td><td><code>xeroMappingJson</code> is a JSON string whose <code>accounts</code> object is keyed by slot name. The optional <code>taxBorneByEmployer</code> slot ("PCB borne by employer") is the expense account for PCB the company pays for staff; unset, that amount posts to <code>salary</code>. See <a href="payroll-runs.html#xero-preview">Xero journal preview</a>. The optional <code>accrualZakat</code> slot ("Zakat payable") takes the zakat withheld from pay; unset, it stays in <code>accrualPcb</code>. Deductions taken from pay post to the <code>deduction</code> slot unless <code>deductionAccounts</code>, an object keyed by adjustment category code (e.g. <code>deduct_advance_repayment</code>), names an account for that category. With <code>deductionMode</code> <code>PER_CATEGORY</code> (default <code>UNIFIED</code>) there is no fallback: every category on the run needs its own entry. Account values are account ids from <a href="accounts.html#accounts">Accounts</a>. The same JSON also carries the optional AI-split settings: <code>journalMode</code>, <code>splitPrompt</code> and <code>splitRules</code> (see <a href="#xero-split">AI split of the Xero journal</a>).</td></tr>
               <tr><td><code>payrollBankName</code>, <code>payorAccountHolderName</code>, <code>payorOrganisationCode</code>, <code>ecpPayorAccountNo</code>, <code>ecpPayorBic</code></td><td>string?</td><td>The payor side of the bank file. <code>payorOrganisationCode</code> is Maybank's Corporate ID and CIMB's Autopay Organisation Code (digits only, at most 5 for CIMB; the CIMB file is refused without it). <code>ecpPayorAccountNo</code> is the debiting account for the Public Bank, Maybank and OCBC files. <code>payrollBankName</code> decides the bank-file layout; <code>"OCBC Bank (Malaysia) Berhad"</code> gives the OCBC Velocity GIRO TXT (see <a href="payroll-runs.html#doc-bank-file">bank file</a>).</td></tr>
               <tr><td><code>abPayEnabled</code></td><td>boolean</td><td>Read-only. <code>true</code> when the company is connected to ABPay (it has an active API key named &ldquo;ABPay&hellip;&rdquo;), which is what makes <a href="payroll-runs.html#doc-ab-pay-timesheet"><code>GET /payroll/runs/{id}/documents/ab-pay-timesheet</code></a> available. It follows the company's API keys; it is not a saved setting and <code>PUT /payroll/settings</code> ignores it.</td></tr>
               <tr><td><code>isConfigured</code></td><td>boolean</td><td><code>true</code> once the settings were saved (<code>PUT /payroll/settings</code>, i.e. Payroll &rarr; Settings &rarr; General) or set during onboarding. <code>false</code> = nobody has reviewed these yet, so they are the statutory defaults, even if a settings row already exists (for instance one created by <code>PUT /payroll/annual/start</code>).</td></tr>
