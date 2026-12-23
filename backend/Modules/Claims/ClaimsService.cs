@@ -231,7 +231,10 @@ public class ClaimsService : IClaimsService
         // caller, so it would sit unresolved forever. See OrgRoles: admins are
         // oversight and are not a fallback approver.
         if (await _router.StepCountAsync(Module, employeeId, claim.ProjectId) == 0)
+        {
             claim.Status = ClaimStatus.APPROVED;
+            ClaimApprovalTrail.Append(claim, ClaimDecisions.AutoApproved, now);
+        }
 
         var saved = await _repo.AddAsync(claim);
 
@@ -317,6 +320,8 @@ public class ClaimsService : IClaimsService
 
         var stepCount = await _router.StepCountAsync(Module, claim!.EmployeeId, claim.ProjectId);
         var isFinal = claim.CurrentStep + 1 >= stepCount;
+        var approver = ApproverName(await _employees.GetSnapshotAsync(), approverId);
+        ClaimApprovalTrail.Append(claim, ClaimDecisions.Approved, DateTime.UtcNow, approverId, approver);
         if (isFinal)
             claim.Status = ClaimStatus.APPROVED;
         else
@@ -368,6 +373,7 @@ public class ClaimsService : IClaimsService
             .Distinct()
             .ToList();
         var stepCounts = await _router.StepCountForManyAsync(Module, batch);
+        var approver = ApproverName(await _employees.GetSnapshotAsync(), approverId);
 
         // Distinct: the same id twice would otherwise be counted as two successes
         // while only one claim moved.
@@ -388,6 +394,7 @@ public class ClaimsService : IClaimsService
             }
 
             var stepCount = stepCounts.GetValueOrDefault((claim.EmployeeId, claim.ProjectId));
+            ClaimApprovalTrail.Append(claim, ClaimDecisions.Approved, DateTime.UtcNow, approverId, approver);
             if (claim.CurrentStep + 1 >= stepCount)
                 claim.Status = ClaimStatus.APPROVED;
             else
@@ -424,6 +431,9 @@ public class ClaimsService : IClaimsService
                 "Enter a rejection remark before rejecting this claim.");
         }
 
+        var approver = ApproverName(await _employees.GetSnapshotAsync(), approverId);
+        ClaimApprovalTrail.Append(
+            claim!, ClaimDecisions.Rejected, DateTime.UtcNow, approverId, approver, cleanedReviewNotes);
         claim!.Status = ClaimStatus.REJECTED;
         claim.ReviewNotes = cleanedReviewNotes;
         claim.UpdatedAt = DateTime.UtcNow;
@@ -544,6 +554,7 @@ public class ClaimsService : IClaimsService
             await _repo.UpdateAsync(claim);
 
             await AttachFilesInXeroAsync(claim, bill.BillId, XeroAttachTarget.Invoice);
+            await NoteApprovalsInXeroAsync(claim, contactName, bill.BillId, XeroAttachTarget.Invoice);
             return new ClaimXeroSyncResult(true, true, claim);
         }
         catch (XeroConnectionException ex)
@@ -612,6 +623,8 @@ public class ClaimsService : IClaimsService
             await _repo.UpdateAsync(claim);
 
             await AttachFilesInXeroAsync(claim, result.TransactionId, XeroAttachTarget.BankTransaction);
+            await NoteApprovalsInXeroAsync(
+                claim, employeeName, result.TransactionId, XeroAttachTarget.BankTransaction);
             return new ClaimXeroSyncResult(true, true, claim);
         }
         catch (XeroConnectionException ex)
@@ -660,6 +673,27 @@ public class ClaimsService : IClaimsService
                 _logger.LogWarning(ex, "Couldn't attach {Url} to Xero {Target} {ObjectId} for claim {ClaimId}.",
                     url, target, objectId, claim.Id);
             }
+        }
+    }
+
+    // Who filed and who approved the claim, in the History & Notes of the bill
+    // or spend just created — what an accountant or auditor looks for there.
+    //
+    // Best effort, like the files above: a note Xero won't take is logged and
+    // never makes a posted claim read as failed. Stops at the first refusal, so
+    // a long trail is never left with a hole in the middle.
+    private async Task NoteApprovalsInXeroAsync(
+        Claim claim, string submittedBy, string objectId, XeroAttachTarget target)
+    {
+        try
+        {
+            foreach (var note in ClaimApprovalTrail.XeroNotes(claim, submittedBy))
+                if (!await _xero.TryAddNoteAsync(objectId, target, note)) return;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Couldn't note the approvals on Xero {Target} {ObjectId} for claim {ClaimId}.",
+                target, objectId, claim.Id);
         }
     }
 
@@ -1173,6 +1207,7 @@ public class ClaimsService : IClaimsService
             if (!apply) continue;
 
             claim.Status = ClaimStatus.APPROVED;
+            ClaimApprovalTrail.Append(claim, ClaimDecisions.AutoApproved, DateTime.UtcNow);
             claim.UpdatedAt = DateTime.UtcNow;
             await _repo.UpdateAsync(claim);
         }
@@ -1437,6 +1472,11 @@ public class ClaimsService : IClaimsService
         var email = directory.EmailOf(userId);
         return string.IsNullOrWhiteSpace(email) ? userId : email;
     }
+
+    // The approver's name (or email) for the trail; null rather than an id,
+    // which would mean nothing to whoever reads it in Xero.
+    private static string? ApproverName(EmployeeRowIndex directory, string userId) =>
+        Clean(directory.NameOf(userId)) ?? Clean(directory.EmailOf(userId));
 
     private static string GenerateClaimNumber() =>
         $"CLM-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString()[..6].ToUpperInvariant()}";

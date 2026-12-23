@@ -66,6 +66,11 @@ public interface IXeroService : IXeroFileUploader, IXeroFileReader
     // turn a successful sync into a failed one.
     Task<bool> TryAttachFileAsync(string fileId, string objectId, XeroAttachTarget target);
 
+    // Add a note to that bill's or spend's History & Notes. False when it
+    // couldn't — NEVER throws, for the same reason as the attachment above.
+    Task<bool> TryAddNoteAsync(string objectId, XeroAttachTarget target, string note) =>
+        Task.FromResult(false);   // default for test doubles
+
     // Whether the current org could sync at all, so a UI can say "connect Xero"
     // instead of offering a button that can only fail.
     // Post a payroll run's journal. See IXeroClient for the permission Xero

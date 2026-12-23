@@ -612,6 +612,15 @@
             turns a successful push into an error, so the response doesn't say which files made it.
             A claim with no receipt is still pushed.
           </li>
+          <li>
+            <strong>The approval trail is also written to Xero.</strong> Notes are added to the History
+            &amp; Notes of the new bill or spend-money transaction: the claim number, who submitted it,
+            and who approved each step and when (Malaysia time), or that it was approved
+            automatically. A step with no recorded approver, as on an imported claim, reads
+            <code>Approver not recorded.</code> The automatic push on final approval does the same.
+            Like the attachments this is best effort: a note Xero refuses doesn't change the response
+            or <code>xeroSyncStatus</code>. Notes can't be edited or removed in Xero afterwards.
+          </li>
         </ul>
       </section>
 
@@ -621,7 +630,7 @@
           <span class="path">/claims/bulk/xero-sync</span>
           <span class="tag scope">claims:write</span>
         </div>
-        <p>Push many approved claims to Xero in one call. They are sent one after another, each judged on its own. As for <a href="#xero-sync">a single push</a>, each claim's receipt and supporting documents are attached to its Xero record on a best-effort basis and never make a push fail.</p>
+        <p>Push many approved claims to Xero in one call. They are sent one after another, each judged on its own. As for <a href="#xero-sync">a single push</a>, each claim's receipt and supporting documents are attached to its Xero record, and its approval trail is added to that record's History &amp; Notes, both on a best-effort basis that never makes a push fail.</p>
         <h3>Request body</h3>
         <div class="table-wrap">
           <table>

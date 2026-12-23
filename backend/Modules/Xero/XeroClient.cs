@@ -30,6 +30,9 @@ public class XeroClient : IXeroClient
         PropertyNameCaseInsensitive = true,
     };
 
+    // Sends names exactly as Xero documents them, rather than camelCased.
+    private static readonly JsonSerializerOptions PropertyNamesAsWritten = new();
+
     private readonly HttpClient _http;
     private readonly XeroOptions _options;
 
@@ -220,6 +223,24 @@ public class XeroClient : IXeroClient
 
         using var response = await _http.SendAsync(request);
         await EnsureSuccessAsync(response, "Xero couldn't attach the file.");
+    }
+
+    public async Task AddNoteAsync(
+        string accessToken, string tenantId, string objectId, XeroAttachTarget target, string note)
+    {
+        var records = target == XeroAttachTarget.Invoice ? InvoicesUrl : BankTransactionsUrl;
+        using var request = new HttpRequestMessage(
+            HttpMethod.Put, $"{records}/{Uri.EscapeDataString(objectId)}/History")
+        {
+            Content = JsonContent.Create(
+                new { HistoryRecords = new[] { new { Details = note } } }, options: PropertyNamesAsWritten),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Headers.Add("xero-tenant-id", tenantId);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        using var response = await _http.SendAsync(request);
+        await EnsureSuccessAsync(response, "Xero couldn't add the note.");
     }
 
     // Xero rejects a name carrying a path separator, and the name is the one
