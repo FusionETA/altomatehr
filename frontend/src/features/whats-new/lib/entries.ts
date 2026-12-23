@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 74120c4
+// whats-new-covered-up-to: 3fb9a99
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,13 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-23",
+    improved: [
+      admins("When an approved claim is posted to Xero as a bill or spend money, its History & Notes now shows who submitted it and who approved each step, with the date and time."),
+      admins("Claims already in Xero don't get this note. Approvals given before this update show as 'approver not recorded'."),
+    ],
+  },
   {
     date: "2026-12-22",
     title: "Salary advances and loan repayments",

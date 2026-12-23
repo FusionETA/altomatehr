@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 74120c4
+  user-guide-covered-up-to: 3fb9a99
 -->
 <html lang="en">
 <head>
@@ -1532,6 +1532,18 @@
         </ul></li>
       <li><strong>Claim run cutoff</strong> — the day of the month claims are cut off.</li>
     </ul>
+    <p><strong>Who approved it, in Xero</strong> — when a claim is posted to Xero, as a bill or as Spend Money, a note
+      is added to that record's <em>History &amp; Notes</em> in Xero. It says who submitted the claim and who approved
+      each step, with date and time, for example: <em>AltomateHR claim CLM-20261203-A1B2C3, submitted by Ahmad Ali on
+      3 Dec 2026. Step 1: approved by Siti Aminah on 5 Dec 2026, 9:12 AM. Step 2: approved by Lim Wei on 6 Dec 2026,
+      2:02 PM.</em></p>
+    <ul>
+      <li>A claim that had no approver to ask says it was approved automatically.</li>
+      <li>A step approved before this was introduced reads <em>approver not recorded</em>. It doesn't mean nobody
+        approved it.</li>
+      <li>Claims that were already in Xero don't get a note.</li>
+      <li>If Xero doesn't accept the note, the claim is still posted.</li>
+    </ul>
     <p>Export the list as CSV, XLSX or PDF from the button beside the tabs.</p>
     
     <figure class="shot" data-place="Claims">
@@ -2921,7 +2933,8 @@
         A project you archive in AltomateHR stays archived when Xero syncs, and a project closed or archived in Xero is
         archived here too. So restoring a project that Xero has closed won't last past the next sync — reopen it in Xero
         as well.</li>
-      <li><strong>Claims</strong> — approved claims become a bill (own money) or a spend-money transaction (company money).</li>
+      <li><strong>Claims</strong> — approved claims become a bill (own money) or a spend-money transaction (company money),
+        with a note of who approved it — see <a href="#claims">Claims</a>.</li>
       <li><strong>Payroll</strong> — the payroll journal is posted when a run is approved, if you've switched it on. In
         <strong>Payroll → Settings → Xero sync</strong>, the expense lines offer expense accounts and the payables
         (EPF, SOCSO, EIS, PCB, net salary and the optional zakat) and the optional loan and advance repayment accounts offer liability accounts — sync from Xero first if a list is empty. A saved
