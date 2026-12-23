@@ -604,6 +604,10 @@ export function LeaveView() {
             setMine((cur) => [app, ...cur]);
             setBalances(await getLeaveBalances());
           }}
+          onDaysRequested={(created) => {
+            setDayRequests((cur) => [created, ...cur]);
+            if (created.status === "APPROVED") void getLeaveBalances().then(setBalances);
+          }}
         />
       ) : null}
 

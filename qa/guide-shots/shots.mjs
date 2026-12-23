@@ -1,7 +1,7 @@
 // User-guide screenshots against the LOCAL demo stack (./start-local-demo.sh:
 // frontend :5173 → backend :5001 on the local demo database; email off, no Xero).
 //
-// Usage: node shots.mjs <name|group|all> [...]     groups: admin, evan, sara
+// Usage: node shots.mjs <name|group|all> [...]     groups: admin, evan, sara, aisyah
 // Output: ./.out/shots/<admin|employee>/<name>.png — the same file names as
 // user-guide/shots/, so a checked shot is copied across as-is. A step that
 // fails leaves ./.out/shots/debug-<name>.png showing where it got stuck.
@@ -1654,6 +1654,21 @@ const mei = {
   },
 };
 
+// Aisyah Rahman (phone): has no replacement days. Needs `node setup.mjs earned-leave`.
+const aisyah = {
+  // Apply for leave with an earned type picked: the note and Request days. Nothing is sent.
+  "leave-apply-earned": async (page) => {
+    await go(page, "leave/leave-mine");
+    await page.getByRole("button", { name: "Apply for leave" }).filter({ visible: true }).first().click();
+    const form = page.locator("form").filter({ has: page.getByRole("heading", { name: "Apply for leave" }) });
+    await form.getByRole("combobox").first().click();
+    await page.getByRole("option", { name: /Replacement Leave/ }).click();
+    await form.getByRole("button", { name: "Request days" }).waitFor({ timeout: 10000 });
+    await shoot(page, "employee", "leave-apply-earned");
+    await form.getByRole("button", { name: "Cancel" }).click();
+  },
+};
+
 // ─── Limited admin (desktop) ─────────────────────────────────────────────
 const exec = {
   "limited-settings": async (page) => {
@@ -1719,6 +1734,7 @@ for (const [group, email, device, extra, steps] of [
   ["priya", "priya.devi@altomate.com", PHONE, {}, priya],
   ["sara", "supervisor@altomate.com", PHONE, {}, sara],
   ["mei", "mei.ling.chan@altomate.com", PHONE, {}, mei],
+  ["aisyah", "aisyah.rahman@altomate.com", PHONE, {}, aisyah],
   ["nadia", "nadia.demo@altomate.com", PHONE, { password: "nadia.demo@altomate.com0517" }, nadia],
 ]) {
   const names = Object.keys(steps).filter((n) => want(group, n));

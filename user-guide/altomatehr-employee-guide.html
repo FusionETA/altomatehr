@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 0483b62
+  user-guide-covered-up-to: 74120c4
 -->
 <html lang="en">
 <head>
@@ -684,6 +684,7 @@
     <ol class="steps">
       <li><h4>Tap + (Apply for leave)</h4><p>Or <span class="btn-name">Request leave</span> on the Dashboard. If you don't see Leave in the menu or the button on the Dashboard, your policy has Leave turned off — ask your HR admin. (If you're a supervisor you still see Approvals and Team Balances there.)</p></li>
       <li><h4>Pick the type and dates</h4><p>Your balance for that type shows as you choose. Unpaid leave has no balance.
+        For leave you earn first, such as Replacement Leave, see <em>Earned leave</em> below.
         The list only shows the types that are for you — for example Maternity Leave for women and Paternity Leave for
         men, going by the gender on your profile. If one you expect is missing, ask HR to check your profile.
         Under the dates, the form shows <em>Duration</em> in working days — the number that will come off your balance.</p></li>
@@ -707,15 +708,22 @@
       Balances</em> shows a card for it with the days you have left, how many are pending and when the next ones
       lapse (for example <em>1 day lapses on 12 Mar 2027</em>). Days that lapse can no longer be used.</p>
     <ol class="steps">
-      <li><h4>Tap Request days</h4><p>On the card under <strong>Leave → My Leave</strong>. If there's no button, your
-        company adds these days itself — ask HR.</p></li>
+      <li><h4>Tap Request days</h4><p>Start from the leave form: tap <strong>+</strong> (Apply for leave) under
+        <strong>Leave → My Leave</strong>, or <span class="btn-name">Request leave</span> on the Dashboard, and pick the
+        leave type. With no days left, the form says so and shows <span class="btn-name">Request days</span>. If you
+        still have some, tap <span class="btn-name">Need more? Request days</span> under the balance. The
+        <span class="btn-name">Request days</span> button on the leave's card under <strong>Leave → My Leave</strong>
+        does the same. If there's no button and the form says <em>Your admin adds them</em>, your company adds these
+        days itself — ask HR. Some leave is granted once only, so you can't ask for it again.</p></li>
       <li><h4>Fill in the request</h4><p>Pick the <em>Leave type</em>. For Replacement Leave, choose the <em>Date you
         worked</em> — a rest day or public holiday — and whether you worked a <span class="btn-name">Full day (1 day)</span>
         or a <span class="btn-name">Half day (0.5 day)</span>. Add a reason, and an attachment if your company asks for
         one (the form won't send without it).</p></li>
-      <li><h4>Send it</h4><p>It goes to your supervisor. Under <em>Requests for days</em> on the same page you can see
-        each one's status, and tap <span class="btn-name">Withdraw</span> while it's pending. Once approved, the days are
-        added to your balance and you apply for the leave itself as in the steps above.</p></li>
+      <li><h4>Send it</h4><p>It goes to your supervisor. If you started from the leave form, you're taken back to it,
+        with what you'd typed still there. You can't apply for the days until they're approved: until then the form
+        says your request is awaiting approval. Under <em>Requests for days</em> on <strong>Leave → My Leave</strong>
+        you can see each one's status, and tap <span class="btn-name">Withdraw</span> while it's pending. Once
+        approved, the days are added to your balance and you apply for the leave itself as in the steps above.</p></li>
     </ol>
     <div class="note warn"><span class="nt">One date, one claim</span>
       <p>A day you worked can't be claimed as both Replacement Leave and overtime, and one day worked earns at most one
@@ -773,6 +781,10 @@
         <div class="shot-item">
           <img src="shots/employee/leave-earned-card.png" alt="Leave → My Leave with a Replacement Leave card showing 1 day left, when it lapses and a Request days button, above the Requests for days list with a Withdraw button on a pending request" loading="lazy">
           <p class="shot-cap">Earned leave card</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/employee/leave-apply-earned.png" alt="The Apply for leave form with Replacement Leave picked and 0 days left, saying to request the days first, with a Request days button" loading="lazy">
+          <p class="shot-cap">No days yet</p>
         </div>
         <div class="shot-item">
           <img src="shots/employee/leave-request-days.png" alt="The Request days form with the leave type, the date you worked, Full day or Half day, and a reason" loading="lazy">
