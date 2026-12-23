@@ -45,6 +45,12 @@ public interface IXeroClient
     Task AssociateFileAsync(
         string accessToken, string tenantId, string fileId, string objectId, XeroAttachTarget target);
 
+    // Add a note to a bill's or spend money transaction's History & Notes.
+    // Xero has no way to edit or remove one afterwards.
+    Task AddNoteAsync(
+        string accessToken, string tenantId, string objectId, XeroAttachTarget target, string note) =>
+        throw new NotSupportedException();   // default for test doubles
+
     // Creates an accounts-payable bill (Xero calls it an ACCPAY Invoice).
     // Returns the bill's id and human reference so the caller can link to it.
     Task<XeroBillResponse> CreateBillAsync(string accessToken, string tenantId, XeroBillRequest bill);
@@ -67,8 +73,9 @@ public interface IXeroClient
 
 public sealed record XeroFileContent(byte[] Content, string ContentType, string FileName);
 
-// Xero's "ObjectGroup" for a file association: a bill is an Invoice (ACCPAY),
-// a company-paid spend is a BankTransaction.
+// Which kind of Xero record a file or note goes on: a bill is an Invoice
+// (ACCPAY), a company-paid spend is a BankTransaction. The names are Xero's own
+// "ObjectGroup" for a file association.
 public enum XeroAttachTarget { Invoice, BankTransaction }
 
 public sealed record XeroTokenResponse(

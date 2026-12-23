@@ -992,6 +992,25 @@ public class XeroService : IXeroService
         }
     }
 
+    public async Task<bool> TryAddNoteAsync(string objectId, XeroAttachTarget target, string note)
+    {
+        try
+        {
+            var connection = await GetCurrentConnectionAsync();
+            if (connection is null || !connection.IsConnected) return false;
+
+            var accessToken = await GetValidAccessTokenAsync(connection);
+            await _client.AddNoteAsync(accessToken, connection.TenantId, objectId, target, note);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Logged, not thrown: the bill or spend is already in Xero.
+            _logger.LogWarning(ex, "Adding a note to Xero {Target} {ObjectId} failed.", target, objectId);
+            return false;
+        }
+    }
+
     public async Task<XeroBillResponse> CreateBillAsync(XeroBillRequest bill)
     {
         var connection = await GetCurrentConnectionAsync();

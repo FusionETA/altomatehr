@@ -109,6 +109,11 @@ public class Claim : ITenantScoped
 
     public string? ReviewNotes { get; set; }                      // long text, nullable
 
+    // Who decided each step and when, as JSON — see ClaimApprovalTrail. Null for
+    // a claim decided before this was kept, and for an imported one.
+    [JsonIgnore]
+    public string? Approvals { get; set; }
+
     // Transient (not a DB column) — the applicant's email, filled only for
     // supervisor/admin team views so an approver can see who filed the claim.
     [NotMapped]

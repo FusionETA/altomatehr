@@ -416,6 +416,20 @@ internal sealed class FakeXeroBillService : IXeroService
         return Task.FromResult(new XeroSpendResponse("xero-spend-1"));
     }
 
+    // Notes added to a bill or spend, in order. RefuseNotes behaves like a
+    // permission Xero never granted.
+    public List<(string ObjectId, XeroAttachTarget Target, string Note)> Notes { get; } = [];
+    public bool RefuseNotes { get; set; }
+    public int NoteAttempts { get; private set; }
+
+    public Task<bool> TryAddNoteAsync(string objectId, XeroAttachTarget target, string note)
+    {
+        NoteAttempts++;
+        if (RefuseNotes) return Task.FromResult(false);
+        Notes.Add((objectId, target, note));
+        return Task.FromResult(true);
+    }
+
     public Task<bool> IsConnectedAsync() => Task.FromResult(_connected);
 
     public Task<XeroFileContent?> GetFileContentAsync(string fileId) =>
