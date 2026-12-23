@@ -80,6 +80,28 @@ public class ClaimsServiceOwnershipTests
         Assert.Equal("Lunch", claim.Title);
     }
 
+    // Siti approved RM 12; the amount must not move under her name. An admin's
+    // edit would do the same damage.
+    [Theory]
+    [InlineData("usr-emp", false)]
+    [InlineData("usr-admin", true)]
+    public async Task UpdateAsync_IsLockedOnceTheFirstApproverHasApproved(string editor, bool isAdmin)
+    {
+        var claim = NewClaim("own", "usr-emp");
+        var service = CreateService([claim],
+            router: new FakeApprovalRouter(new() { ["usr-emp"] = [["usr-siti"], ["usr-lim"]] }));
+
+        await service.ApproveAsync("own", "usr-siti");
+        Assert.Equal(ClaimStatus.PENDING, claim.Status);   // still waiting on the second
+
+        var error = await Assert.ThrowsAsync<ClaimValidationException>(() =>
+            service.UpdateAsync("own", CreateClaimDto(title: "Updated"), editor, isAdmin));
+
+        Assert.Equal("This claim has already been reviewed and can no longer be edited.", error.Message);
+        Assert.Equal("Lunch", claim.Title);
+        Assert.Equal(12, claim.Amount);
+    }
+
     [Fact]
     public async Task UpdateAsync_DoesNotAllowClaimTypeToChange()
     {
