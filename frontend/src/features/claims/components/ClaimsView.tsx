@@ -85,9 +85,11 @@ export function ClaimsView() {
     }
   }
 
-  function canEditClaim(claim: Claim) {
-    return claim.status === "SUBMITTED" || claim.status === "PENDING";
-  }
+  const isPending = (claim: Claim) => claim.status === "SUBMITTED" || claim.status === "PENDING";
+
+  // Locked once the first approver signs off, or an edit would change what they
+  // approved. The server refuses it too.
+  const canEditClaim = (claim: Claim) => isPending(claim) && claim.currentStep === 0;
 
   function replaceClaim(updatedClaim: Claim) {
     setClaims((current) => current.map((claim) => (claim.id === updatedClaim.id ? updatedClaim : claim)));
@@ -95,7 +97,14 @@ export function ClaimsView() {
   }
 
   function editFooter(claim: Claim) {
-    if (!canEditClaim(claim)) return null;
+    if (!canEditClaim(claim)) {
+      return isPending(claim) ? (
+        <p className="text-sm leading-6 text-muted-foreground">
+          Your first approver has approved this claim, so it can't be edited. If something is wrong, ask your
+          next approver to reject it, then submit it again.
+        </p>
+      ) : null;
+    }
 
     return (
       <button

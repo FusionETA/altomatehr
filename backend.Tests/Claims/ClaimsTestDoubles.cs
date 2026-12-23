@@ -100,6 +100,9 @@ internal sealed class FakeClaimsRepository : IClaimsRepository
 
     public Task UpdateAsync(Claim claim) => Task.CompletedTask;
 
+    public Task<bool> SaveEditIfUntouchedAsync(Claim edited) => Task.FromResult(
+        edited.Status is ClaimStatus.PENDING or ClaimStatus.SUBMITTED && edited.CurrentStep == 0);
+
     public Task<bool> DeleteAsync(string id) =>
         Task.FromResult(_claims.RemoveAll(c => c.Id == id) > 0);
 }

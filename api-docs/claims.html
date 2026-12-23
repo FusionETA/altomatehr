@@ -106,7 +106,7 @@
             <tr><td><code>spentAt</code></td><td>string (ISO 8601)</td><td>When the money was spent.</td></tr>
             <tr><td><code>submittedAt</code></td><td>string (ISO 8601)</td><td>When the claim was filed. For an imported claim this is the spent date.</td></tr>
             <tr><td><code>status</code></td><td>string</td><td><code>SUBMITTED</code>, <code>PENDING</code>, <code>APPROVED</code> or <code>REJECTED</code>. <code>APPROVED</code> is final.</td></tr>
-            <tr><td><code>currentStep</code></td><td>integer</td><td>Position in the approval chain, counted from 0. Only meaningful while <code>PENDING</code>.</td></tr>
+            <tr><td><code>currentStep</code></td><td>integer</td><td>Position in the approval chain, counted from 0. Only meaningful while <code>PENDING</code>. A <code>PENDING</code> claim above 0 has had at least one approval, and can no longer be edited in the app, by admins either.</td></tr>
             <tr><td><code>claimType</code></td><td>string</td><td><code>EXPENSE</code> or <code>MILEAGE</code>.</td></tr>
             <tr><td><code>paymentType</code></td><td>string</td><td><code>PERSONAL</code> (the employee paid and is owed the money) or <code>COMPANY</code> (the money already left a company account).</td></tr>
             <tr><td><code>payViaAccountId</code></td><td>string | null</td><td>Company claims: the account that paid.</td></tr>
