@@ -18,6 +18,7 @@ import { PayslipPasswordButton, PayslipPasswordRow } from "@/shared/components/P
 import { PayslipPasswordHistory } from "@/shared/components/PayslipPasswordHistory";
 import { ChangePayslipPasswordModal } from "./ChangePayslipPasswordModal";
 import { EaFormsCard } from "./EaFormsCard";
+import { LoansCard } from "./LoansCard";
 import { PayslipDetailModal } from "./PayslipDetailModal";
 import { OwnPayslipsGate } from "@/features/payroll-vault/components/OwnPayslipsGate";
 
@@ -70,8 +71,8 @@ function PayslipsList() {
   const activeYear = year && years.includes(year) ? year : (years[0] ?? null);
   const shown = payslips.filter((p) => String(p.periodYear) === activeYear);
 
-  async function download(payslip: PayslipSummary) {
-    setDownloading(payslip.id);
+  async function download(payslip: PayslipSummary, loanStatement: boolean) {
+    setDownloading(loanStatement ? payslip.id : `only-${payslip.id}`);
     setError(null);
     try {
       // apiGetFile only FETCHES the file — handing it to the browser is
@@ -81,6 +82,7 @@ function PayslipsList() {
         await downloadMyPayslipPdf(
           payslip.id,
           payslip.periodLabel.replace(/\s+/g, "-").toLowerCase(),
+          loanStatement,
         ),
       );
     } catch (e) {
@@ -116,22 +118,28 @@ function PayslipsList() {
 
   if (payslips.length === 0) {
     return (
-      <section className={`${CARD} p-8 text-center`}>
-        <FileText className="mx-auto h-6 w-6 text-muted-foreground" />
-        <p className="mt-3 text-sm font-bold text-foreground">No payslips yet</p>
-        {/* Says WHY there is nothing rather than just that there is nothing:
-            a payslip appears when the month is finalised, not when it is run,
-            so "nothing here" is often simply "not yet". */}
-        <p className="mt-1 text-xs text-muted-foreground">
-          A payslip appears here once payroll finalises the month it belongs to.
-        </p>
-      </section>
+      <>
+        {/* A loan can be recorded before the first payslip. */}
+        <LoansCard />
+        <section className={`${CARD} p-8 text-center`}>
+          <FileText className="mx-auto h-6 w-6 text-muted-foreground" />
+          <p className="mt-3 text-sm font-bold text-foreground">No payslips yet</p>
+          {/* Says WHY there is nothing rather than just that there is nothing:
+              a payslip appears when the month is finalised, not when it is run,
+              so "nothing here" is often simply "not yet". */}
+          <p className="mt-1 text-xs text-muted-foreground">
+            A payslip appears here once payroll finalises the month it belongs to.
+          </p>
+        </section>
+      </>
     );
   }
 
   return (
     <>
       {error ? <p className="mb-4 text-sm font-medium text-destructive">{error}</p> : null}
+
+      <LoansCard />
 
       <EaFormsCard />
 
@@ -238,9 +246,27 @@ function PayslipsList() {
                 >
                   View breakdown
                 </button>
+                {/* With a loan, the payslip can go to a bank or landlord
+                    without the page saying what they owe. */}
+                {payslip.hasLoanStatement ? (
+                  <button
+                    type="button"
+                    onClick={() => void download(payslip, false)}
+                    data-track="payslips.download"
+                    disabled={downloading === `only-${payslip.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-card px-4 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                  >
+                    {downloading === `only-${payslip.id}` ? (
+                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    Payslip only
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  onClick={() => void download(payslip)}
+                  onClick={() => void download(payslip, true)}
                   data-track="payslips.download"
                   disabled={downloading === payslip.id}
                   className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-card px-4 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
@@ -250,7 +276,7 @@ function PayslipsList() {
                   ) : (
                     <Download className="h-3.5 w-3.5" />
                   )}
-                  PDF
+                  {payslip.hasLoanStatement ? "Payslip with loan statement" : "PDF"}
                 </button>
                 {/* Borang PCB/TP1: the tax reliefs claimed for this month. */}
                 <button

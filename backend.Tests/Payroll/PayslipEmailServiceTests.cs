@@ -218,7 +218,7 @@ public class PayslipEmailServiceTests : IDisposable
     {
         public StatutoryFileResult Pdf { get; set; } = new(false, null, null, null, "not set up");
 
-        public Task<StatutoryFileResult> RenderPayslipPdfAsync(string runId, string employeeProfileId) =>
+        public Task<StatutoryFileResult> RenderPayslipPdfAsync(string runId, string employeeProfileId, bool loanStatement = true) =>
             Task.FromResult(Pdf);
 
         public Task<StatutoryFileResult> RenderEpfCsvAsync(string runId) => throw new NotSupportedException();

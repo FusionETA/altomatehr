@@ -22,6 +22,10 @@ public class EmployeePayslipSummaryDto
     // When the run went live. The date the payslip became real.
     public DateTime? SubmittedAt { get; set; }
 
+    // The PDF has a loan statement page after the payslip, which can be left
+    // out (GET /payslips/{id}/pdf?loanStatement=false).
+    public bool HasLoanStatement { get; set; }
+
     // Set when the PDF is password-protected (or was, for copies they already
     // have): what opens it — their payslip password, shown on request by
     // GET /payslips/password. Never the password itself. The same on every row.

@@ -778,8 +778,22 @@ public class EmployeeLoanServiceTests : IDisposable
                     {
                         case 0 or 1 or 2:
                             var due = await RepaymentAsync(year, monthOfYear);
+                            var line = await StatementAsync(year, monthOfYear);
                             SeedSubmittedRun(year, monthOfYear);
                             deducted[month++] = due;
+
+                            // The statement saved with that payslip: what it
+                            // took, and what is left at the month's end.
+                            var monthEnd = new DateOnly(year, monthOfYear, 1).AddMonths(1).AddDays(-1);
+                            var left = principal - deducted.Values.Sum()
+                                - loan.OutsideRepayments.Where(r => r.PaidOn <= monthEnd).Sum(r => r.Amount);
+                            Assert.True(
+                                line is null
+                                    ? due == 0m && (left == 0m || loan.Status == LoanStatus.CANCELLED)
+                                    : line.PaidThisMonth == due && line.Balance == left
+                                        && (line.PaymentsLeft > 0 || line.NotPlanned > 0m) == (left > 0m)
+                                        && line.NotPlanned <= left,
+                                $"seed {seed} [{string.Join(' ', log)}]: statement {line}, took {due}, left {left}");
                             break;
                         case 3:   // not on payroll this month
                             month++;
@@ -793,7 +807,8 @@ public class EmployeeLoanServiceTests : IDisposable
                             month = last;
                             break;
                         case 5:
-                            await _service.AddRepaymentAsync(id, Cash(random.Next(1, 8) * 25m));
+                            await _service.AddRepaymentAsync(
+                                id, Cash(random.Next(1, 8) * 25m, $"2026-{random.Next(1, 13):00}-10"));
                             break;
                         case 6 when loan.OutsideRepayments.Count > 0:
                             await _service.RemoveRepaymentAsync(
@@ -828,8 +843,149 @@ public class EmployeeLoanServiceTests : IDisposable
                     $"seed {seed} [{string.Join(' ', log)}]: owed {owed}, shown {loan.RemainingAmount}, "
                     + $"to plan {loan.RemainingToPlan}, {loan.Status}, plan {string.Join('/', Amounts(loan))}, "
                     + $"deducted {string.Join('/', deducted)}");
+
+                // What the borrower sees adds up to the same balance, with the
+                // latest month still to come until its payslip is released.
+                foreach (var hidden in new[] { 0, Math.Min(1, deducted.Count) })
+                {
+                    var seen = deducted.SkipLast(hidden).ToList();
+                    var mine = (await _service.GetForBorrowerAsync("emp-1",
+                        [.. seen.Select(d => new PayrollLoans.Period(2026 + (d.Key - 1) / 12, (d.Key - 1) % 12 + 1))]))
+                        .SingleOrDefault();
+                    var myPaid = seen.Sum(d => d.Value);
+                    if (mine is null)
+                    {
+                        Assert.True(loan.Status == LoanStatus.CANCELLED && myPaid == 0m && loan.RepaidOutsideAmount == 0m);
+                        continue;
+                    }
+
+                    var toCome = mine.Months
+                        .Where(m => m.State is MyLoanMonthState.UPCOMING or MyLoanMonthState.ON_HOLD).Sum(m => m.Amount);
+                    Assert.True(
+                        mine.PaidAmount == myPaid
+                        && mine.RemainingAmount == principal - myPaid - loan.RepaidOutsideAmount
+                        && (loan.Status == LoanStatus.CANCELLED || toCome + mine.NotPlannedAmount == mine.RemainingAmount),
+                        $"seed {seed} [{string.Join(' ', log)}] hidden {hidden}: paid {mine.PaidAmount}/{myPaid}, "
+                        + $"left {mine.RemainingAmount}, to come {toCome}");
+
+                    // A payment they are told is coming is one payroll takes.
+                    if (hidden > 0 || mine.State != MyLoanState.ACTIVE) continue;
+                    var entity = await _db.EmployeeLoans.SingleAsync();
+                    foreach (var coming in mine.Months.Select((m, i) => (Month: m, Index: i))
+                        .Where(x => x.Month.State == MyLoanMonthState.UPCOMING))
+                    {
+                        var at = PayrollLoans.PeriodAtIndex(entity.StartYear, entity.StartMonth, coming.Index);
+                        Assert.Equal(PayrollLoans.InstallmentForPeriod(entity, at.Year, at.Month), coming.Month.Amount);
+                    }
+                }
             }
         }
+    }
+
+    private async Task<LoanStatementLine?> StatementAsync(int year, int month) =>
+        (await _service.GetStatementsForPeriodAsync(year, month)).GetValueOrDefault("emp-1")?.SingleOrDefault();
+
+    // ─── What the borrower sees ─────────────────────────────────────────
+
+    [Fact]
+    public async Task AStatement_KeepsTheMonthsOwnBalance()
+    {
+        var id = (await _service.CreateAsync(Save(principal: 1000m, count: 10))).Id;
+        SeedSubmittedRun(2026, 1);
+        // Repaid in February: not part of January, but part of February.
+        await _service.AddRepaymentAsync(id, Cash(250m, "2026-02-10"));
+
+        var january = (await StatementAsync(2026, 1))!;
+        var february = (await StatementAsync(2026, 2))!;
+
+        Assert.Equal((100m, 0m, 900m, 9), (january.PaidThisMonth, january.RepaidOutside, january.Balance, january.PaymentsLeft));
+        Assert.Equal((100m, 250m, 550m, 6), (february.PaidThisMonth, february.RepaidOutside, february.Balance, february.PaymentsLeft));
+    }
+
+    // An advance handed over in December and taken from January's pay is on
+    // December's statement in full, and not on November's.
+    [Fact]
+    public async Task AStatement_StartsWhenTheMoneyWasPaidOut()
+    {
+        var dto = Save(principal: 500m, count: 1, startYear: 2027, startMonth: 1);
+        dto.Type = EmployeeLoanType.ADVANCE;
+        dto.PaidOutOn = new DateOnly(2026, 12, 10);
+        await _service.CreateAsync(dto);
+
+        Assert.Null(await StatementAsync(2026, 11));
+        var december = (await StatementAsync(2026, 12))!;
+        Assert.Equal((EmployeeLoanType.ADVANCE, 0m, 500m, 1),
+            (december.Type, december.PaidThisMonth, december.Balance, december.PaymentsLeft));
+
+        // Its last month is shown at zero, then it is gone.
+        var last = (await StatementAsync(2027, 1))!;
+        Assert.Equal((500m, 0m, 0), (last.PaidThisMonth, last.Balance, last.PaymentsLeft));
+        SeedSubmittedRun(2027, 1);
+        Assert.Null(await StatementAsync(2027, 2));
+    }
+
+    [Fact]
+    public async Task ThePausedMonth_SaysPaused_AndTheBorrowerHasNoNextPayment()
+    {
+        var id = (await _service.CreateAsync(Save(principal: 300m, count: 3))).Id;
+        SeedSubmittedRun(2026, 1);
+        await _service.PauseAsync(id, new PauseLoanDto { FromYear = 2026, FromMonth = 2 });
+
+        var line = (await StatementAsync(2026, 2))!;
+        Assert.Equal((0m, 200m, 2, true), (line.PaidThisMonth, line.Balance, line.PaymentsLeft, line.Paused));
+
+        var mine = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1)]));
+        Assert.Equal((MyLoanState.PAUSED, 200m, 2), (mine.State, mine.RemainingAmount, mine.PaymentsLeft));
+        Assert.Null(mine.NextAmount);
+    }
+
+    // Not on payroll in February, so its payment was never taken. Payroll
+    // doesn't take it later by itself, so nobody is told that it will.
+    [Fact]
+    public async Task AMissedMonthsMoney_IsNotPlanned_UntilAnAdminReplans()
+    {
+        var id = (await _service.CreateAsync(Save(principal: 300m, count: 3))).Id;
+        SeedSubmittedRun(2026, 1);
+        SeedSubmittedRun(2026, 3);
+
+        var mine = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1), new(2026, 3)]));
+        Assert.Equal((100m, 0, 100m), (mine.RemainingAmount, mine.PaymentsLeft, mine.NotPlannedAmount));
+        Assert.Null(mine.NextPeriodLabel);
+        Assert.Empty(await _service.GetRepaymentsForPeriodAsync(2026, 4));
+        Assert.Equal((0, 100m), ((await StatementAsync(2026, 4))!.PaymentsLeft, (await StatementAsync(2026, 4))!.NotPlanned));
+
+        await _service.ReplanAsync(id, new ReplanLoanDto { InstallmentCount = 1 });
+
+        mine = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1), new(2026, 3)]));
+        Assert.Equal(("Apr 2026", 1, 0m), (mine.NextPeriodLabel, mine.PaymentsLeft, mine.NotPlannedAmount));
+    }
+
+    // Approved but not released: their own screen must not say it was paid.
+    [Fact]
+    public async Task AMonthNotReleasedYet_StillReadsAsComingUp()
+    {
+        await _service.CreateAsync(Save(principal: 300m, count: 3));
+        SeedSubmittedRun(2026, 1);
+        SeedSubmittedRun(2026, 2);
+
+        var mine = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1)]));
+
+        Assert.Equal((100m, 200m, "Feb 2026"), (mine.PaidAmount, mine.RemainingAmount, mine.NextPeriodLabel));
+    }
+
+    [Fact]
+    public async Task ACancelledLoan_IsStoppedForTheBorrower_AndHiddenIfNothingWasTaken()
+    {
+        var id = (await _service.CreateAsync(Save(principal: 300m, count: 3))).Id;
+        SeedSubmittedRun(2026, 1);
+        await _service.SetStatusAsync(id, LoanStatus.CANCELLED);
+        var mistake = (await _service.CreateAsync(Save(principal: 999m, count: 3, startMonth: 5))).Id;
+        await _service.SetStatusAsync(mistake, LoanStatus.CANCELLED);
+
+        var mine = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1)]));
+
+        Assert.Equal((MyLoanState.STOPPED, 0), (mine.State, mine.PaymentsLeft));
+        Assert.Single(mine.Months);
     }
 
     // ─── Editing without changing the terms ─────────────────────────────

@@ -54,7 +54,10 @@ public class EmployeePayrollServiceTests : IDisposable
                 _currentUser,
                 new PayrollSettingsService(new PayrollSettingsRepository(_db), new FakeAuditService())),
             _currentUser,
-            new PayrollRunRepository(_db));
+            new PayrollRunRepository(_db),
+            loans: new EmployeeLoanService(
+                new EmployeeLoanRepository(_db), new PayrollRunRepository(_db), directory,
+                new FakeAuditService(), payslips: new PayslipRepository(_db)));
 
         Seed();
     }
@@ -128,6 +131,55 @@ public class EmployeePayrollServiceTests : IDisposable
 
         return payslipId;
     }
+
+    // ─── Loans ──────────────────────────────────────────────────────────
+
+    private void SeedLoan(string employeeProfileId) => _db.EmployeeLoans.Add(new EmployeeLoan
+    {
+        OrganizationId = "org-1", EmployeeProfileId = employeeProfileId, PrincipalAmount = 300m,
+        InstallmentAmount = 100m, InstallmentCount = 3, StartYear = 2026, StartMonth = 1,
+        Notes = "Asked twice already",
+    });
+
+    [Fact]
+    public async Task MyLoans_AreOnlyMine_AndCountOnlyReleasedMonths()
+    {
+        SeedLoan("emp-1");
+        SeedLoan("emp-2");
+        SeedPayslip(2026, 1);
+        SeedPayslip(2026, 2, released: false);
+
+        var mine = Assert.Single(await _service.GetMyLoansAsync());
+
+        Assert.Equal((100m, 200m, 2), (mine.PaidAmount, mine.RemainingAmount, mine.PaymentsLeft));
+        // What an admin wrote for themselves never reaches the borrower.
+        Assert.DoesNotContain("Asked twice", System.Text.Json.JsonSerializer.Serialize(mine));
+    }
+
+    [Fact]
+    public async Task TheLoanStatement_CanBeLeftOutOfMyPdf()
+    {
+        var id = SeedPayslip(2026, 1);
+        var plain = SeedPayslip(2026, 2);
+        var slip = _db.Payslips.Single(p => p.Id == id);
+        (slip.PeriodYear, slip.PeriodMonth) = (2026, 1);
+        slip.LoanStatementJson = LoanStatements.Serialise(
+            [new LoanStatementLine(EmployeeLoanType.LOAN, null, 300m, 100m, 0m, 200m, 2, 0m, false)]);
+        await _db.SaveChangesAsync();
+
+        Assert.Equal(2, Pages(await _service.RenderMyPayslipPdfAsync(id)));
+        Assert.Equal(1, Pages(await _service.RenderMyPayslipPdfAsync(id, loanStatement: false)));
+        Assert.Equal(1, Pages(await _service.RenderMyPayslipPdfAsync(plain)));
+
+        var list = await _service.GetMyPayslipsAsync();
+        Assert.True(list.Single(p => p.Id == id).HasLoanStatement);
+        Assert.False(list.Single(p => p.Id == plain).HasLoanStatement);
+    }
+
+    // The page objects in the file ("/Type /Page", not "/Pages").
+    private static int Pages(StatutoryFileResult pdf) =>
+        System.Text.RegularExpressions.Regex.Count(
+            System.Text.Encoding.Latin1.GetString(pdf.Content!), @"/Type\s*/Page\b");
 
     // ─── The list ───────────────────────────────────────────────────────
 

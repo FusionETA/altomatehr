@@ -131,6 +131,7 @@ export function PayrollLoansTab() {
       <LoanForm
         employees={employees}
         existing={editing}
+        loans={loans}
         onSaved={() => {
           setAdding(false);
           setEditing(null);

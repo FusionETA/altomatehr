@@ -2989,6 +2989,10 @@ public class PayrollRunServiceTests : IDisposable
 
         Assert.Contains(payslip.LineItems, li =>
             li.Category == PayrollAdjustmentCategories.DeductLoanRepayment && li.Amount == 100m);
+
+        // And the balance after it is saved with the payslip.
+        var statement = Assert.Single(LoanStatements.Parse(_db.Payslips.Single().LoanStatementJson));
+        Assert.Equal((100m, 1100m, 11), (statement.PaidThisMonth, statement.Balance, statement.PaymentsLeft));
     }
 
     // Repaying a loan is the employee spending money they earned, not earning

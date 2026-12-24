@@ -60,16 +60,18 @@ internal static class PayrollPdfShared
         column.Item().PaddingBottom(3).Text(text.ToUpperInvariant())
             .FontSize(7.5f).SemiBold().FontColor(Muted).LetterSpacing(0.06f);
 
-    public static void Footer(IContainer container, string note) =>
+    // `section`: number the pages within that section only, so a document made
+    // of two parts (payslip, loan statement) numbers each from 1.
+    public static void Footer(IContainer container, string note, string? section = null) =>
         container.PaddingTop(6).BorderTop(1).BorderColor(Rule).PaddingTop(4).Row(row =>
         {
             row.RelativeItem().Text(note).FontSize(7).FontColor(Faint);
             row.ConstantItem(70).AlignRight().Text(t =>
             {
                 t.DefaultTextStyle(s => s.FontSize(7).FontColor(Faint));
-                t.CurrentPageNumber();
+                if (section is null) t.CurrentPageNumber(); else t.PageNumberWithinSection(section);
                 t.Span(" / ");
-                t.TotalPages();
+                if (section is null) t.TotalPages(); else t.TotalPagesWithinSection(section);
             });
         });
 

@@ -19,8 +19,12 @@ public interface IEmployeePayrollService
     // been submitted — the three cases are deliberately indistinguishable.
     Task<PayslipDto?> GetMyPayslipAsync(string payslipId);
 
-    // The same PDF the admin can download for them.
-    Task<StatutoryFileResult> RenderMyPayslipPdfAsync(string payslipId);
+    // The same PDF the admin can download for them. `loanStatement` false
+    // leaves out the loan page, for a payslip they are handing to someone else.
+    Task<StatutoryFileResult> RenderMyPayslipPdfAsync(string payslipId, bool loanStatement = true);
+
+    // The caller's own loans and salary advances, and what is left on each.
+    Task<IReadOnlyList<MyLoanDto>> GetMyLoansAsync();
 
     // The caller's own Borang PCB/TP1 for that payslip's month — "employee
     // also can print and save these TP Form" (MTD Spec 2026, item 16).

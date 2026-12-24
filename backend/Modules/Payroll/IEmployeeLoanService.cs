@@ -40,6 +40,15 @@ public interface IEmployeeLoanService
     // What each employee owes this period. Keyed by employee profile id; one
     // query for the whole run.
     Task<IReadOnlyDictionary<string, LoanRepaymentsDue>> GetRepaymentsForPeriodAsync(int year, int month);
+
+    // Each borrower's loans as they stand once this month is paid, for the
+    // statement saved with their payslip. Keyed by employee profile id.
+    Task<IReadOnlyDictionary<string, IReadOnlyList<LoanStatementLine>>> GetStatementsForPeriodAsync(int year, int month);
+
+    // One person's loans as THEY see them: `released` is the months whose
+    // payslips they can open. The caller decides whose — never from a request.
+    Task<IReadOnlyList<MyLoanDto>> GetForBorrowerAsync(
+        string employeeProfileId, IReadOnlyCollection<PayrollLoans.Period> released);
 }
 
 // One person's month: loans and advances apart, because each is its own line

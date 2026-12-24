@@ -689,6 +689,7 @@ public class PayrollRunService : IPayrollRunService
         // the whole run, like the hours and the leave above it.
         var loanRepayments = await _loans.GetRepaymentsForPeriodAsync(
             run.PeriodYear, run.PeriodMonth);
+        var loanStatements = await _loans.GetStatementsForPeriodAsync(run.PeriodYear, run.PeriodMonth);
 
         var payslips = new List<Payslip>();
         var lineItems = new List<PayslipLineItem>();
@@ -744,6 +745,7 @@ public class PayrollRunService : IPayrollRunService
             var payslip = ToPayslip(run, profile, name, membership, result, now);
             payslip.TracksUnpaidLeave = _settlements is not null;
             payslip.UnpaidLeaveFromLeaveModule = dockLeave;
+            payslip.LoanStatementJson = LoanStatements.Serialise(loanStatements.GetValueOrDefault(profile.Id));
             payslips.Add(payslip);
             lineItems.AddRange(result.LineItems.Select((li, i) =>
                 WithCarry(ToLineItem(payslip.Id, li, now, i + 1), carries)));
@@ -1077,9 +1079,10 @@ public class PayrollRunService : IPayrollRunService
                 await _drafts.MarkLaterDraftsAsync(new DateTime(run.PeriodYear, run.PeriodMonth, 1));
         }
 
-        // Next year's first run carries this year's borne PCB; a draft built
-        // before this approval left this month's out.
-        if (_drafts is not null && await HasPcbBorneByEmployerAsync(run))
+        // Next year's first run carries this year's borne PCB, and its loan
+        // statements this month's repayments; a draft built before this
+        // approval may have left them out.
+        if (_drafts is not null && await CarriesIntoNextYearAsync(run))
             await _drafts.MarkDraftsOfYearAsync(run.PeriodYear + 1);
 
         if (_transfers is not null)
@@ -1298,7 +1301,7 @@ public class PayrollRunService : IPayrollRunService
         // it must be re-run before it can be sent for approval.
         if (_drafts is not null)
             await _drafts.MarkLaterDraftsAsync(new DateTime(run.PeriodYear, run.PeriodMonth, 1));
-        if (_drafts is not null && await HasPcbBorneByEmployerAsync(run))
+        if (_drafts is not null && await CarriesIntoNextYearAsync(run))
             await _drafts.MarkDraftsOfYearAsync(run.PeriodYear + 1);
 
         var alsoReverted = later.Concat(pending).Select(RunLabel).ToList();
@@ -1322,8 +1325,8 @@ public class PayrollRunService : IPayrollRunService
         return new PayrollRunRevertResult(true, ToDto(run), alsoReverted, null);
     }
 
-    private async Task<bool> HasPcbBorneByEmployerAsync(PayrollRun run) =>
-        (await _payslips.GetForRunAsync(run.Id)).Any(p => p.PcbBorneByEmployer > 0m);
+    private async Task<bool> CarriesIntoNextYearAsync(PayrollRun run) =>
+        (await _payslips.GetForRunAsync(run.Id)).Any(p => p.PcbBorneByEmployer > 0m || p.LoanStatementJson is not null);
 
     // A next-year run, awaiting approval or approved, holding someone whose
     // PCB this run paid for them. Their first run of that year carries it.
