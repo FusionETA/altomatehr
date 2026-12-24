@@ -791,7 +791,8 @@ public class EmployeeLoanServiceTests : IDisposable
                                 line is null
                                     ? due == 0m && (left == 0m || loan.Status == LoanStatus.CANCELLED)
                                     : line.PaidThisMonth == due && line.Balance == left
-                                        && (line.PaymentsLeft > 0 || line.NotPlanned > 0m) == (left > 0m)
+                                        && line.Stopped == (left > 0m && loan.Status == LoanStatus.CANCELLED)
+                                        && (line.PaymentsLeft > 0 || line.NotPlanned > 0m || line.Stopped) == (left > 0m)
                                         && line.NotPlanned <= left,
                                 $"seed {seed} [{string.Join(' ', log)}]: statement {line}, took {due}, left {left}");
                             break;
@@ -986,6 +987,73 @@ public class EmployeeLoanServiceTests : IDisposable
 
         Assert.Equal((MyLoanState.STOPPED, 0), (mine.State, mine.PaymentsLeft));
         Assert.Single(mine.Months);
+    }
+
+    // Neither may a month turning to "skipped": it only does once a later
+    // month is filed.
+    [Fact]
+    public async Task ASkippedMonth_ShowsOnlyOnceALaterPayslipIsReleased()
+    {
+        await _service.CreateAsync(Save(principal: 300m, count: 3));
+        SeedSubmittedRun(2026, 1);
+        var before = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1)]));
+        SeedSubmittedRun(2026, 3);   // not on payroll in February
+
+        var hidden = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1)]));
+        Assert.Equal(before.Months.Select(m => m.State), hidden.Months.Select(m => m.State));
+        Assert.Equal((2, 0m), (hidden.PaymentsLeft, hidden.NotPlannedAmount));
+
+        var released = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1), new(2026, 3)]));
+        Assert.Equal(MyLoanMonthState.SKIPPED, released.Months[1].State);
+        Assert.Equal(100m, released.NotPlannedAmount);
+    }
+
+    [Fact]
+    public async Task APausedMonth_StaysOnHoldUntilItsPayslipIsReleased()
+    {
+        var id = (await _service.CreateAsync(Save(principal: 300m, count: 3))).Id;
+        SeedSubmittedRun(2026, 1);
+        await _service.PauseAsync(id, new PauseLoanDto { FromYear = 2026, FromMonth = 2 });
+        var before = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1)]));
+        SeedSubmittedRun(2026, 2);
+
+        var after = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1)]));
+
+        Assert.Equal(before.Months.Select(m => (m.PeriodLabel, m.State)), after.Months.Select(m => (m.PeriodLabel, m.State)));
+    }
+
+    // January is re-run after the loan was cancelled from February.
+    [Fact]
+    public async Task ACancelledLoansStatement_PromisesNoMorePayments()
+    {
+        var id = (await _service.CreateAsync(Save(principal: 300m, count: 3))).Id;
+        SeedSubmittedRun(2026, 1);
+        await _service.SetStatusAsync(id, LoanStatus.CANCELLED);
+
+        var line = (await StatementAsync(2026, 1))!;
+
+        Assert.Equal((100m, 200m, 0, 0m, true),
+            (line.PaidThisMonth, line.Balance, line.PaymentsLeft, line.NotPlanned, line.Stopped));
+    }
+
+    // A plan may be a sen short of the loan. Nobody is told they owe it.
+    [Fact]
+    public async Task APlanOneSenShort_StillFinishes()
+    {
+        var dto = Save(principal: 100m, count: 3);
+        dto.Schedule = [33.33m, 33.33m, 33.33m];
+        await _service.CreateAsync(dto);
+
+        SeedSubmittedRun(2026, 1);
+        SeedSubmittedRun(2026, 2);
+        var open = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1), new(2026, 2)]));
+        Assert.Equal((MyLoanState.ACTIVE, 1, 0m), (open.State, open.PaymentsLeft, open.NotPlannedAmount));
+
+        Assert.Equal((0m, 0), ((await StatementAsync(2026, 3))!.Balance, (await StatementAsync(2026, 3))!.PaymentsLeft));
+        SeedSubmittedRun(2026, 3);
+        Assert.Null(await StatementAsync(2026, 4));
+        var done = Assert.Single(await _service.GetForBorrowerAsync("emp-1", [new(2026, 1), new(2026, 2), new(2026, 3)]));
+        Assert.Equal((MyLoanState.FINISHED, 0m), (done.State, done.RemainingAmount));
     }
 
     // ─── Editing without changing the terms ─────────────────────────────

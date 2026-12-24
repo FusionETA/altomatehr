@@ -423,12 +423,13 @@ change below keeps money tied to its month.
   month's figures, saved on the payslip at generation (`Payslip.LoanStatementJson`,
   vault-sealed) and printed as the PDF's own loan page: never recomputed on
   print, and cash repaid after that month's end is left out. `ForBorrower` is
-  the loan now (`GET /payslips/loans`): only RELEASED months read as paid, so it
+  the loan now (`GET /payslips/loans`): only RELEASED months read as paid or skipped, so it
   never shows a run was approved before its payslips are out. Neither carries
   the admin's notes. Both show what payroll WILL take (`PlanOf`): an active
   loan's missed month is not collected later by itself, so it reads as "not
   planned" until an admin re-plans. An approve or revert marks next year's drafts stale when
-  the run has a statement (`CarriesIntoNextYearAsync`).
+  the run has a statement (`CarriesIntoNextYearAsync`); deleting a draft that
+  has one marks every later draft stale.
 - **The loan page is separate from the payslip**: its own page numbers, and
   `?loanStatement=false` leaves it out, so staff can hand over a payslip
   without their balance. Emails and admin downloads include it.

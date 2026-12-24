@@ -21,7 +21,7 @@ internal static class LoanStatementPdf
                 row.ConstantItem(200).AlignRight().Column(right =>
                 {
                     right.Item().AlignRight().Text("Loan & advance statement").FontSize(9).SemiBold();
-                    right.Item().AlignRight().Text($"As at {PayrollPdfShared.Date(MonthEnd(p))}")
+                    right.Item().AlignRight().Text($"After {model.PeriodLabel} payroll")
                         .FontSize(8).FontColor(PayrollPdfShared.Muted);
                 });
             });
@@ -74,6 +74,7 @@ internal static class LoanStatementPdf
                     Amount(table.Cell(), loan.Balance, bold: true);
                     Cell(table.Cell()).AlignRight().Text(
                         loan.Balance == 0m ? "Finished"
+                        : loan.Stopped ? "Stopped"
                         : loan.Paused ? $"{loan.PaymentsLeft} (paused)"
                         : loan.PaymentsLeft.ToString()).FontSize(8.5f);
                 }
@@ -91,7 +92,8 @@ internal static class LoanStatementPdf
             });
 
             col.Item().PaddingTop(12).Text(
-                    "“Paid another way” is money repaid in cash or by transfer, up to the date above. "
+                    $"“Paid another way” is money repaid in cash or by transfer by {PayrollPdfShared.Date(MonthEnd(p))} "
+                    + $"and recorded before this statement was prepared on {PayrollPdfShared.Date(p.CreatedAt.AddHours(8))}. "
                     + "This statement is separate from your payslip: you can leave it out when you give your payslip to someone else.")
                 .FontSize(7.5f).FontColor(PayrollPdfShared.Muted);
         });

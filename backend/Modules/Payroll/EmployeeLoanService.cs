@@ -575,9 +575,10 @@ public class EmployeeLoanService : IEmployeeLoanService
         var loans = await _loans.GetAllAsync(employeeProfileId);
         if (loans.Count == 0) return [];
 
-        var (locked, drafts) = await PeriodsAsync(employeeProfileId);
+        var onPayroll = (await RunPeriodsAsync(employeeProfileId))
+            .Select(p => new PayrollLoans.Period(p.Year, p.Month)).ToList();
         return [.. InBorrowerOrder(loans)
-            .Select(l => LoanStatements.ForBorrower(l, released, locked, drafts))
+            .Select(l => LoanStatements.ForBorrower(l, released, onPayroll))
             .OfType<MyLoanDto>()];
     }
 

@@ -10,6 +10,7 @@ namespace AltomateHR.Api.Modules.Payroll;
 //   Principal = what payroll has taken so far + RepaidOutside + Balance
 //
 // NotPlanned is the part of the balance no month will take (see PlanOf).
+// Stopped: the company cancelled the rest, so nothing more will be taken.
 public sealed record LoanStatementLine(
     EmployeeLoanType Type,
     DateOnly? PaidOutOn,
@@ -19,7 +20,8 @@ public sealed record LoanStatementLine(
     decimal Balance,
     int PaymentsLeft,
     decimal NotPlanned,
-    bool Paused);
+    bool Paused,
+    bool Stopped = false);
 
 // What the BORROWER sees of their loans. Pure — no EF, no clock.
 //
@@ -37,15 +39,28 @@ public static class LoanStatements
     // "RM 200 in February" would then be wrong, so that money is NotPlanned.
     //
     // A paused loan is different: resuming writes all of it into the plan.
+    //
+    // `filed` decides which months are over; `alsoOnPayroll` are later or
+    // unfinished months the person has a payslip in, so they weren't missed.
     private static List<decimal> PlanOf(
         EmployeeLoan loan,
-        IReadOnlyCollection<PayrollLoans.Period> locked,
-        IReadOnlyCollection<PayrollLoans.Period> drafts)
+        IReadOnlyCollection<PayrollLoans.Period> filed,
+        IReadOnlyCollection<PayrollLoans.Period> alsoOnPayroll)
     {
-        var settled = PayrollLoans.Settled(loan, locked, drafts);
+        var settled = PayrollLoans.Settled(loan, filed, alsoOnPayroll);
         return loan.Status == LoanStatus.ACTIVE
             ? [.. settled.Take(PayrollLoans.ResolveSchedule(loan).Count)]
             : [.. settled];
+    }
+
+    // A typed plan may be a sen off the amount lent (ValidateSchedule), and no
+    // month will ever take that sen. It isn't something anyone still owes.
+    private const decimal RoundingLeft = 0.01m;
+
+    private static decimal Unplanned(decimal balance, decimal toCome)
+    {
+        var left = Money.Round2(balance - toCome);
+        return left > RoundingLeft ? left : 0m;
     }
 
     // `onPayroll`: the months this person has a payslip in, whatever its run's
@@ -82,15 +97,17 @@ public static class LoanStatements
         var later = Money.Round2(PayrollLoans.RepaidOutside(loan) - outside);
         if (later > 0m) schedule = PayrollLoans.AddToEnd(schedule, next, later, loan.InstallmentAmount);
 
+        var toCome = schedule.Skip(next).Where(n => n > 0m).ToList();
         var balance = Math.Max(0m, Money.Round2(loan.PrincipalAmount - taken - outside));
+        if (toCome.Count == 0 && balance <= RoundingLeft) balance = 0m;
+        var stopped = loan.Status == LoanStatus.CANCELLED;
         var started = (loan.PaidOutOn ?? new DateOnly(loan.StartYear, loan.StartMonth, 1)) <= end;
         var repaidOutsideNow = loan.OutsideRepayments.Any(r => r.PaidOn >= first && r.PaidOn <= end);
 
         var show = paid > 0m
-            || (loan.Status != LoanStatus.CANCELLED && started && (balance > 0m || repaidOutsideNow));
+            || (!stopped && started && (balance > 0m || repaidOutsideNow));
         if (!show) return null;
 
-        var toCome = schedule.Skip(next).Where(n => n > 0m).ToList();
         return new LoanStatementLine(
             loan.Type,
             loan.PaidOutOn,
@@ -98,28 +115,30 @@ public static class LoanStatements
             paid,
             outside,
             balance,
-            balance == 0m ? 0 : toCome.Count,
-            Math.Max(0m, Money.Round2(balance - toCome.Sum())),
-            loan.Status == LoanStatus.PAUSED && index >= PayrollLoans.PausedIndex(loan));
+            balance == 0m || stopped ? 0 : toCome.Count,
+            stopped ? 0m : Unplanned(balance, toCome.Sum()),
+            loan.Status == LoanStatus.PAUSED && index >= PayrollLoans.PausedIndex(loan),
+            stopped && balance > 0m);
     }
 
     // `released`: the months whose payslips the employee can see. A month
     // approved but not released yet still reads as coming up — showing it as
-    // paid would tell them their pay is approved before the admin does.
+    // paid would tell them their pay is approved before the admin does. So
+    // would a month turning to "skipped", hence only released months are
+    // settled. `onPayroll`: every month they have a payslip in.
     //
     // Null for a loan cancelled before anything was repaid: usually one
     // recorded by mistake, and nothing they need to know about.
     public static MyLoanDto? ForBorrower(
         EmployeeLoan loan,
         IReadOnlyCollection<PayrollLoans.Period> released,
-        IReadOnlyCollection<PayrollLoans.Period> locked,
-        IReadOnlyCollection<PayrollLoans.Period> drafts)
+        IReadOnlyCollection<PayrollLoans.Period> onPayroll)
     {
         var visible = released.ToHashSet();
         var stopsAt = PayrollLoans.PausedIndex(loan);
         var cancelled = loan.Status == LoanStatus.CANCELLED;
 
-        var months = PlanOf(loan, locked, drafts).Select((amount, index) =>
+        var months = PlanOf(loan, released, onPayroll).Select((amount, index) =>
         {
             var period = PayrollLoans.PeriodAtIndex(loan.StartYear, loan.StartMonth, index);
             var state = amount <= 0m ? MyLoanMonthState.SKIPPED
@@ -139,7 +158,11 @@ public static class LoanStatements
         var outside = PayrollLoans.RepaidOutside(loan);
         if (cancelled && paid == 0m && outside == 0m) return null;
 
+        var toCome = months
+            .Where(m => m.State is MyLoanMonthState.UPCOMING or MyLoanMonthState.ON_HOLD)
+            .ToList();
         var balance = Math.Max(0m, Money.Round2(loan.PrincipalAmount - paid - outside));
+        if (toCome.Count == 0 && balance <= RoundingLeft) balance = 0m;
         var state = balance == 0m || loan.Status == LoanStatus.COMPLETED ? MyLoanState.FINISHED
             : cancelled ? MyLoanState.STOPPED
             : loan.Status == LoanStatus.PAUSED ? MyLoanState.PAUSED
@@ -148,9 +171,6 @@ public static class LoanStatements
             ? months.FirstOrDefault(m => m.State == MyLoanMonthState.UPCOMING)
             : null;
 
-        var toCome = months
-            .Where(m => m.State is MyLoanMonthState.UPCOMING or MyLoanMonthState.ON_HOLD)
-            .ToList();
         var open = state is MyLoanState.ACTIVE or MyLoanState.PAUSED;
 
         return new MyLoanDto
@@ -164,7 +184,7 @@ public static class LoanStatements
             RepaidOutsideAmount = outside,
             RemainingAmount = balance,
             PaymentsLeft = open ? toCome.Count : 0,
-            NotPlannedAmount = open ? Math.Max(0m, Money.Round2(balance - toCome.Sum(m => m.Amount))) : 0m,
+            NotPlannedAmount = open ? Unplanned(balance, toCome.Sum(m => m.Amount)) : 0m,
             NextPeriodLabel = next?.PeriodLabel,
             NextAmount = next?.Amount,
             LastPeriodLabel = state == MyLoanState.ACTIVE

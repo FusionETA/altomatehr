@@ -1442,6 +1442,10 @@ public class PayrollRunService : IPayrollRunService
             return Refused("Only a draft run can be deleted. Revert it to draft first.");
         }
 
+        // A later draft's loan statement counts this month's repayments as
+        // taken, and deleting the run means they won't be.
+        var hasLoanStatements = (await _payslips.GetForRunAsync(run.Id)).Any(p => p.LoanStatementJson is not null);
+
         // Clear what hangs off the run before the run itself. Passing empty
         // lists to ReplaceForRunAsync is the delete half of the same
         // transactional replace generation uses.
@@ -1463,6 +1467,12 @@ public class PayrollRunService : IPayrollRunService
             Metadata: new { run.PeriodYear, run.PeriodMonth }));
 
         await _runs.DeleteAsync(run);
+
+        if (_drafts is not null && hasLoanStatements)
+        {
+            await _drafts.MarkLaterDraftsAsync(new DateTime(run.PeriodYear, run.PeriodMonth, 1));
+            await _drafts.MarkDraftsOfYearAsync(run.PeriodYear + 1);
+        }
 
         if (_teamChat is not null) await _teamChat.PayrollRunDeletedAsync(run.OrganizationId, RunLabel(run));
 
