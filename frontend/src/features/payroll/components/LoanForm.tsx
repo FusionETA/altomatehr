@@ -9,7 +9,7 @@ import {
   type PayrollEmployee,
   type SaveEmployeeLoan,
 } from "../api";
-import { MONTHS, loanTypeNoun } from "../lib/payroll-format";
+import { MONTHS, loanTypeLabels, loanTypeNoun, rmWithUnit } from "../lib/payroll-format";
 import { PayrollSelect } from "./PayrollSelect";
 import { BUTTON, BUTTON_GHOST, CARD, HINT, INPUT, LABEL, WARN_PANEL } from "../lib/ui";
 
@@ -22,10 +22,13 @@ import { BUTTON, BUTTON_GHOST, CARD, HINT, INPUT, LABEL, WARN_PANEL } from "../l
 export function LoanForm({
   employees,
   existing,
+  loans,
   onSaved,
   onCancel,
 }: {
   employees: PayrollEmployee[];
+  /** Everyone's, to show what the picked person already has. */
+  loans: EmployeeLoan[];
   existing: EmployeeLoan | null;
   onSaved: () => void;
   onCancel: () => void;
@@ -135,7 +138,9 @@ export function LoanForm({
             />
             {existing ? (
               <p className={HINT}>A loan cannot be moved to a different person.</p>
-            ) : null}
+            ) : (
+              <AlreadyOwed loans={loans.filter((l) => l.employeeProfileId === employeeProfileId)} />
+            )}
           </div>
 
           <div>
@@ -310,4 +315,39 @@ export function LoanForm({
       </form>
     </section>
   );
+}
+
+// What the picked person still owes, so a second loan is a decision rather
+// than a surprise. Finished and cancelled ones aren't owed.
+function AlreadyOwed({ loans }: { loans: EmployeeLoan[] }) {
+  const open = loans.filter(
+    (loan) => (loan.status === "ACTIVE" || loan.status === "PAUSED") && !loan.fullyRepaid,
+  );
+  if (open.length === 0) return <p className={HINT}>No other loan or advance outstanding.</p>;
+
+  const total = open.reduce((sum, loan) => sum + loan.remainingAmount, 0);
+  return (
+    <div className={`${WARN_PANEL} mt-2`}>
+      <p className="font-semibold">Already owes {rmWithUnit(total)}</p>
+      <ul className="mt-1 space-y-0.5">
+        {open.map((loan) => (
+          <li key={loan.id}>
+            {loanTypeLabels[loan.type]}: {rmWithUnit(loan.remainingAmount)} of{" "}
+            {rmWithUnit(loan.principalAmount)} left
+            {loan.status === "PAUSED" ? ", paused" : lastPayment(loan)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// Only months payroll can still take: one that passed without a payslip is
+// not collected later unless the loan is re-planned.
+function lastPayment(loan: EmployeeLoan): string {
+  const from = loan.firstEditableYear * 12 + loan.firstEditableMonth;
+  const last = loan.schedule
+    .filter((month) => month.amount > 0 && month.year * 12 + month.month >= from)
+    .at(-1);
+  return last ? `, until ${MONTHS[last.month - 1]} ${last.year}` : ", not planned for any month";
 }

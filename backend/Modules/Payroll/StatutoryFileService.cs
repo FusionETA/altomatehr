@@ -295,7 +295,7 @@ public class StatutoryFileService : IStatutoryFileService
     // ─── Documents ──────────────────────────────────────────────────────
 
     public async Task<StatutoryFileResult> RenderPayslipPdfAsync(
-        string runId, string employeeProfileId)
+        string runId, string employeeProfileId, bool loanStatement = true)
     {
         var model = await LoadDocumentAsync(runId);
         if (model is null) return NotFound();
@@ -313,7 +313,11 @@ public class StatutoryFileService : IStatutoryFileService
         }
 
         var payslip = await BuildPayslipAsync(model, row);
-        var pdf = PayslipPdf.Render(payslip with { DraftLabel = IsPreview(model.Run) ? model.StatusLabel : null });
+        var pdf = PayslipPdf.Render(payslip with
+        {
+            DraftLabel = IsPreview(model.Run) ? model.StatusLabel : null,
+            Loans = loanStatement ? payslip.Loans : [],
+        });
 
         // Every copy is locked when the company asks for it — the admin's
         // download and the draft preview included — so a payslip never leaves
@@ -1246,6 +1250,7 @@ public class StatutoryFileService : IStatutoryFileService
             PeriodLabel = PayrollPeriodLabel.For(model.Run.PeriodYear, model.Run.PeriodMonth),
             IssueDate = model.IssueDate,
             LineItems = lineItems.GetValueOrDefault(row.Payslip.Id) ?? [],
+            Loans = LoanStatements.Parse(row.Payslip.LoanStatementJson),
             Nickname = row.Nickname,
             IdNumber = row.IdNumber,
             EpfNumber = row.EpfNumber,

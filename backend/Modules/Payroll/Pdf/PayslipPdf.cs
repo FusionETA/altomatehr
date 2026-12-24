@@ -23,14 +23,31 @@ public static class PayslipPdf
     // The document itself, so it can be rasterised for a visual check as
     // well as written to PDF.
     public static IDocument Build(PayslipPdfModel model) =>
-        Document.Create(doc => doc.Page(page =>
+        Document.Create(doc =>
+        {
+            Part(doc, model, "payslip", "Computer-generated payslip — no signature required.", c => Body(c, model));
+
+            // On pages of its own, numbered on its own, so the payslip is
+            // complete without it: someone handing their payslip to a bank can
+            // leave their loan balance out.
+            if (model.Loans.Count > 0)
+            {
+                Part(doc, model, "loans", "Computer-generated statement — no signature required.",
+                    c => LoanStatementPdf.Body(c, model));
+            }
+        });
+
+    private static void Part(
+        IDocumentContainer doc, PayslipPdfModel model, string section, string footer, Action<IContainer> body) =>
+        doc.Page(page =>
         {
             PayrollPdfShared.Frame(page);
-            page.Content().Element(c => Body(c, model));
+            page.Content().Section(section).Element(body);
             page.Footer().Element(c => PayrollPdfShared.Footer(
                 c, model.DraftLabel is null
-                    ? "Computer-generated payslip — no signature required."
-                    : "DRAFT PREVIEW — not a payslip. Figures change until the run is approved."));
+                    ? footer
+                    : "DRAFT PREVIEW — not a payslip. Figures change until the run is approved.",
+                section));
 
             // A preview must not pass for the real thing if it is printed or
             // forwarded, so the mark is across the page, not only in a banner.
@@ -39,7 +56,7 @@ public static class PayslipPdf
                 page.Foreground().AlignCenter().AlignMiddle().Rotate(-30)
                     .Text("DRAFT").FontSize(110).Bold().FontColor("#e2e8f0");
             }
-        }));
+        });
 
     private static void Body(IContainer container, PayslipPdfModel model)
     {
@@ -413,6 +430,9 @@ public sealed record PayslipPdfModel
     public required DateTime IssueDate { get; init; }
 
     public IReadOnlyList<PayslipLineItem> LineItems { get; init; } = [];
+
+    // Payslip.LoanStatementJson. Empty = no loan page.
+    public IReadOnlyList<LoanStatementLine> Loans { get; init; } = [];
 
     // OrganizationMembership.Nickname, read live; printed beside the name.
     public string? Nickname { get; init; }

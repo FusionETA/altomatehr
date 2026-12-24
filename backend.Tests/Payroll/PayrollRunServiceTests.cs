@@ -2989,6 +2989,37 @@ public class PayrollRunServiceTests : IDisposable
 
         Assert.Contains(payslip.LineItems, li =>
             li.Category == PayrollAdjustmentCategories.DeductLoanRepayment && li.Amount == 100m);
+
+        // And the balance after it is saved with the payslip.
+        var statement = Assert.Single(LoanStatements.Parse(_db.Payslips.Single().LoanStatementJson));
+        Assert.Equal((100m, 1100m, 11), (statement.PaidThisMonth, statement.Balance, statement.PaymentsLeft));
+    }
+
+    // February's statement counted January's repayment as taken.
+    [Theory]
+    [InlineData(2026, 1, 2026, 2)]
+    [InlineData(2026, 12, 2027, 1)]
+    public async Task DeletingADraft_MakesLaterLoanStatementsStale(int year, int month, int laterYear, int laterMonth)
+    {
+        var profile = AddEmployee("usr-1", "Aisyah", monthlySalary: 5000m);
+        await _loanService.CreateAsync(new SaveEmployeeLoanDto
+        {
+            EmployeeProfileId = profile.Id,
+            PrincipalAmount = 300m,
+            Mode = LoanRepaymentMode.FIXED,
+            InstallmentCount = 3,
+            StartYear = year,
+            StartMonth = month,
+        });
+        var first = await CreateRunAsync(year, month);
+        await _service.GenerateAsync(first.Id);
+        var later = await CreateRunAsync(laterYear, laterMonth);
+        await _service.GenerateAsync(later.Id);
+        Assert.False((await _service.GetAsync(later.Id))!.Run.IsStale);
+
+        Assert.True((await _service.DeleteDraftAsync(first.Id)).Ok);
+
+        Assert.True((await _service.GetAsync(later.Id))!.Run.IsStale);
     }
 
     // Repaying a loan is the employee spending money they earned, not earning

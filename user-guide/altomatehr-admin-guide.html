@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 3fb9a99
+  user-guide-covered-up-to: 728a389
 -->
 <html lang="en">
 <head>
@@ -2467,7 +2467,8 @@
       imported from earlier payroll is already visible to employees and has nothing to release.</p>
     <p>Individual payslips can be downloaded from each person's row once the run is approved, and emailed once it is released. Each row also has
       a button for that person's <strong>Borang PCB/TP1</strong> (the reliefs they claimed, this month and year to date).
-      <span class="btn-name">Email all</span> asks you to confirm first — payslips can't be recalled once sent.</p>
+      <span class="btn-name">Email all</span> asks you to confirm first — payslips can't be recalled once sent.
+      Someone with a loan or salary advance also gets a <a href="#loans">loan statement</a> page after their payslip.</p>
     <p>When <a href="#payroll-settings">payslip passwords</a> are on, a note above the Payslips table says the PDFs are
       protected with each employee's own payslip password and to press <span class="btn-name">Show</span> on their row.
       If a payslip can't be produced, the download shows an error on that person's row.</p>
@@ -2511,7 +2512,7 @@
     <div class="topic-body">
     <p class="topic-lede"><strong>Payroll → Loans &amp; advances.</strong> Staff loans and salary advances, repaid from the employee's pay.</p>
     <ol class="steps">
-      <li>Press <span class="btn-name">Record a loan or advance</span> and pick the <strong>Employee</strong>.</li>
+      <li>Press <span class="btn-name">Record a loan or advance</span> and pick the <strong>Employee</strong>. Under their name you see what they already owe: <em>Already owes RM …</em>, listing each active or paused loan and advance with what is left, or <em>No other loan or advance outstanding</em>.</li>
       <li>Choose the <strong>Type</strong>: <span class="btn-name">Staff loan</span> or <span class="btn-name">Salary advance</span>.</li>
       <li>If you like, fill in <strong>Date paid out</strong>, the day the employee received the money. Then enter <strong>Amount paid out (RM)</strong>.</li>
       <li>Under <strong>Repayment</strong>, choose <em>Over a number of months</em> or <em>A fixed amount each month</em>, then set the <strong>First deduction</strong> month and year. <strong>Notes</strong> are optional.</li>
@@ -2542,11 +2543,31 @@
       <li><span class="btn-name">Resume</span> — on a paused one, choose the month to start deducting again.</li>
       <li><span class="btn-name">Cancel</span> — stops the remaining deductions.</li>
     </ul>
+    <p><strong>A missed month.</strong> If someone isn't on payroll in a month with a payment due, payroll doesn't
+      collect it later by itself. Press <span class="btn-name">Re-plan</span> to set when the money is taken.</p>
+    <h3>What the employee sees</h3>
+    <p>Each borrower has a <strong>Loans &amp; advances</strong> card on their Payslips page, showing their own loans, what
+      is left and each payment, but not your <strong>Notes</strong>. A month shows as paid there only once you have
+      released that month's payslips. Money that isn't planned for any month says so, and that their payroll admin will
+      set when (see the <a href="/employee#payslips">employee guide</a>).</p>
+    <p>Their payslip PDF also gets a <strong>loan statement</strong> on a separate last page: for each loan or advance, the
+      amount, what was paid that month, what has been paid from salary and another way, the balance and the payments
+      left.</p>
+    <ul>
+      <li>The statement is saved when you run payroll, so it keeps that month's figures. Payslips issued earlier don't
+        change.</li>
+      <li>Payslips you download or email include it. The employee can download their payslip with or without it.</li>
+    </ul>
     
     <figure class="shot" data-place="Loans">
       <div class="shot-grid" data-orient="screen">
         <div class="shot-item">
           <img src="shots/admin/loans.png" alt="Payroll → Loans &amp; advances: a salary advance partly repaid outside payroll, and a paused loan opened to show its paid and paused months" loading="lazy">
+          <p class="shot-cap">The list</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/admin/loan-already-owes.png" alt="The Record a loan or advance form with an employee picked and a note under their name: Already owes RM 1,500.00, listing an advance and a loan with what is left on each" loading="lazy">
+          <p class="shot-cap">What they already owe</p>
         </div>
       </div>
       <p class="shot-cap shot-cap-main">Loans and advances</p>

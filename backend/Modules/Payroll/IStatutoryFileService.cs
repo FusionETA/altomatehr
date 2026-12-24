@@ -29,7 +29,8 @@ public interface IStatutoryFileService
     // ---- Documents ----
 
     // One employee's payslip.
-    Task<StatutoryFileResult> RenderPayslipPdfAsync(string runId, string employeeProfileId);
+    Task<StatutoryFileResult> RenderPayslipPdfAsync(
+        string runId, string employeeProfileId, bool loanStatement = true);
 
     // Every payslip on the run, as a ZIP of one PDF per employee. Finance
     // teams forward these individually, so a single concatenated PDF would

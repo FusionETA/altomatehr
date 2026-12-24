@@ -208,6 +208,12 @@ public class Payslip : ITenantScoped, IVaultSealedEntity, IVaultEmployeeCopy
     // payslip written from now on carries it.
     [VaultSealed] public string? PcbCalculationJson { get; set; }
 
+    // The person's loans and advances as they stood after this month
+    // (LoanStatementLine[]), for the loan statement page after the payslip.
+    // Saved, not worked out on print, so January keeps January's balance.
+    // Null for someone with none, and for payslips from before it existed.
+    [VaultSealed] public string? LoanStatementJson { get; set; }
+
     // ---- Aggregates ----
 
     [VaultSealed] [Precision(12, 2)] public decimal GrossPay { get; set; }

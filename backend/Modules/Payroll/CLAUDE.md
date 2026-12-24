@@ -419,6 +419,20 @@ change below keeps money tied to its month.
   `AnyOrderOfChanges_KeepsTheBalanceTrue` checks all of this against what was
   really deducted — extend it when adding a loan action. Always load a
   loan with its `OutsideRepayments`, or its balance reads too high.
+- **The borrower's view is `LoanStatements` (pure), in two forms.** `AsAt` is one
+  month's figures, saved on the payslip at generation (`Payslip.LoanStatementJson`,
+  vault-sealed) and printed as the PDF's own loan page: never recomputed on
+  print, and cash repaid after that month's end is left out. `ForBorrower` is
+  the loan now (`GET /payslips/loans`): only RELEASED months read as paid or skipped, so it
+  never shows a run was approved before its payslips are out. Neither carries
+  the admin's notes. Both show what payroll WILL take (`PlanOf`): an active
+  loan's missed month is not collected later by itself, so it reads as "not
+  planned" until an admin re-plans. An approve or revert marks next year's drafts stale when
+  the run has a statement (`CarriesIntoNextYearAsync`); deleting a draft that
+  has one marks every later draft stale.
+- **The loan page is separate from the payslip**: its own page numbers, and
+  `?loanStatement=false` leaves it out, so staff can hand over a payslip
+  without their balance. Emails and admin downloads include it.
 - **A loan needs a real EmployeeProfile.** The payroll roster lists members
   without one under a stand-in id no payslip carries; `CreateAsync` refuses.
 

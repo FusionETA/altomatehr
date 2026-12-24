@@ -217,7 +217,7 @@
           </table>
         </div>
         <h3>Response <code>200</code></h3>
-        <p><code>Content-Type: application/zip</code>, filename <code>Payslips_{year}_{employeeNumber}_{Name}.zip</code> (the person as their latest payslip names them). Each PDF is named like the run's own payslip downloads, <code>{employeeNumber}_{Name}_{MM}-{YYYY}.pdf</code>. When the company locks payslips, every PDF opens with the person's own payslip password, the same one for all months.</p>
+        <p><code>Content-Type: application/zip</code>, filename <code>Payslips_{year}_{employeeNumber}_{Name}.zip</code> (the person as their latest payslip names them). Each PDF is named like the run's own payslip downloads, <code>{employeeNumber}_{Name}_{MM}-{YYYY}.pdf</code>, and includes that month's <a href="#loan-statement">loan statement page</a> if it has one. When the company locks payslips, every PDF opens with the person's own payslip password, the same one for all months.</p>
         <h3>Errors</h3>
         <ul>
           <li><code>409</code> <code>{ "error": "There are no approved payslips for this person in 2026." }</code>: no ZIP is made for an empty year.</li>
@@ -531,11 +531,13 @@
         <strong>An API key has no payslips of its own.</strong> A key authenticates as a
         synthetic machine identity in its org, not as any one employee, so it has no
         <code>EmployeeProfile</code> to resolve "me" against. <code>GET /payslips</code> always
-        returns an empty array for a key, <code>GET /payslips/ea-forms</code> likewise returns
+        returns an empty array for a key, <a href="#my-loans"><code>GET /payslips/loans</code></a> and
+        <code>GET /payslips/ea-forms</code> likewise return
         an empty array, and <code>GET /payslips/{id}</code>, <code>/pdf</code>, <code>/tp1</code>
         and <code>GET /payslips/ea-forms/{year}</code> always <code>404</code>. To read or file a
         specific employee's payslips as an integrator, use the admin endpoints on the
-        <a href="payroll-runs.html">Payroll runs</a> page; for one employee's Form EA, use the
+        <a href="payroll-runs.html">Payroll runs</a> page; for their loans and advances, use
+        <a href="#loans"><code>GET /payroll/loans</code></a>; for one employee's Form EA, use the
         <code>EA</code> kind under
         <a href="employees.html#lhdn-forms">Employees &rarr; LHDN forms</a>. For a real employee login these endpoints only show a run
         once it is approved <em>and</em> released
@@ -563,11 +565,51 @@
               <tr><td><code>epfEmployee</code>, <code>socsoEmployee</code>, <code>eisEmployee</code></td><td>decimal</td><td></td></tr>
               <tr><td><code>pcb</code></td><td>decimal</td><td>Tax actually taken from the employee's pay — includes any Additional PCB and <strong>excludes PCB the company paid for them</strong> (<code>pcbBorneByEmployer</code> on the payslip). Not the same as <code>pcb</code> on the payslip detail, which still contains the borne part.</td></tr>
               <tr><td><code>submittedAt</code></td><td>string?</td><td>ISO timestamp the run went live.</td></tr>
+              <tr><td><code>hasLoanStatement</code></td><td>boolean</td><td><code>true</code> when the PDF has a <a href="#loan-statement">loan statement page</a> after the payslip, which <a href="#my-payslip-pdf"><code>?loanStatement=false</code></a> leaves out.</td></tr>
               <tr><td><code>pdfPasswordHint</code></td><td>string?</td><td>What opens the payslip PDF: <code>"your payslip password, shown at the top of your Payslips page in AltomateHR"</code>. Set while the company locks payslips, and also after it stops if this employee has a payslip password (copies they already hold still need it); <code>null</code> otherwise. The same on every row. Never the password itself.</td></tr>
               <tr><td><code>pdfPasswordChangedAt</code></td><td>string?</td><td>When the employee's <em>current</em> payslip password was set, as a UTC ISO 8601 timestamp, so a client can tell which password a PDF downloaded earlier needs (compare it with the download date: a copy fetched before this moment may need a <a href="#not-for-keys">previous password</a>). <code>null</code> when <code>pdfPasswordHint</code> is <code>null</code>, and also for a password set before this date was kept. The same on every row.</td></tr>
             </tbody>
           </table>
         </div>
+      </section>
+
+      <section class="endpoint" id="my-loans">
+        <div class="endpoint-head">
+          <span class="method get">GET</span>
+          <span class="path">/payslips/loans</span>
+          <span class="tag scope">payroll:read</span>
+        </div>
+        <p>The caller's own staff loans and salary advances, with what is left on each, oldest first. No parameters.</p>
+        <div class="callout warn">
+          <strong>Always <code>[]</code> for an API key</strong>, which has no loans of its own. To read an employee's loans, use
+          <a href="#loans"><code>GET /payroll/loans?employeeProfileId=emp_123</code></a>. The fields below are what an employee's own login gets.
+        </div>
+        <h3>Response <code>200</code> &mdash; array of</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>id</code></td><td>string</td><td>Loan id.</td></tr>
+              <tr><td><code>type</code></td><td>string</td><td><code>LOAN</code> or <code>ADVANCE</code>.</td></tr>
+              <tr><td><code>state</code></td><td>string</td><td><code>ACTIVE</code>, <code>PAUSED</code>, <code>FINISHED</code> or <code>STOPPED</code> (the company cancelled the rest). A loan cancelled before anything was repaid is not listed.</td></tr>
+              <tr><td><code>paidOutOn</code></td><td>string or null</td><td>Date the money was given (<code>YYYY-MM-DD</code>).</td></tr>
+              <tr><td><code>principalAmount</code></td><td>decimal</td><td>Amount lent, MYR.</td></tr>
+              <tr><td><code>paidAmount</code></td><td>decimal</td><td>Deducted on payslips <a href="payroll-runs.html#release-payslips">released</a> to the employee. A month approved but not released is not counted.</td></tr>
+              <tr><td><code>repaidOutsideAmount</code></td><td>decimal</td><td>Repaid in cash or by transfer.</td></tr>
+              <tr><td><code>remainingAmount</code></td><td>decimal</td><td>Still owed.</td></tr>
+              <tr><td><code>paymentsLeft</code></td><td>int</td><td>Payroll deductions still to come, including those on hold. <code>0</code> when finished or stopped.</td></tr>
+              <tr><td><code>notPlannedAmount</code></td><td>decimal</td><td>Part of the balance that no month will deduct until an admin re-plans the loan.</td></tr>
+              <tr><td><code>nextPeriodLabel</code> / <code>nextAmount</code></td><td>string or null / decimal or null</td><td>The next month payroll deducts, and how much. <code>null</code> unless <code>ACTIVE</code> with a deduction to come.</td></tr>
+              <tr><td><code>lastPeriodLabel</code></td><td>string or null</td><td>The last month payroll deducts. <code>null</code> unless <code>ACTIVE</code> with a deduction to come.</td></tr>
+              <tr><td><code>months</code></td><td>object[]</td><td>The plan month by month: <code>{ "periodLabel": string, "amount": decimal, "state": string }</code>, with <code>state</code> one of <code>PAID</code>, <code>UPCOMING</code>, <code>SKIPPED</code> (nothing taken that month) or <code>ON_HOLD</code> (waiting for a pause to end). A <code>STOPPED</code> loan lists only its <code>PAID</code> months.</td></tr>
+              <tr><td><code>outsideRepayments</code></td><td>object[]</td><td><code>{ "amount": decimal, "paidOn": string }</code>, oldest first.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Errors</h3>
+        <p><code>403</code> &mdash; the key lacks <code>payroll:read</code>, or the plan lacks Payroll.</p>
+<pre><code>curl https://&lt;api-host&gt;/payslips/loans \
+  -H "Authorization: Bearer wp_live_xxx"</code></pre>
       </section>
 
       <section class="endpoint" id="my-ea-forms">
@@ -696,6 +738,16 @@
           <span class="tag scope">payroll:read</span>
         </div>
         <p>The payslip as a PDF (bank account masked).</p>
+        <h3>Request</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Param</th><th>In</th><th>Type</th><th>Required</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td><code>id</code></td><td>path</td><td>string</td><td>yes</td><td>Payslip id.</td></tr>
+              <tr><td><code>loanStatement</code></td><td>query</td><td>boolean</td><td>no</td><td>Default <code>true</code>. <code>false</code> leaves out the <a href="#loan-statement">loan statement page</a>, for a payslip that is being handed to someone else.</td></tr>
+            </tbody>
+          </table>
+        </div>
         <h3>Response <code>200</code></h3>
         <p><code>application/pdf</code>. Password-protected (AES-256) when <a href="#payslip-password">payslip passwords</a> are on. (An API key has no own payslips, so it always gets <code>404</code> here; use <a href="payroll-runs.html#doc-payslip">the run document</a> instead.)</p>
         <h3>Errors</h3>
@@ -720,7 +772,7 @@
 
     <section class="section" id="loans">
       <h2>Loans and salary advances</h2>
-      <p>Staff loans and salary advances, repaid by deduction from payroll or in cash or by transfer. Admin-only — an employee sees their own payroll repayments on their payslip, not here.</p>
+      <p>Staff loans and salary advances, repaid by deduction from payroll or in cash or by transfer. These endpoints are admin-only. An employee reads their own loans with <a href="#my-loans"><code>GET /payslips/loans</code></a> and sees them on the payslip PDF's loan statement page.</p>
       <p>
         A record's <code>type</code> is <code>LOAN</code> or <code>ADVANCE</code>. Both are repaid the same way; the type
         decides the payslip line (<code>deduct_loan_repayment</code> "Loan Repayment" or
@@ -744,6 +796,22 @@
         payroll recorded on it, cannot be deleted — cancel it instead.
         Saving a change here marks draft payroll runs stale; run them again to pick it up.
       </div>
+
+      <h3 id="loan-statement">Loan statement on payslip PDFs</h3>
+      <p>
+        The payslip PDF of a person with a loan or advance has a <strong>Loan &amp; advance statement</strong> after the payslip,
+        on its own pages with their own page numbers. For each loan it shows the amount, what was deducted that month and so far,
+        what was repaid in cash or by transfer, the balance and the payments left.
+      </p>
+      <ul>
+        <li>Payslip PDFs from the <a href="payroll-runs.html#doc-payslip">run documents</a> (single, ZIP, bundle, draft preview),
+          the <a href="#employee-year-payslips-download">year download</a> and <a href="payroll-runs.html#emailing">payslip emails</a>
+          include it. None of those has an option to leave it out.</li>
+        <li>The figures are saved when the run is <a href="payroll-runs.html#generate">generated</a>, as they stand after that month,
+          so a reprint shows the same balance. Cash repaid after that month's end is left out.</li>
+        <li>Payslips generated before the statement existed, and imported ones, have none. A draft gets one when it is generated again.</li>
+        <li>The statement is not a field in any JSON payslip.</li>
+      </ul>
 
       <section class="endpoint">
         <div class="endpoint-head">

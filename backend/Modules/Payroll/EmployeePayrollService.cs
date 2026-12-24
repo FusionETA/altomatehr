@@ -17,6 +17,7 @@ public class EmployeePayrollService : IEmployeePayrollService
     private readonly IPayrollRunRepository _runs;
     private readonly ITp1FormService? _tp1;
     private readonly IPayrollSettingsService? _settings;
+    private readonly IEmployeeLoanService? _loans;
 
     public EmployeePayrollService(
         IPayslipRepository payslips,
@@ -26,8 +27,10 @@ public class EmployeePayrollService : IEmployeePayrollService
         ICurrentUser currentUser,
         IPayrollRunRepository runs,
         ITp1FormService? tp1 = null,
-        IPayrollSettingsService? settings = null)
+        IPayrollSettingsService? settings = null,
+        IEmployeeLoanService? loans = null)
     {
+        _loans = loans;
         _tp1 = tp1;
         _settings = settings;
         _payslips = payslips;
@@ -76,6 +79,7 @@ public class EmployeePayrollService : IEmployeePayrollService
             // the company pays for them is not — matches the detail view.
             Pcb = row.Payslip.Pcb - row.Payslip.PcbBorneByEmployer + row.Payslip.VoluntaryPcb,
             SubmittedAt = row.Run.SubmittedAt,
+            HasLoanStatement = row.Payslip.LoanStatementJson is not null,
             PdfPasswordHint = hint,
             PdfPasswordChangedAt = passwordChangedAt,
         })];
@@ -92,7 +96,7 @@ public class EmployeePayrollService : IEmployeePayrollService
         return PayslipMapper.ToDto(payslip, lineItems, byType);
     }
 
-    public async Task<StatutoryFileResult> RenderMyPayslipPdfAsync(string payslipId)
+    public async Task<StatutoryFileResult> RenderMyPayslipPdfAsync(string payslipId, bool loanStatement = true)
     {
         var payslip = await MineAsync(payslipId);
 
@@ -102,7 +106,25 @@ public class EmployeePayrollService : IEmployeePayrollService
         // The PDF shows this month only: MineAsync checked the payslip, so
         // its line items are all that's left to open.
         RefuseIfSealedForMe(await _payslips.GetLineItemsAsync(payslip.Id));
-        return await AsEmployee(() => _statutory.RenderPayslipPdfAsync(payslip.PayrollRunId, payslip.EmployeeProfileId));
+        return await AsEmployee(() => _statutory.RenderPayslipPdfAsync(
+            payslip.PayrollRunId, payslip.EmployeeProfileId, loanStatement));
+    }
+
+    public async Task<IReadOnlyList<MyLoanDto>> GetMyLoansAsync()
+    {
+        var profile = await MyProfileAsync();
+        if (profile is null || _loans is null) return [];
+
+        // Only months they can see count as paid, and a company with the
+        // Payroll Vault opens these with the payslips, not before them.
+        var rows = (await _payslips.GetForEmployeeAsync(profile.Id))
+            .Where(row => PayslipRelease.IsReleased(row.Run))
+            .ToList();
+        RefuseIfSealedForMe(rows.Select(r => (object)r.Payslip));
+
+        return await _loans.GetForBorrowerAsync(
+            profile.Id,
+            [.. rows.Select(r => new PayrollLoans.Period(r.Run.PeriodYear, r.Run.PeriodMonth))]);
     }
 
     public async Task<StatutoryFileResult> RenderMyTp1FormAsync(string payslipId)

@@ -34,6 +34,11 @@ public class PayslipsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetMine() => Ok(await _payroll.GetMyPayslipsAsync());
 
+    // The caller's own loans and salary advances, with what is left on each.
+    [RequireScope("payroll:read")]
+    [HttpGet("loans")]
+    public async Task<IActionResult> GetMyLoans() => Ok(await _payroll.GetMyLoansAsync());
+
     // The years the caller has a Form EA for, and whether each is ready yet.
     // Literal segments, so these win over {id} below.
     [RequireScope("payroll:read")]
@@ -60,11 +65,12 @@ public class PayslipsController : ControllerBase
         return payslip is null ? NotFound() : Ok(payslip);
     }
 
+    // `loanStatement=false` leaves out the loan page after the payslip.
     [RequireScope("payroll:read")]
     [HttpGet("{id}/pdf")]
-    public async Task<IActionResult> Pdf(string id)
+    public async Task<IActionResult> Pdf(string id, [FromQuery] bool loanStatement = true)
     {
-        var result = await _payroll.RenderMyPayslipPdfAsync(id);
+        var result = await _payroll.RenderMyPayslipPdfAsync(id, loanStatement);
 
         if (!result.Ok) return result.Error is null ? NotFound() : Conflict(new { error = result.Error });
 

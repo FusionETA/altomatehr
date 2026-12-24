@@ -549,6 +549,43 @@ public class EmployeeLoanService : IEmployeeLoanService
         return repayments;
     }
 
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<LoanStatementLine>>> GetStatementsForPeriodAsync(
+        int year, int month)
+    {
+        var loans = await _loans.GetActiveAsync();
+        if (loans.Count == 0) return new Dictionary<string, IReadOnlyList<LoanStatementLine>>();
+
+        var months = (await RunPeriodsAsync(null))
+            .ToLookup(p => p.EmployeeProfileId, p => new PayrollLoans.Period(p.Year, p.Month), StringComparer.Ordinal);
+
+        return loans
+            .GroupBy(l => l.EmployeeProfileId, StringComparer.Ordinal)
+            .Select(g => (
+                Id: g.Key,
+                Lines: (IReadOnlyList<LoanStatementLine>)[.. InBorrowerOrder(g)
+                    .Select(l => LoanStatements.AsAt(l, year, month, months[_payslips is null ? string.Empty : g.Key]))
+                    .OfType<LoanStatementLine>()]))
+            .Where(x => x.Lines.Count > 0)
+            .ToDictionary(x => x.Id, x => x.Lines, StringComparer.Ordinal);
+    }
+
+    public async Task<IReadOnlyList<MyLoanDto>> GetForBorrowerAsync(
+        string employeeProfileId, IReadOnlyCollection<PayrollLoans.Period> released)
+    {
+        var loans = await _loans.GetAllAsync(employeeProfileId);
+        if (loans.Count == 0) return [];
+
+        var onPayroll = (await RunPeriodsAsync(employeeProfileId))
+            .Select(p => new PayrollLoans.Period(p.Year, p.Month)).ToList();
+        return [.. InBorrowerOrder(loans)
+            .Select(l => LoanStatements.ForBorrower(l, released, onPayroll))
+            .OfType<MyLoanDto>()];
+    }
+
+    // Oldest first, and the same order on the screen and on every statement.
+    private static IEnumerable<EmployeeLoan> InBorrowerOrder(IEnumerable<EmployeeLoan> loans) =>
+        loans.OrderBy(l => l.StartYear).ThenBy(l => l.StartMonth).ThenBy(l => l.CreatedAt).ThenBy(l => l.Id, StringComparer.Ordinal);
+
     // ─── Helpers ────────────────────────────────────────────────────────
 
     private static string Noun(EmployeeLoan loan) =>

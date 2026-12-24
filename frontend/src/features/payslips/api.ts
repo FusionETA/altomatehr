@@ -1,6 +1,6 @@
 import { apiGet, apiGetFile, apiPut } from "@/shared/lib/api-client";
 import type { PayslipPasswordHistoryEntry } from "@/shared/components/PayslipPasswordHistory";
-import type { Payslip } from "@/features/payroll/api";
+import type { LoanType, Payslip } from "@/features/payroll/api";
 
 // The employee's OWN payslips. Every read here is scoped to the caller's
 // profile by the server — there is deliberately no "whose" parameter, because
@@ -24,6 +24,9 @@ export type PayslipSummary = {
   pcb: number;
   /** When the run went live: the date this payslip became real. */
   submittedAt: string | null;
+  /** The PDF has a loan statement page after the payslip, which can be left
+   *  out of the download. */
+  hasLoanStatement: boolean;
   /** Set when the PDF is password-protected (or was, for copies already
    *  downloaded): opened with the employee's payslip password, shown on
    *  request via getMyPayslipPassword. The same on every row. */
@@ -59,8 +62,40 @@ export const changeMyPayslipPassword = (newPassword: string) =>
 // The full breakdown, same shape the admin run detail uses.
 export const getMyPayslip = (id: string) => apiGet<Payslip>(`/payslips/${id}`);
 
-export const downloadMyPayslipPdf = (id: string, label: string) =>
-  apiGetFile(`/payslips/${id}/pdf`, `payslip-${label}.pdf`);
+// `loanStatement` false leaves out the loan page, for a payslip going to
+// someone else.
+export const downloadMyPayslipPdf = (id: string, label: string, loanStatement = true) =>
+  apiGetFile(
+    `/payslips/${id}/pdf${loanStatement ? "" : "?loanStatement=false"}`,
+    `payslip-${label}.pdf`,
+  );
+
+// ON_HOLD: waiting for a pause to end. SKIPPED: nothing is taken that month.
+export type MyLoanMonthState = "PAID" | "UPCOMING" | "SKIPPED" | "ON_HOLD";
+
+/** One of my loans or salary advances, as it stands now. */
+export type MyLoan = {
+  id: string;
+  type: LoanType;
+  /** STOPPED: the company cancelled the rest. */
+  state: "ACTIVE" | "PAUSED" | "FINISHED" | "STOPPED";
+  paidOutOn: string | null;
+  principalAmount: number;
+  paidAmount: number;
+  repaidOutsideAmount: number;
+  remainingAmount: number;
+  paymentsLeft: number;
+  /** Still owed, but in no month's plan until an admin re-plans the loan. */
+  notPlannedAmount: number;
+  /** Null unless ACTIVE with a payment to come. */
+  nextPeriodLabel: string | null;
+  nextAmount: number | null;
+  lastPeriodLabel: string | null;
+  months: { periodLabel: string; amount: number; state: MyLoanMonthState }[];
+  outsideRepayments: { amount: number; paidOn: string }[];
+};
+
+export const getMyLoans = () => apiGet<MyLoan[]>("/payslips/loans");
 
 // The employee's own Borang PCB/TP1 for that month — the reliefs claimed,
 // this month and year to date. LHDN requires the employee can print and save it.

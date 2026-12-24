@@ -777,6 +777,19 @@ const admin = {
     await settle(page, 800);
     await shoot(page, "admin", "loans");
   },
+  // Record a loan with someone who already owes picked. Nothing is saved.
+  // Needs: node setup.mjs payslip-loan advance, before the January run is approved.
+  "loan-already-owes": async (page) => {
+    await inDemoCo(page);
+    await go(page, "payroll");
+    await clickText(page, "Loans & advances");
+    await page.getByRole("button", { name: "Record a loan or advance" }).click();
+    await page.locator("#loanEmployee").click();
+    await page.getByRole("option", { name: /Sara Supervisor/ }).click();
+    await page.getByText(/Already owes/).waitFor({ timeout: 10000 });
+    await settle(page, 800);
+    await shoot(page, "admin", "loan-already-owes");
+  },
   // An approved run whose payslips aren't released yet (node setup.mjs payroll-draft
   // then payroll-approved first; payroll-approved-undo, payroll-draft-remove afterwards).
   "payroll-release-payslips": async (page) => {
@@ -1559,6 +1572,28 @@ const evan = {
 };
 
 const sara = {
+  // The Loans & advances card at the top of the Payslips page, then with each
+  // payment opened on the running loan.
+  // Needs: node setup.mjs payslip-loan advance payroll-draft payroll-approved payroll-released.
+  "payslips-loans": async (page) => {
+    await go(page, "payslips");
+    await page.getByText("Loans & advances", { exact: true }).waitFor({ timeout: 15000 });
+    await settle(page, 800);
+    await shoot(page, "employee", "payslips-loans");
+    await page.getByRole("button", { name: "See each payment" }).last().click();
+    await settle(page, 600);
+    await scrollTo(page, "Staff loan", 125, true);
+    await shoot(page, "employee", "payslips-loan-payments");
+  },
+  // A payslip with both PDF choices. Same setup as payslips-loans.
+  "payslips-loan-pdf": async (page) => {
+    await go(page, "payslips");
+    const only = page.getByRole("button", { name: "Payslip only" }).first();
+    await only.waitFor({ timeout: 15000 });
+    await only.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await settle(page, 600);
+    await shoot(page, "employee", "payslips-loan-pdf");
+  },
   "account-menu": async (page) => {
     await go(page, "dashboard");
     await page.getByRole("button", { name: "Account menu" }).click();
