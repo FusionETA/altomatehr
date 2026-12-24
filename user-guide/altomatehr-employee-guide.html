@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 3fb9a99
+  user-guide-covered-up-to: 728a389
 -->
 <html lang="en">
 <head>
@@ -975,7 +975,7 @@
         The amounts add up to the same gross pay as before.</li>
       <li>If HR has given you a nickname, your payslip shows it beside your full name, for example
         <em>YOONG CHOY HAR (Yoong)</em>.</li>
-      <li>The <span class="btn-name">PDF</span> shows the Overtime table with Rate, Hrs and Amount columns and named deductions.</li>
+      <li>The payslip PDF shows the Overtime table with Rate, Hrs and Amount columns and named deductions.</li>
       <li>If your company pays your income tax (PCB) for you, the breakdown shows it in its own group,
         <strong>Paid by your employer</strong>, and it isn't taken off your net pay. Because tax your company pays counts as
         your income, your first payslip of the next year adds a line such as
@@ -985,6 +985,12 @@
         such as <em>Unpaid Leave – Sep 2026 (approved late, 2 days)</em>. If unpaid leave that was already deducted is
         cancelled, a later payslip pays it back as <em>Unpaid Leave refund – Sep 2026 (2 days)</em>.</li>
       <li><span class="btn-name">PDF</span> — download it.</li>
+      <li><strong>If you have a loan or salary advance</strong>, a payslip can carry a loan statement: a separate last page
+        showing what you still owed after that month's payroll. Those payslips have two buttons in place of
+        <span class="btn-name">PDF</span>. <span class="btn-name">Payslip only</span> leaves the loan page out — use it
+        when you give your payslip to a bank or landlord. <span class="btn-name">Payslip with loan statement</span>
+        includes it. A payslip emailed to you includes it too. Payslips made before this was introduced don't have a
+        statement.</li>
       <li><span class="btn-name">TP1</span> — download your Borang PCB/TP1, the tax reliefs you've claimed for that month.</li>
       <li>Your latest payslip is also on the Dashboard. Your company may email it to you as well.</li>
       <li><strong>Password-protected PDFs</strong> — if your company has turned this on, a <strong>Payslip password</strong>
@@ -1017,7 +1023,45 @@
       months so far)</em>. If the months are approved but not yet released, it says the form will be ready once the year's payslips are released to you. For a year before your company started payroll in AltomateHR, the row simply says no payroll ran
       at your company that year, with no count. The card doesn't appear until you have a payslip, and you still see it if you've left the
       company.</p>
+
+    <h3>Loans &amp; advances</h3>
+    <p>If you have a staff loan or salary advance, a <strong>Loans &amp; advances</strong> card sits at the top of your
+      <strong>Payslips</strong> page, even before your first payslip. You only see your own, and you can't change
+      anything on it.</p>
+    <ul>
+      <li>Each one shows the amount, the date you received it if payroll entered one, and <strong>Left to pay</strong>,
+        with your next payment, how many are left and the month of the last one.</li>
+      <li>Press <span class="btn-name">See each payment</span> to list the months, each marked <em>Paid</em>,
+        <em>Coming up</em>, <em>Skipped</em> or <em>On hold</em>. Anything you repaid directly is listed under
+        <strong>Paid in cash or by transfer</strong>. Press <span class="btn-name">Hide payments</span> to close it.</li>
+      <li>A month shows as <em>Paid</em> only once that month's payslip has been released to you.</li>
+      <li><em>Paused</em> means nothing comes off your pay for now.</li>
+      <li>If the card says an amount <em>isn't planned for any month yet</em>, you still owe it, and your payroll admin
+        will set when it is taken.</li>
+      <li>Loans you've finished, or that your company stopped, are under <span class="btn-name">Finished</span>. A
+        stopped one shows <strong>Not repaid</strong>, and nothing more comes off your pay.</li>
+    </ul>
+    <p>The card shows where each loan stands today. The statement in a payslip PDF shows it as it was for that month, so
+      the two can differ.</p>
     
+    <figure class="shot" data-place="Loans and advances">
+      <div class="shot-grid" data-orient="phone">
+        <div class="shot-item">
+          <img src="shots/employee/payslips-loans.png" alt="The Payslips page with the Loans &amp; advances card at the top: a staff loan with the amount left to pay, the next payment, See each payment and Finished" loading="lazy">
+          <p class="shot-cap">Loans &amp; advances card</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/employee/payslips-loan-payments.png" alt="The same loan with its payments opened: January 2027 marked Paid and the later months marked Coming up" loading="lazy">
+          <p class="shot-cap">Each payment</p>
+        </div>
+        <div class="shot-item">
+          <img src="shots/employee/payslips-loan-pdf.png" alt="A payslip on the Payslips page with the Payslip only and Payslip with loan statement buttons" loading="lazy">
+          <p class="shot-cap">Downloading with or without the statement</p>
+        </div>
+      </div>
+      <p class="shot-cap shot-cap-main">Your loans and advances</p>
+    </figure>
+
     <figure class="shot" data-place="Payslips">
       <div class="shot-grid" data-orient="phone">
         <div class="shot-item">

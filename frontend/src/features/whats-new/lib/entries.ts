@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 3fb9a99
+// whats-new-covered-up-to: 728a389
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,19 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-24",
+    title: "Loan balances on payslips",
+    new: [
+      "On Payslips, a new Loans & advances card shows each loan or salary advance you have, what is left to repay, and when the next payment comes off. It only appears if you have one.",
+      "From the next payroll run, you can download a payslip with a loan & advance statement as a last page. Choose Payslip only or Payslip with loan statement.",
+      "Payslips already issued don't change and don't have a statement.",
+    ],
+    improved: [
+      admins("When you record a loan or advance, the form now shows what the person already owes, so you can decide before adding another."),
+      admins("Payslip emails and admin downloads include the loan statement page for payslips from the next payroll run."),
+    ],
+  },
   {
     date: "2026-12-23",
     improved: [

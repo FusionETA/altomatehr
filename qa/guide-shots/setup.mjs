@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, statSync } 
 const API = process.env.GUIDE_API ?? "http://localhost:5001"; // GUIDE_API: another localhost port
 const PASSWORD = "password123"; // backend/Data/DbSeeder.cs
 const ADVANCE_NOTE = "Demo advance";
+const STATEMENT_LOAN_NOTE = "Demo phone";
 if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(API)) throw new Error("local demo stack only");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -333,6 +334,44 @@ const steps = {
       }
       console.log("remove advance:", (await call(admin, "DELETE", `/payroll/loans/${loan.id}`)).status);
     }
+  },
+
+  // For the loan-statement shots: a staff loan for Sara from January 2027 (add
+  // `advance` for a second one). Follow with payroll-draft, payroll-approved and
+  // payroll-released so one of her payslips carries a loan statement. Undo with
+  // payroll-approved-undo, payroll-draft-remove, then payslip-loan-remove.
+  "payslip-loan": async () => {
+    const admin = await demoAdmin();
+    const staff = (await call(admin, "GET", "/payroll/employees")).data ?? [];
+    const borrower = staff.find((e) => e.hasPayrollProfile && e.name === "Sara Supervisor");
+    if (!borrower) throw new Error("Sara has no payroll profile in the demo company");
+    const created = await call(admin, "POST", "/payroll/loans", {
+      employeeProfileId: borrower.employeeProfileId,
+      paidOutOn: "2026-12-15",
+      principalAmount: 1200,
+      mode: "FIXED",
+      installmentCount: 6,
+      startYear: 2027,
+      startMonth: 1,
+      notes: STATEMENT_LOAN_NOTE,
+    });
+    console.log("create loan:", created.status, created.data?.id ?? JSON.stringify(created.data));
+  },
+  "payslip-loan-remove": async () => {
+    const admin = await demoAdmin();
+    const loans = (await call(admin, "GET", "/payroll/loans")).data ?? [];
+    for (const loan of loans.filter((l) => l.notes === STATEMENT_LOAN_NOTE)) {
+      console.log("remove loan:", (await call(admin, "DELETE", `/payroll/loans/${loan.id}`)).status);
+    }
+  },
+  // Release the approved January 2027 payslips to the demo staff.
+  "payroll-released": async () => {
+    const admin = await demoAdmin();
+    const runs = (await call(admin, "GET", "/payroll/runs")).data ?? [];
+    const run = runs.find((r) => r.periodYear === 2027 && r.periodMonth === 1);
+    if (!run) { console.log("no January 2027 run"); return; }
+    const r = await call(admin, "POST", `/payroll/runs/${run.id}/release-payslips`);
+    console.log("release:", r.status, r.status === 200 ? "ok" : JSON.stringify(r.data));
   },
 
   // A January 2027 draft, worked out, for the "Payroll summary for approval"
