@@ -375,7 +375,7 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
         // "Subject to MTD" is whoever actually had tax withheld in the year —
         // the figure LHDN reconciles against the CP8D rows.
         var payload = await LoadAsync(year);
-        var subjectToMtd = payload.Employees.Count(e => e.TotalPcb > 0m);
+        var subjectToMtd = payload.Employees.Count(e => e.TotalMtdRemitted > 0m);
 
         return new FormECp8dPdf.PartA(Math.Max(0, employedAtYearEnd), subjectToMtd, newThisYear);
     }
@@ -385,6 +385,17 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
         var employerNo = PayrollAnnualReports.EmployerNumber(request.EmployerNo);
         if (string.IsNullOrEmpty(employerNo))
             return StatutoryFileResult.Refused("The employer's LHDN E-number must contain digits.");
+
+        // The gross is field 10, which includes the three amounts declared
+        // beside it — so it can never be the smaller figure.
+        var tooSmall = request.Employees.FindIndex(r =>
+            r.AnnualGross < r.BenefitsInKind + r.LivingAccommodation + r.Esos);
+        if (tooSmall >= 0)
+        {
+            return StatutoryFileResult.Refused(
+                $"Row {tooSmall + 1}: the gross must include the benefits in kind, living accommodation and "
+                + "share scheme amounts entered beside it.");
+        }
 
         // Built by hand rather than loaded: there is no year of runs behind
         // these rows, which is the entire reason the converter exists.
@@ -410,12 +421,13 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
                 PcbBorneByEmployer = row.TaxBorneByEmployer,
                 QualifyingChildren = row.Children,
                 AnnualChildRelief = row.ChildRelief,
-                // The typed gross is field 10 as it stands: the remuneration
-                // other than what fields 11–14 report separately.
+                // The typed gross is field 10 as it stands: the whole taxable
+                // remuneration, fields 11–13 included. The rest of it goes in
+                // B1a, so the figures' Total is what was typed.
                 GrossSalary = row.AnnualGross,
                 Ea = new FormEaFigures
                 {
-                    B1a = row.AnnualGross,
+                    B1a = row.AnnualGross - row.BenefitsInKind - row.LivingAccommodation - row.Esos,
                     B3 = row.BenefitsInKind,
                     B4 = row.LivingAccommodation,
                     B1e = row.Esos,
@@ -449,7 +461,7 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
         }
 
         return new StatutoryFileResult(
-            true, $"CP8D_{employerNo}_{request.Year}.zip", buffer.ToArray(), "application/zip", null);
+            true, $"CP8D_{PayrollAnnualReports.Cp8dEmployerNumber(employerNo)}_{request.Year}.zip", buffer.ToArray(), "application/zip", null);
 
         static void Add(ZipArchive archive, string name, byte[] content)
         {

@@ -90,7 +90,7 @@ public static class PayrollAnnualReports
     // files apart by nothing else.
     public static string FileName(PayrollAnnualReportKind kind, int year, string employerNo)
     {
-        var stem = string.IsNullOrWhiteSpace(employerNo) ? "EMPLOYER" : employerNo;
+        var stem = string.IsNullOrWhiteSpace(employerNo) ? "EMPLOYER" : Cp8dEmployerNumber(employerNo);
 
         return kind switch
         {
@@ -165,4 +165,12 @@ public static class PayrollAnnualReports
     // The E-number reduced to the digits LHDN's filenames are built from.
     public static string EmployerNumber(string? employerTin) =>
         StatutoryFileFields.DigitsOnly(employerTin);
+
+    // LHDN names the CP8D file on a 10-digit E-number (PHHHHHHHHHH_TTTT.TXT).
+    // A shorter one is zero-padded, as the monthly PCB file pads it; a longer
+    // one is refused by Cp8dTxt rather than cut.
+    public const int EmployerNumberLength = 10;
+
+    public static string Cp8dEmployerNumber(string employerNo) =>
+        employerNo.PadLeft(EmployerNumberLength, '0');
 }

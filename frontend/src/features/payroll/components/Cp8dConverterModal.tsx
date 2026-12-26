@@ -375,8 +375,9 @@ export function Cp8dConverterModal({
           <p className="text-[11px] leading-snug text-muted-foreground">
             Category 1 = single · 2 = married, sole earner · 3 = both spouses working, divorced,
             widowed, or single with children. Retire / contract end: the retirement date, the
-            contract end, or the date they left if they left in the year. PERKESO is the employee's
-            SOCSO and EIS together. Amounts go out as whole ringgit except PCB, which keeps two
+            contract end, or the date they left if they left in the year. Gross is the TOTAL on their
+            Form EA, including benefits in kind, housing and share options. PERKESO is the employee's
+            SOCSO and EIS together. Sen are dropped, as LHDN asks, except for PCB, which keeps two
             decimals (LHDN's C.P.8D Pin. 2025 layout). Rows with no name and no tax reference are
             skipped.
           </p>

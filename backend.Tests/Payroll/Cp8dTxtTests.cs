@@ -151,7 +151,8 @@ public class Cp8dTxtTests
     {
         var ea = new FormEaFigures
         {
-            B1a = 50000m, B3 = 4200m, B4 = 12000m, B1e = 1300m, F = 445m,
+            // The example's gross of 50,000 includes the three benefits.
+            B1a = 32500m, B3 = 4200m, B4 = 12000m, B1e = 1300m, F = 445m,
             D5aTp1Relief = 2200m, D5bZakatSelfPaid = 1400.30m, D3ZakatViaSalary = 1700.20m,
         };
         var row = Employee(name: "Ali bin Ahmad", taxNo: "03770324020", ic: "730510125580",
@@ -187,31 +188,35 @@ public class Cp8dTxtTests
         Assert.Equal("0.00", cols[18]);    // 19 PCB
     }
 
-    // Field 10 is the remuneration LESS what fields 11–13 declare, so a
-    // benefit in kind is never counted twice.
+    // Field 10 is EA's TOTAL. LHDN's Form E notes say it INCLUDES benefits in
+    // kind, living accommodation and ESOS, which 11–13 then itemise; leaving
+    // them out under-declares the employee's income. Exempt pay stays out.
     [Fact]
-    public void GrossRemuneration_LeavesOutWhatHasItsOwnField()
+    public void GrossRemuneration_IsTheEaTotal_IncludingWhatHasItsOwnField()
     {
         var ea = new FormEaFigures { B1a = 50000m, B1b = 8000m, B1c = 1200m, B3 = 2000m, B4 = 6000m, B1e = 900m, F = 3000m };
         var cols = FirstRow(Cp8dTxt.RenderEmployees(Payload(employees: [Employee(ea: ea)])));
 
-        Assert.Equal("59200", cols[9]);    // 10 gross: 50,000 + 8,000 + 1,200
+        Assert.Equal("68100", cols[9]);    // 10 gross: 59,200 + 2,000 + 6,000 + 900
         Assert.Equal("2000", cols[10]);    // 11 BIK
         Assert.Equal("6000", cols[11]);    // 12 accommodation
         Assert.Equal("900", cols[12]);     // 13 ESOS
         Assert.Equal("3000", cols[13]);    // 14 tax-exempt
     }
 
-    // Rounded, not truncated: this declares income, and rounding every
-    // employee down would under-declare the employer's total.
+    // C.P.8D Pin. 2025 drops the sen from the whole-ringgit fields.
     [Fact]
-    public void TheWholeRinggitColumnsRound()
+    public void TheWholeRinggitColumnsDropTheSen()
     {
-        var cols = FirstRow(Cp8dTxt.RenderEmployees(Payload(employees:
-            [Employee(gross: 60000.60m, epf: 6600.40m)])));
+        var ea = new FormEaFigures { B1a = 60000.99m, F = 6671.54m, B3 = 0.60m };
+        var row = Employee(epf: 6600.70m, ea: ea) with { TotalSocsoEmployee = 401.80m };
+        var cols = FirstRow(Cp8dTxt.RenderEmployees(Payload(employees: [row])));
 
-        Assert.Equal("60001", cols[9]);
+        Assert.Equal("60001", cols[9]);              // 60,001.59
+        Assert.Equal(string.Empty, cols[10]);        // under a ringgit is nil
+        Assert.Equal("6671", cols[13]);
         Assert.Equal("6600", cols[16]);
+        Assert.Equal("401", cols[21]);
     }
 
     [Fact]
@@ -340,6 +345,87 @@ public class Cp8dTxtTests
         Assert.Equal(expected, cols[2]);
     }
 
+    // ─── LHDN's field limits ────────────────────────────────────────────
+
+    [Fact]
+    public void ALongName_IsCutToSixtyCharacters()
+    {
+        var name = FirstRow(Cp8dTxt.RenderEmployees(Payload(employees: [Employee(name: new string('a', 78))])))[0];
+
+        Assert.Equal(new string('A', 60), name);
+    }
+
+    // A pipe or line break inside a name would shift every field after it.
+    [Fact]
+    public void APipeOrLineBreakInAName_CannotBreakTheRow()
+    {
+        var line = Text(Cp8dTxt.RenderEmployees(Payload(employees: [Employee(name: "Ali | Abu\r\nBakar")])));
+
+        Assert.Equal(ExpectedColumns + 1, line.Split("\r\n")[0].Split('|').Length);
+        Assert.StartsWith("ALI ABU BAKAR|", line);
+
+        var employer = Text(Cp8dTxt.RenderEmployer(Payload(employerName: "Acme | Sons")));
+        Assert.Equal("1234567890|ACME SONS|2026\r\n", employer);
+    }
+
+    [Fact]
+    public void TheTaxNumber_IsDigitsOnly()
+    {
+        var cols = FirstRow(Cp8dTxt.RenderEmployees(Payload(employees: [Employee(taxNo: "IG 1234/5678.901")])));
+
+        Assert.Equal("12345678901", cols[1]);
+    }
+
+    // Cutting a number short would file somebody else's, so it is refused —
+    // by name, and without repeating the number.
+    [Theory]
+    [InlineData("SG 123456789012", "900101-14-5567", IdType.NRIC, "income tax number")]
+    [InlineData("SG 12345678901", "900101-14-55678", IdType.NRIC, "IC / passport number")]
+    [InlineData("SG 12345678901", "AB12345678901", IdType.PASSPORT, "IC / passport number")]
+    public void ANumberTooLongForItsField_IsRefusedByName(string taxNo, string id, IdType type, string says)
+    {
+        var result = Cp8dTxt.RenderEmployees(Payload(employees:
+            [Employee(name: "Fine"), Employee(name: "Tan Wei Ming", taxNo: taxNo, ic: id, idType: type)]));
+
+        Assert.False(result.Ok);
+        Assert.Contains("Tan Wei Ming: " + says, result.Error);
+        Assert.DoesNotContain("Fine", result.Error);
+        Assert.DoesNotContain(id, result.Error);
+    }
+
+    // Field 6 is mandatory.
+    [Fact]
+    public void NoDateToRetireOn_IsRefusedByName()
+    {
+        var result = Cp8dTxt.RenderEmployees(Payload(employees: [Employee(name: "Siti") with { DateOfBirth = null }]));
+
+        Assert.False(result.Ok);
+        Assert.Contains("Siti: no date of birth", result.Error);
+    }
+
+    [Fact]
+    public void ALongListOfProblems_IsCutShort()
+    {
+        var result = Cp8dTxt.RenderEmployees(Payload(employees:
+            [.. Enumerable.Range(1, 13).Select(i => Employee(name: $"Person {i}") with { DateOfBirth = null })]));
+
+        Assert.Contains("and 3 more", result.Error);
+        Assert.DoesNotContain("Person 11", result.Error);
+    }
+
+    // LHDN names the file on a 10-digit E-number.
+    [Fact]
+    public void TheEmployerNumber_IsTenDigits()
+    {
+        var shorter = Payload(employerTin: "E 91000017");
+        Assert.Equal("P0091000017_2026.TXT", Cp8dTxt.RenderEmployees(shorter).FileName);
+        Assert.StartsWith("0091000017|", Text(Cp8dTxt.RenderEmployer(shorter)));
+
+        var longer = Payload(employerTin: "E 12345678901");
+        Assert.False(Cp8dTxt.RenderEmployees(longer).Ok);
+        Assert.False(Cp8dTxt.RenderEmployer(longer).Ok);
+    }
+
     // UTF-8, so an accented name survives instead of becoming "?".
     [Fact]
     public void AnAccentedNameIsWrittenAsUtf8()
@@ -352,11 +438,10 @@ public class Cp8dTxtTests
 
     // ─── Who appears ────────────────────────────────────────────────────
 
-    // Somebody with no tax reference and no PCB has nothing for LHDN to match
-    // against. An empty row invites a rejection on a record that should never
-    // have been sent.
+    // LHDN asks for every employee, whatever they earned: someone with no tax
+    // number and no PCB is filed with field 2 blank, not left out.
     [Fact]
-    public void SomeoneWithNoTaxRefAndNoPcb_IsOmitted()
+    public void SomeoneWithNoTaxRefAndNoPcb_IsStillFiled()
     {
         var result = Cp8dTxt.RenderEmployees(Payload(
             employees:
@@ -365,8 +450,9 @@ public class Cp8dTxtTests
                 Employee(name: "Nothing To Report", taxNo: null, pcb: 0m),
             ]));
 
-        Assert.Single(Text(result).Split("\r\n", StringSplitOptions.RemoveEmptyEntries));
-        Assert.DoesNotContain("NOTHING TO REPORT", Text(result));
+        var rows = Text(result).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, rows.Length);
+        Assert.StartsWith("NOTHING TO REPORT||900101145567|", rows[1]);
     }
 
     // But someone who HAD tax withheld is reported even without a reference —

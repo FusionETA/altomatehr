@@ -76,7 +76,16 @@ public class LhdnFormYtd
     // from these, so they report the same income as EA: no reimbursed claims,
     // and exempt allowances in F rather than in income.
     public Payroll.FormEaFigures Ea { get; set; } = new();
+
+    // The PCB formula's own figure — what TP3 passes on as the next employer's X.
     public decimal TotalPcb { get; set; }
+
+    // Everything remitted as MTD, the Additional PCB the employee asked for
+    // included — CP21 and CP22A's "total MTD paid", the same as EA D1.
+    public decimal TotalMtdRemitted { get; set; }
+
+    // SOCSO (with SKBBK) and EIS, employee share.
+    public decimal TotalPerkesoEmployee { get; set; }
     public decimal TotalZakat { get; set; }
     public decimal TotalEpfEmployee { get; set; }
 }

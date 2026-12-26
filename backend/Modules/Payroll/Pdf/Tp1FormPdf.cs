@@ -162,24 +162,24 @@ public static class Tp1FormPdf
             }
         });
 
-    private static TextBlockDescriptor Strong(this TextBlockDescriptor text, bool on) => on ? text.SemiBold() : text;
+    internal static TextBlockDescriptor Strong(this TextBlockDescriptor text, bool on) => on ? text.SemiBold() : text;
 
     // A blank rather than 0.00: the form's boxes are empty when nothing was
     // claimed, and a column of zeros hides the one line that matters.
-    private static string Amount(decimal value) => value > 0m ? PayrollPdfShared.Rm(value) : "";
+    internal static string Amount(decimal value) => value > 0m ? PayrollPdfShared.Rm(value) : "";
 
-    private static IContainer HeadCell(IContainer c) =>
+    internal static IContainer HeadCell(IContainer c) =>
         c.BorderBottom(1).BorderColor(PayrollPdfShared.Rule).PaddingVertical(2)
             .DefaultTextStyle(t => t.FontSize(6.5f).SemiBold().FontColor(PayrollPdfShared.Muted));
 
-    private static IContainer BodyCell(IContainer c) =>
+    internal static IContainer BodyCell(IContainer c) =>
         c.BorderBottom(0.5f).BorderColor("#e2e8f0").PaddingVertical(2);
 
-    private static void Band(ColumnDescriptor col, string title) =>
+    internal static void Band(ColumnDescriptor col, string title) =>
         col.Item().PaddingTop(8).PaddingBottom(3).Background("#dbeafe").PaddingHorizontal(4).PaddingVertical(2)
             .Text(title).FontSize(7.5f).Bold();
 
-    private static void Kv(ColumnDescriptor col, string? code, string label, string? value) =>
+    internal static void Kv(ColumnDescriptor col, string? code, string label, string? value) =>
         col.Item().PaddingVertical(1.5f).Row(row =>
         {
             row.ConstantItem(30).Text(code ?? "").FontSize(7.5f).SemiBold();

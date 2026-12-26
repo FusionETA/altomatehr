@@ -55,6 +55,8 @@ public class Cp8dConvertRowDto
     [Range(0, 100_000_000)]
     public decimal ChildRelief { get; set; }
 
+    // Field 10: the whole taxable remuneration for the year (Form EA's TOTAL),
+    // INCLUDING the benefits in kind, living accommodation and ESOS below.
     [Range(0, 100_000_000)]
     public decimal AnnualGross { get; set; }
 
@@ -72,7 +74,8 @@ public class Cp8dConvertRowDto
     public int Status { get; set; } = 2;
 
     // Field 6: retirement date, contract end, or the cessation date for
-    // someone who left in the year. Mandatory for LHDN.
+    // someone who left in the year. Mandatory for LHDN, so a row without one
+    // is refused (Cp8dTxt).
     public DateTime? RetirementDate { get; set; }
 
     // Fields 11–16, 18, 20, 22 — optional; nil is left empty in the file.

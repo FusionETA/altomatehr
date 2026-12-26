@@ -39,6 +39,7 @@ public class Cp8dConverterTests
             AnnualGross = gross,
             Epf = epf,
             Pcb = pcb,
+            RetirementDate = new DateTime(2050, 1, 1),
         };
 
     private static Cp8dConvertRequestDto Request(params Cp8dConvertRowDto[] rows) =>
@@ -156,7 +157,33 @@ public class Cp8dConverterTests
         Assert.Equal("2400", cols[10]);
         Assert.Equal("600", cols[13]);
         Assert.Equal("250.50", cols[19]);
-        Assert.Equal("416", cols[21]);
+        Assert.Equal("415", cols[21]);
+        // The gross as typed: it already includes the benefits in kind.
+        Assert.Equal("72000", cols[9]);
+    }
+
+    [Fact]
+    public void AGrossSmallerThanTheBenefitsBesideIt_IsRefused()
+    {
+        var row = Row(gross: 5000m);
+        row.LivingAccommodation = 6000m;
+
+        var result = Service().ConvertCp8d(Request(Row(), row));
+
+        Assert.False(result.Ok);
+        Assert.StartsWith("Row 2: the gross must include", result.Error);
+    }
+
+    [Fact]
+    public void ARowLhdnWouldRefuse_IsRefusedHere()
+    {
+        var row = Row(name: "Siti");
+        row.RetirementDate = null;
+
+        var result = Service().ConvertCp8d(Request(row));
+
+        Assert.False(result.Ok);
+        Assert.Contains("Siti", result.Error);
     }
 
     [Fact]

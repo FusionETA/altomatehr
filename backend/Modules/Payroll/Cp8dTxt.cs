@@ -29,10 +29,11 @@ public static class Cp8dTxt
                 + "Company Info before generating the CP8D upload files.");
         }
 
-        var employerName = (payload.CompanyInfo?.EmployerName ?? payload.OrganizationName)
-            .Trim().ToUpperInvariant();
+        if (EmployerNumberProblem(payload.EmployerNo) is { } problem) return StatutoryFileResult.Refused(problem);
 
-        var line = $"{payload.EmployerNo}|{employerName}|{payload.Year}{LineEnd}";
+        var employerName = Field(payload.CompanyInfo?.EmployerName ?? payload.OrganizationName);
+
+        var line = $"{PayrollAnnualReports.Cp8dEmployerNumber(payload.EmployerNo)}|{employerName}|{payload.Year}{LineEnd}";
 
         return Ok(PayrollAnnualReportKind.CP8D_EMPLOYER_TXT, payload, line);
     }
@@ -44,9 +45,10 @@ public static class Cp8dTxt
     // same line-by-line figures as Form EA (FormEaLines), so an employee's EA
     // and their CP8D row can never disagree.
     //
-    //    1  Name, uppercase                                    (mandatory)
-    //    2  Income tax number (TIN), digits only; blank if none
-    //    3  New IC (digits) — or the passport as written; 000000000000 if none (mandatory)
+    //    1  Name, uppercase, at most 60 characters             (mandatory)
+    //    2  Income tax number (TIN), at most 11 digits; blank if none
+    //    3  New IC (digits) — or the passport as written, at most 12;
+    //       000000000000 if none                               (mandatory)
     //    4  Tax category 1 / 2 / 3                             (mandatory)
     //    5  Employee status 1–6                                (mandatory)
     //    6  Retirement / contract-end date, dd-MM-yyyy; the cessation date for
@@ -54,7 +56,10 @@ public static class Cp8dTxt
     //    7  Tax borne by employer: 1 = yes, 2 = no             (mandatory)
     //    8  Qualifying children
     //    9  Child relief, whole ringgit
-    //   10  Gross remuneration, whole ringgit (EA B, less 11–13)
+    //   10  Gross remuneration, whole ringgit: EA's TOTAL. It INCLUDES 11–13
+    //       and earlier years' arrears — LHDN's Form E notes 2025, field 10:
+    //       "LAYAK DIKENAKAN CUKAI TERMASUK manfaat berupa barangan, nilai
+    //       tempat kediaman, skim opsyen saham pekerja, tunggakan ..."
     //   11  Benefits in kind          12  Living accommodation
     //   13  ESOS                      14  Tax-exempt allowances / perquisites (EA F)
     //   15  TP1 relief claims (whole ringgit)
@@ -68,6 +73,10 @@ public static class Cp8dTxt
     //
     // An optional amount that is nil is left empty, as LHDN's own example
     // does; EPF and PCB are always written.
+    //
+    // EVERY employee paid in the year has a row, with or without a tax number
+    // or PCB: LHDN asks for all of them, and leaves field 2 blank for someone
+    // who has no number.
     public static StatutoryFileResult RenderEmployees(PayrollAnnualPayload payload)
     {
         if (string.IsNullOrWhiteSpace(payload.EmployerNo))
@@ -77,26 +86,23 @@ public static class Cp8dTxt
                 + "Company Info before generating the CP8D upload files.");
         }
 
+        if (EmployerNumberProblem(payload.EmployerNo) is { } employerProblem)
+            return StatutoryFileResult.Refused(employerProblem);
+
+        // Checked before anything is written: one bad row has the whole upload
+        // refused, and by then nobody can tell whose row it was.
+        if (EmployeeProblems(payload) is { } employeeProblems)
+            return StatutoryFileResult.Refused(employeeProblems);
+
         var builder = new StringBuilder();
 
         foreach (var employee in payload.Employees)
         {
-            // Somebody with neither a tax reference nor any PCB withheld has
-            // nothing for LHDN to match against and nothing to report. Filing
-            // an empty row for them invites a rejection on a record that
-            // should not have been sent.
-            // Empty, not blank: a whitespace-only reference is still filed, as
-            // the previous system filed it.
-            if (string.IsNullOrEmpty(employee.IncomeTaxNumber) && employee.TotalMtdRemitted == 0m)
-            {
-                continue;
-            }
-
             var ea = employee.Ea;
             string[] columns =
             [
-                employee.EmployeeName.ToUpperInvariant(),
-                PayrollAnnualReports.NormaliseTaxRef(employee.IncomeTaxNumber),
+                Name(employee.EmployeeName),
+                TaxNumber(employee),
                 IdentityNumber(employee),
                 employee.Cp8dCategoryOverride
                     ?? PayrollAnnualReports.TaxCategory(
@@ -106,7 +112,7 @@ public static class Cp8dTxt
                 employee.PcbBorneByEmployer ? "1" : "2",
                 employee.QualifyingChildren.ToString(CultureInfo.InvariantCulture),
                 Ringgit(employee.AnnualChildRelief),
-                Ringgit(ea.Cp8dGross),
+                Ringgit(ea.Total),
                 OptionalRinggit(ea.B3),
                 OptionalRinggit(ea.B4),
                 OptionalRinggit(ea.B1e),
@@ -135,22 +141,80 @@ public static class Cp8dTxt
     // 2012), for field 6 when no contract end is recorded.
     public const int RetirementAge = 60;
 
+    // ─── LHDN's field limits ────────────────────────────────────────────
+
+    private const int MaxNameLength = 60;
+    private const int MaxTaxNumberLength = 11;
+    private const int MaxIdentityLength = 12;
+
+    // How many problems a refusal lists before it says "and N more".
+    private const int MaxProblemsListed = 10;
+
+    // A value that is safe between pipes: a "|" inside a name would read as a
+    // field break and shift every column after it.
+    private static string Field(string value) =>
+        string.Join(' ', new string([.. value.Select(c => c == '|' || char.IsControl(c) ? ' ' : c)])
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
+
+    // Field 1. A longer name is cut: LHDN matches on fields 2 and 3.
+    private static string Name(string value)
+    {
+        var name = Field(value);
+        return name.Length > MaxNameLength ? name[..MaxNameLength].TrimEnd() : name;
+    }
+
+    // Field 2: digits only. Unlike the monthly PCB file, "/" and "." go too.
+    private static string TaxNumber(AnnualEmployeeRow e) => StatutoryFileFields.DigitsOnly(e.IncomeTaxNumber);
+
+    private static string? EmployerNumberProblem(string employerNo) =>
+        employerNo.Length <= PayrollAnnualReports.EmployerNumberLength
+            ? null
+            : $"The employer's LHDN E-number has {employerNo.Length} digits; LHDN's has at most "
+              + $"{PayrollAnnualReports.EmployerNumberLength}. Correct it before generating the CP8D upload files.";
+
+    // What LHDN would refuse that cannot be put right by trimming: cutting a
+    // number short would file somebody else's. Names the person and what is
+    // wrong, never the number itself.
+    private static string? EmployeeProblems(PayrollAnnualPayload payload)
+    {
+        var problems = new List<string>();
+        foreach (var e in payload.Employees)
+        {
+            var wrong = new List<string>();
+            if (Name(e.EmployeeName).Length == 0) wrong.Add("no name");
+            if (TaxNumber(e).Length > MaxTaxNumberLength)
+                wrong.Add($"income tax number is longer than {MaxTaxNumberLength} digits");
+            if (IdentityNumber(e).Length > MaxIdentityLength)
+                wrong.Add($"IC / passport number is longer than {MaxIdentityLength} characters");
+            if (RetirementOrCessation(e, payload.Year).Length == 0)
+                wrong.Add("no date of birth or contract end date to work out the retirement date from");
+
+            if (wrong.Count > 0) problems.Add($"{e.EmployeeName.Trim()}: {string.Join(", ", wrong)}");
+        }
+
+        if (problems.Count == 0) return null;
+
+        var more = problems.Count > MaxProblemsListed ? $"; and {problems.Count - MaxProblemsListed} more" : "";
+        return "LHDN would refuse the CP8D file. Correct these first — "
+            + string.Join("; ", problems.Take(MaxProblemsListed)) + more + ".";
+    }
+
     // Field 3: the new IC as 12 digits; a passport (or police / army number)
     // as written — stripping it to digits would file someone else's number.
     // LHDN asks for twelve zeros when there is no identity number at all.
     private static string IdentityNumber(AnnualEmployeeRow e)
     {
         var id = (e.IdNumber ?? string.Empty).Trim();
-        if (id.Length == 0) return "000000000000";
-        return e.IdType is null or Employees.Entities.IdType.NRIC
+        var written = e.IdType is null or Employees.Entities.IdType.NRIC
             ? StatutoryFileFields.DigitsOnly(id)
             : new string([.. id.ToUpperInvariant().Where(char.IsLetterOrDigit)]);
+        return written.Length == 0 ? "000000000000" : written;
     }
 
     // Field 6: a cessation in the year wins (LHDN: "isi tarikh pemberhentian
     // pada tahun saraan"); otherwise the contract end as typed; otherwise the
     // day the employee reaches the retirement age. Blank only when there is no
-    // date of birth to work from.
+    // date of birth to work from, which EmployeeProblems refuses.
     private static string RetirementOrCessation(AnnualEmployeeRow e, int year)
     {
         DateTime? date = e.LeaveDate is { } left && left.Year <= year
@@ -160,15 +224,13 @@ public static class Cp8dTxt
         return date?.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture) ?? string.Empty;
     }
 
-    // The amount columns are whole ringgit. Rounded rather than truncated:
-    // this is a declaration of income, and rounding down every employee would
-    // under-declare the employer's total.
+    // The whole-ringgit columns DROP the sen, as C.P.8D Pin. 2025 asks
+    // (50,000.70 is 50000). Never rounded up.
     private static string Ringgit(decimal amount) =>
-        Math.Round(amount, 0, MidpointRounding.AwayFromZero)
-            .ToString("0", CultureInfo.InvariantCulture);
+        decimal.Truncate(amount).ToString("0", CultureInfo.InvariantCulture);
 
     private static string OptionalRinggit(decimal amount) =>
-        Math.Round(amount, 0, MidpointRounding.AwayFromZero) == 0m ? string.Empty : Ringgit(amount);
+        decimal.Truncate(amount) == 0m ? string.Empty : Ringgit(amount);
 
     private static string Sen(decimal amount) =>
         amount.ToString("0.00", CultureInfo.InvariantCulture);

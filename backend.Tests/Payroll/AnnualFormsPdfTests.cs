@@ -35,6 +35,7 @@ public class AnnualFormsPdfTests
             TotalBik = bik,
             TotalEpfEmployee = epf,
             TotalPcb = pcb,
+            TotalMtdRemitted = pcb,
             TotalSocsoEmployee = 297m,
             TotalEisEmployee = 118.80m,
         };
@@ -121,7 +122,7 @@ public class AnnualFormsPdfTests
 
         Assert.Equal(130_650m, payload.Employees.Sum(e => e.TotalIncome));
         Assert.Equal(14_107.50m, payload.Employees.Sum(e => e.TotalEpfEmployee));
-        Assert.Equal(3_507.50m, payload.Employees.Sum(e => e.TotalPcb));
+        Assert.Equal(3_507.50m, payload.Employees.Sum(e => e.TotalMtdRemitted));
 
         Assert.True(IsPdf(FormECp8dPdf.Render(payload, Headcount)));
     }
