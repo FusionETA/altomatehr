@@ -786,6 +786,34 @@ public class YtdImportServiceTests : IDisposable
         Assert.Equal(5000m + 650m + 86.65m + 9.90m - 175m, payslip.TotalCostToEmployer);
     }
 
+    // A computed month holds everything that offsets PCB in Payslip.Zakat and
+    // Additional PCB in VoluntaryPcb. Imported under their own columns they
+    // were line items only, so EA, TP3 and the MTD totals came out short.
+    [Fact]
+    public async Task ImportedZakatLevyAndAdditionalPcbColumns_ReachThePayslipsOwnTotals()
+    {
+        var header = Header + ",Departure Levy — Umrah / Religious Travel (TP1),Zakat — self-paid (TP1),Additional PCB";
+        var file = Encoding.UTF8.GetBytes(string.Join("\n",
+            header, "Aisyah Binti Rahman,,,,,,,,,,,,,,,,,,,",
+            "1,,5000,110,0,500,550,650,24.75,86.65,9.90,9.90,0,0,0,0,0,100,30,70"));
+
+        var result = await _service.ImportAsync(2026, file, TabularFormat.Csv);
+        Assert.True(result.Ok, string.Join("; ", result.Errors));
+
+        var payslip = await _db.Payslips.SingleAsync();
+        Assert.Equal(630m, payslip.Zakat);
+        Assert.Equal(110m, payslip.Pcb);
+        Assert.Equal(70m, payslip.VoluntaryPcb);
+        // Levy and self-paid zakat never came out of pay; the rest once each.
+        Assert.Equal(5000m - 550m - 24.75m - 9.90m - 110m - 500m - 70m, payslip.NetPay);
+
+        var ea = FormEaLines.For(payslip, await _db.PayslipLineItems.ToListAsync());
+        Assert.Equal(500m, ea.D3ZakatViaSalary);
+        var tp3 = AltomateHR.Api.Modules.LhdnForms.Tp3Form.From(new() { Ea = ea, TotalZakat = payslip.Zakat });
+        Assert.Equal(530m, tp3.Zakat);
+        Assert.Equal(100m, tp3.DepartureLevy);
+    }
+
     // A deduction that cuts the taxable wage (an advance recovered) lowers the
     // year-to-date the next month's PCB starts from — otherwise it is taxed
     // again all year. (Imported from PayrollPanda: Arrears 3,883.87 with a

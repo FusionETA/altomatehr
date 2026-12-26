@@ -174,6 +174,23 @@ public class Cp8dConverterTests
         Assert.StartsWith("Row 2: the gross must include", result.Error);
     }
 
+    // LHDN wants every employee filed, tax number or not.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void ARowWithNoTaxNumber_IsFiledWithTheFieldBlank(string? taxRef)
+    {
+        var row = Row();
+        row.TaxRef = taxRef;
+        Assert.True(System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
+            row, new(row), null, validateAllProperties: true));
+
+        var cols = Unzip(Service().ConvertCp8d(Request(row)).Content!)["P1234567890_2026.TXT"].Split('|');
+
+        Assert.Equal(string.Empty, cols[1]);
+        Assert.NotEqual(string.Empty, cols[2]);
+    }
+
     [Fact]
     public void ARowLhdnWouldRefuse_IsRefusedHere()
     {

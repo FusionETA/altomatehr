@@ -53,8 +53,10 @@ public sealed record Tp3Form
             ExemptOther = ytd.Ea.F - travel - childcare - awards,
             Epf = ytd.TotalEpfEmployee,
             // Payslip.Zakat holds all three things that offset PCB: zakat via
-            // salary, self-paid zakat, and the departure levy.
-            Zakat = ytd.TotalZakat - levy,
+            // salary, self-paid zakat, and the departure levy. (Months imported
+            // before the import did the same can hold the levy as a line only,
+            // so never below zero.)
+            Zakat = Math.Max(0m, ytd.TotalZakat - levy),
             DepartureLevy = levy,
             Pcb = ytd.TotalPcb,
             Reliefs = [.. ReliefRows(ytd)],

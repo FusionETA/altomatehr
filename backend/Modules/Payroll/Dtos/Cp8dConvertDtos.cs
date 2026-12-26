@@ -33,11 +33,10 @@ public class Cp8dConvertRowDto
     [Required, MaxLength(200)]
     public string Name { get; set; } = string.Empty;
 
-    // Income tax reference and IC are what LHDN matches the row against, so a
-    // row without them has nothing to attach to and is rejected rather than
-    // filed empty.
-    [Required, MaxLength(40)]
-    public string TaxRef { get; set; } = string.Empty;
+    // Optional: LHDN wants every employee filed, and someone with no tax number
+    // yet is filed with field 2 blank, matched on their IC or passport.
+    [MaxLength(40)]
+    public string? TaxRef { get; set; }
 
     [Required, MaxLength(40)]
     public string NewIc { get; set; } = string.Empty;
