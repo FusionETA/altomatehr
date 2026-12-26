@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: 728a389
+  user-guide-covered-up-to: eb540fa
 -->
 <html lang="en">
 <head>
@@ -2591,9 +2591,18 @@
       <li><strong>Form E + CP8D</strong> — the employer's return and its employee list.</li>
       <li><strong>LHDN e-CP8D upload</strong> — in LHDN's current 22-field layout. LHDN's e-CP8D takes the employee file
         (P) only; the employer master (M) is there for your records.</li>
-      <li><strong>CP8D converter</strong> — for a year you didn't run in AltomateHR: type the figures in and download
-        the upload files. Each row also needs a <strong>Status</strong>, a <strong>Retire / contract end</strong> date
-        (or the date they left) and their <strong>PERKESO</strong> amount (SOCSO and EIS together).</li>
+      <li><span class="btn-name">CP8D converter</span> — for a year you didn't run in AltomateHR: type the figures
+        in, then press <span class="btn-name">Download ZIP</span> to get the upload files.
+        <ul>
+          <li>Each row needs a <strong>Name</strong>, <strong>IC / passport</strong>, <strong>Category</strong>,
+            <strong>Status</strong>, <strong>Retire / contract end</strong> date (or the date they left) and
+            <strong>Gross</strong>.</li>
+          <li><strong>Gross</strong> is the TOTAL on their Form EA, including benefits in kind, housing and share
+            options.</li>
+          <li>Leave <strong>Tax ref</strong> empty for someone who has no tax number yet.</li>
+          <li><strong>PERKESO</strong> is the employee's SOCSO and EIS together.</li>
+        </ul>
+      </li>
     </ul>
     <p>The forms (EA, CP8D, Form E) stay greyed out until every month they cover is approved — by default January to
       December. If the page shows <em>9/12 monthly runs approved</em>, approve the months listed under <em>Missing</em>.</p>
@@ -2605,7 +2614,17 @@
       If you paid staff earlier in the year in another system, leave it at January and use the <strong>YTD import</strong>
       for those months, or the forms would under-declare what the company paid. Admins who can change settings can edit it.</p>
     <p>CP8D needs your LHDN employer number — the page warns you if it's missing. Each employee's status and contract
-      end date come from the Employment tab of their record; if left blank they count as permanent, with retirement at 60.</p>
+      end date come from the Employment tab of their record; if left blank they count as permanent, with retirement at 60.
+      For someone who left, their <strong>Last day</strong> is used instead.</p>
+    <p>The CP8D list has everyone paid in the year, with or without a tax number. Each person's income is their Form EA
+      total, including benefits in kind, housing and share options. PCB includes any
+      <em>Additional PCB</em>.</p>
+    <p>If LHDN would refuse the employee file, it isn't downloaded. A message below the buttons names who to correct:</p>
+    <ul>
+      <li>No <strong>Date of birth</strong> (Personal tab), <strong>Contract end date</strong> or <strong>Last day</strong>
+        (Employment tab) to work out their date from. One of these is enough.</li>
+      <li>An income tax number longer than 11 digits, or an IC or passport number longer than 12 characters.</li>
+    </ul>
     
     <figure class="shot" data-place="Annual forms">
       <div class="shot-grid" data-orient="screen">
@@ -2634,6 +2653,11 @@
       Change the year and the card updates. The file is named <em>EA_&lt;employee no&gt;_&lt;year&gt;.pdf</em>. To
       print everyone's EA at once, use <strong>Form EA (bulk)</strong> under <a href="#annual">Payroll → Annual
       forms</a>; that is unchanged.</p>
+    <p><strong>PCB/TP3</strong> is the form a person gives their next employer. It comes out in LHDN's own layout, in
+      Malay, filled in with what this company paid and deducted this calendar year, including the reliefs they've already
+      claimed. If they had another employer earlier in the year, they add that employer and its amounts. They then sign
+      and date it. Its PCB figure leaves out any <em>Additional PCB</em>, as LHDN requires, so it can be lower than the
+      one on their EA.</p>
     <p>Below the LHDN forms, the <strong>Payslips for the year</strong> card gives you one person's approved payslips as a
       single ZIP, with one PDF per month. Pick the <strong>Year</strong> (only years with approved payslips are listed),
       then click <span class="btn-name">Download N payslips (ZIP)</span>. The months in the ZIP are listed under the
@@ -2667,6 +2691,9 @@
       <strong>Employer HRDF Levy</strong> (the name PayrollPanda uses), <strong>HRDF Levy</strong>,
       <strong>Employer HRDF</strong> or <strong>HRD Corp Levy</strong>. If you imported months before and their HRDF came
       through empty, import the same file again: it replaces those months with the HRDF filled in.</p>
+    <p>If your file gives the departure levy, self-paid zakat or <em>Additional PCB</em> columns of their own, those
+      amounts count in the year-to-date totals, including on Form EA and TP3. If you imported months with any of these
+      columns before and they were left out of those totals, import the same file again to correct them. Net pay doesn't change.</p>
     <p>The preview checks every row against your employee list before anything is imported:</p>
     <ul>
       <li>If the IC on a row belongs to a different employee than the name on it, the preview refuses the file and tells

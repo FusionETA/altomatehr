@@ -187,7 +187,7 @@ public static class Cp8dTxt
             if (IdentityNumber(e).Length > MaxIdentityLength)
                 wrong.Add($"IC / passport number is longer than {MaxIdentityLength} characters");
             if (RetirementOrCessation(e, payload.Year).Length == 0)
-                wrong.Add("no date of birth or contract end date to work out the retirement date from");
+                wrong.Add("no date of birth, contract end or retirement date");
 
             if (wrong.Count > 0) problems.Add($"{e.EmployeeName.Trim()}: {string.Join(", ", wrong)}");
         }
