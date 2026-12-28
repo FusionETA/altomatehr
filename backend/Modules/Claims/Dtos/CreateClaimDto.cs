@@ -35,7 +35,7 @@ public class CreateClaimDto
     public string? SpendingWith { get; set; }
 
     [MaxLength(200)]
-    public string? SpendingAt { get; set; }                   // COMPANY requires merchant/vendor
+    public string? SpendingAt { get; set; }                   // merchant/vendor; required for EXPENSE and COMPANY
 
     [MaxLength(40)]
     public string? ProjectId { get; set; }                   // optional → Projects settings
@@ -50,7 +50,7 @@ public class CreateClaimDto
     public string? MileageDestinationAddress { get; set; }   // MILEAGE only
 
     [MaxLength(1000)]
-    public string? ReceiptUrl { get; set; }
+    public string? ReceiptUrl { get; set; }                  // required for EXPENSE
 
     public List<string>? SupportingDocumentUrls { get; set; }
 }

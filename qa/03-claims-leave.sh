@@ -13,18 +13,22 @@ login "$EMP_EMAIL" "$PW"; ok "employee can log in" 200; EMP_TOKEN="$TOKEN"; note
 phase "P13 Claims lifecycle"
 TOKEN="$EMP_TOKEN"
 req GET /claims; ok "employee lists their own claims" 200
-# The main receipt is optional; this claim carries one so the upload is exercised.
+# An expense needs its main receipt and spendingAt (where the money was spent).
 reqfile POST /claims/receipts receiptFile "$SP/pixel.png"; ok "employee uploads the main receipt" 200; RECEIPT_URL=$(jqr '.receiptUrl')
 req POST /claims "{\"title\":\"Client lunch\",\"description\":\"Lunch with Acme\",\"category\":\"MEAL\",\"amount\":85.50,\"spentAt\":\"$TODAY\",\"claimType\":\"EXPENSE\",\"paymentType\":\"PERSONAL\",\"chartOfAccountId\":\"$ACC_ID\",\"projectId\":\"$PROJ_ID\",\"spendingAt\":\"Acme Cafe\",\"receiptUrl\":\"$RECEIPT_URL\"}"
 okin "employee submits an expense claim" "200 201"; CLAIM_ID=$(jqr '.id'); note "claim id" "$CLAIM_ID"
 req POST /claims "{\"title\":\"Site visit\",\"description\":\"Drive to site\",\"category\":\"TRANSPORT\",\"spentAt\":\"$TODAY\",\"claimType\":\"MILEAGE\",\"paymentType\":\"PERSONAL\",\"chartOfAccountId\":\"$ACC_ID\",\"projectId\":\"$PROJ_ID\",\"distance\":42,\"mileageOriginAddress\":\"HQ\",\"mileageDestinationAddress\":\"Site A\"}"
 okin "employee submits a mileage claim" "200 201"; MILE_ID=$(jqr '.id')
 note "mileage amount computed" "$(jqr '.amount')"
-req POST /claims "{\"title\":\"No amount\",\"description\":\"x\",\"category\":\"MEAL\",\"spentAt\":\"$TODAY\",\"claimType\":\"EXPENSE\",\"paymentType\":\"PERSONAL\",\"chartOfAccountId\":\"$ACC_ID\"}"
+req POST /claims "{\"title\":\"No amount\",\"description\":\"x\",\"category\":\"MEAL\",\"spentAt\":\"$TODAY\",\"claimType\":\"EXPENSE\",\"paymentType\":\"PERSONAL\",\"chartOfAccountId\":\"$ACC_ID\",\"spendingAt\":\"Acme Cafe\",\"receiptUrl\":\"$RECEIPT_URL\"}"
 ok "reject an expense claim with no amount" 400
-req POST /claims "{\"title\":\"Negative\",\"description\":\"x\",\"category\":\"MEAL\",\"amount\":-5,\"spentAt\":\"$TODAY\",\"claimType\":\"EXPENSE\",\"paymentType\":\"PERSONAL\",\"chartOfAccountId\":\"$ACC_ID\"}"
+req POST /claims "{\"title\":\"No receipt\",\"description\":\"x\",\"category\":\"MEAL\",\"amount\":10,\"spentAt\":\"$TODAY\",\"claimType\":\"EXPENSE\",\"paymentType\":\"PERSONAL\",\"chartOfAccountId\":\"$ACC_ID\",\"projectId\":\"$PROJ_ID\",\"spendingAt\":\"Acme Cafe\"}"
+ok "reject an expense claim with no main receipt" 400
+req POST /claims "{\"title\":\"No merchant\",\"description\":\"x\",\"category\":\"MEAL\",\"amount\":10,\"spentAt\":\"$TODAY\",\"claimType\":\"EXPENSE\",\"paymentType\":\"PERSONAL\",\"chartOfAccountId\":\"$ACC_ID\",\"projectId\":\"$PROJ_ID\",\"receiptUrl\":\"$RECEIPT_URL\"}"
+ok "reject an expense claim with no spending at" 400
+req POST /claims "{\"title\":\"Negative\",\"description\":\"x\",\"category\":\"MEAL\",\"amount\":-5,\"spentAt\":\"$TODAY\",\"claimType\":\"EXPENSE\",\"paymentType\":\"PERSONAL\",\"chartOfAccountId\":\"$ACC_ID\",\"spendingAt\":\"Acme Cafe\",\"receiptUrl\":\"$RECEIPT_URL\"}"
 ok "reject a negative amount" 400
-req POST /claims "{\"title\":\"No account\",\"description\":\"x\",\"category\":\"MEAL\",\"amount\":10,\"spentAt\":\"$TODAY\",\"claimType\":\"EXPENSE\",\"paymentType\":\"PERSONAL\"}"
+req POST /claims "{\"title\":\"No account\",\"description\":\"x\",\"category\":\"MEAL\",\"amount\":10,\"spentAt\":\"$TODAY\",\"claimType\":\"EXPENSE\",\"paymentType\":\"PERSONAL\",\"spendingAt\":\"Acme Cafe\",\"receiptUrl\":\"$RECEIPT_URL\"}"
 ok "reject a claim with no chart account" 400
 req GET "/claims/$CLAIM_ID"; ok "employee reads their own claim" 200; note "claim status" "$(jqr '.status')"
 req GET /claims/all; ok "employee is blocked from the org-wide claim list" 403

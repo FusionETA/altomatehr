@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: eb540fa
+// whats-new-covered-up-to: d4ff2ee
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,16 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-28",
+    title: "Changes to claims",
+    improved: [
+      "An expense claim now needs its main receipt and 'Spending at' (the shop or supplier), even when you paid with your own money. Supporting documents don't count as the main receipt.",
+      "'Spending at' fills in by itself when AI reads the receipt. If you edit a pending claim that doesn't have these yet, add them before you save.",
+      "While AI is reading a receipt, Back and swapping the file are paused until it finishes. Mileage claims are unchanged, and the route screenshot is still optional.",
+      "Claims can't be edited once the first approver has approved them, admins included. To fix one, ask the next approver to reject it, then submit it again.",
+    ],
+  },
   {
     date: "2026-12-26",
     title: "Year-end payroll forms",

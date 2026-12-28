@@ -56,7 +56,7 @@ public class Claim : ITenantScoped
     public string? SpendingWith { get; set; }                    // optional client/vendor/team
 
     [MaxLength(200)]
-    public string? SpendingAt { get; set; }                      // COMPANY claims: merchant/vendor
+    public string? SpendingAt { get; set; }                      // merchant/vendor; may be blank on older claims and on mileage
 
     [MaxLength(40)]
     public string EmployeeId { get; set; } = string.Empty;        // FK (id only, for now)
