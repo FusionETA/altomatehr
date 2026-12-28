@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: eb540fa
+  user-guide-covered-up-to: d4ff2ee
 -->
 <html lang="en">
 <head>
@@ -809,12 +809,12 @@
       <li><h4>What kind?</h4><p><strong>Expense claim</strong> or <strong>Mileage claim</strong>. (Mileage needs your
         company to have switched mileage on for a claim item type. If it hasn't, the picker says “No mileage claim item
         type enabled yet. Ask your admin to switch on mileage for one.”)</p></li>
-      <li><h4>Attach the main receipt</h4><p>A receipt is optional, but attaching one makes the claim easier to approve. Tap the
-        upload box and choose a photo or PDF. Then tap <span class="btn-name">Read receipt &amp; continue</span> and the
-        app reads it and fills in the details. No receipt to hand? The same button reads
-        <span class="btn-name">Continue</span> and takes you straight to the form. Prefer to type the details yourself?
-        Tap <span class="btn-name">Skip AI and fill manually</span>. That only skips the reading — if you attached a
-        receipt, it's still attached to the claim. For a mileage claim this step is different — see
+      <li><h4>Attach the main receipt</h4><p>An expense claim needs its main receipt, whoever paid. Tap the
+        upload box and choose a photo or PDF. Until you do, both buttons on this step stay greyed out. Then tap
+        <span class="btn-name">Read receipt &amp; continue</span> and the app reads it and fills in the details,
+        including <strong>Spending at</strong>. While it's reading, you can't change the file or go back. Prefer to
+        type the details yourself? Tap <span class="btn-name">Skip AI and fill manually</span>. That only skips the
+        reading — your receipt is still attached to the claim. For a mileage claim this step is different — see
         <em>Mileage claims</em> below.</p></li>
       <li><h4>Check the details, then submit</h4><p><strong>Check every field — especially the amount.</strong> Then
         <span class="btn-name">Submit claim</span>.</p></li>
@@ -824,10 +824,11 @@
       <li><strong>Open it:</strong> tap the receipt (it says <span class="btn-name">Tap to open</span>) and it opens in a
         new tab, so you can check it against the amount. A PDF, which can't be previewed here, shows
         “Attached. Tap to open it.” — tap that instead.</li>
-      <li><strong>No receipt yet?</strong> If you skipped the receipt step without one — for example with
-        <span class="btn-name">Skip AI and fill manually</span> — an expense claim shows
-        <span class="btn-name">Tap to add the main receipt (optional)</span> under <strong>Main receipt</strong>.
-        Tap it and choose a photo or PDF. There's no need to go back a step. On a mileage claim the same box is called <strong>Route screenshot</strong>.</li>
+      <li><strong>No receipt on it?</strong> A claim you're editing may not have one. An expense claim then shows
+        <span class="btn-name">Tap to add the main receipt (required)</span> under <strong>Main receipt</strong>.
+        Tap it and choose a photo or PDF — you can't save your changes without it. A file under
+        <strong>Supporting documents</strong> doesn't count as the main receipt. On a mileage claim the same box is
+        called <strong>Route screenshot</strong>, and it's optional.</li>
       <li><strong>Wrong file?</strong> Tap <span class="btn-name">Replace</span> next to <strong>Main receipt</strong>
         and choose another. It swaps in at once, and the details you've already typed stay as they are.</li>
     </ul>
@@ -836,7 +837,9 @@
       <li><strong>Claim item type</strong> — what the expense was for, such as Office Expenses or Travel. Your company decides which ones you can pick. If your company uses Xero, this field is called <strong>Account</strong> instead, and so is the matching line in claim details and the supervisor queue. On a mileage claim it reads <strong>Mileage claim item type</strong> (or <strong>Mileage account</strong>).</li>
       <li><strong>Project</strong> — the site or job it belongs to.</li>
       <li><strong>Company bank account</strong> — for company money: which card or account paid.</li>
-      <li><strong>Spending at</strong> — the shop or supplier (required for company money).</li>
+      <li><strong>Spending at</strong> — the shop or supplier. It's required on every expense claim, including one you paid
+        with your own money. When the app reads your receipt it fills this in, so check it. On a mileage claim it's only
+        required for company money.</li>
       <li><strong>Supporting documents</strong> — anything else, like an invoice. Each time you tap
         <span class="btn-name">Tap to add supporting documents</span> and choose files, they're added to the list, so
         you can pick a few now and more later. The button stays above the list and changes to
@@ -895,7 +898,7 @@
           <p class="shot-cap">Who paid?</p>
         </div>
         <div class="shot-item">
-          <img src="shots/employee/claim-receipt.png" alt="The Attach the main receipt step with no file attached, marked Optional, with the Continue and Skip AI and fill manually buttons both available" loading="lazy">
+          <img src="shots/employee/claim-receipt.png" alt="The Attach the main receipt step with no file attached: the upload box says Required, and the Continue and Skip AI and fill manually buttons are greyed out" loading="lazy">
           <p class="shot-cap">Attach the main receipt</p>
         </div>
         <div class="shot-item">
@@ -907,8 +910,8 @@
           <p class="shot-cap">Supporting documents</p>
         </div>
         <div class="shot-item">
-          <img src="shots/employee/claim-add-receipt.png" alt="The claim details form with no main receipt attached, showing a dashed box that says Tap to add the main receipt (optional)" loading="lazy">
-          <p class="shot-cap">No receipt yet? Add it here</p>
+          <img src="shots/employee/claim-add-receipt.png" alt="The Edit claim form for a claim with no main receipt, showing a dashed box that says Tap to add the main receipt (required)" loading="lazy">
+          <p class="shot-cap">Editing a claim with no receipt</p>
         </div>
         <div class="shot-item">
           <img src="shots/employee/claim-main-receipt.png" alt="The claim details form with the Main receipt card showing the attached receipt, a Replace link beside the label and Tap to open under the picture" loading="lazy">
@@ -931,7 +934,9 @@
       <li><strong>Changing it:</strong> until your first approver approves it, open it and tap <span class="btn-name">Edit claim</span>.
         The form shows the main receipt (tap it to open it, or <span class="btn-name">Replace</span> it) and lists the
         supporting documents already on the claim, each marked <strong>Attached</strong> — tap one to open it. Add more
-        with <span class="btn-name">Tap to add more</span>; the limit of 10 counts the ones already attached.</li>
+        with <span class="btn-name">Tap to add more</span>; the limit of 10 counts the ones already attached. An expense
+        claim also needs its main receipt and <strong>Spending at</strong> before you can tap
+        <span class="btn-name">Save changes</span> — add whichever is missing.</li>
       <li><strong>After your first approver has approved it,</strong> you can't edit it, even while it's still pending with
         the next approver. If something is wrong, ask your next approver to reject it, then submit it again.</li>
       <li>The Dashboard shows what you've been reimbursed this year.</li>
