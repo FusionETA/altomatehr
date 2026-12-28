@@ -416,7 +416,13 @@ function ReceiptStep({
 
   return (
     <section className="space-y-5">
-      <StepWithBack eyebrow="Step 3 - Main document" title={copy.title} onBack={onBack} />
+      {/* No going back or swapping the file while it's being read: the read
+          finishes later and would put this document on whatever came next. */}
+      <StepWithBack
+        eyebrow="Step 3 - Main document"
+        title={copy.title}
+        onBack={reading ? undefined : onBack}
+      />
       {/* Once a file is attached the receipt itself replaces the prompt. Reading
           it is about to be done by a model, and the only way to know it picked
           the right document — or that the photo is legible at all — is to see
@@ -471,6 +477,7 @@ function ReceiptStep({
         type="file"
         accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
         className="sr-only"
+        disabled={reading}
         onChange={(event) => setReceiptFile(event.target.files?.[0] ?? null)}
       />
       {readError ? (

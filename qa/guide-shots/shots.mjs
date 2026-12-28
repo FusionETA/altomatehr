@@ -1306,7 +1306,7 @@ const evan = {
   "claim-receipt": async (page) => {
     await page.route("**/claims/receipts/analyze", (route) => route.abort());
     await openClaimReceiptStep(page);
-    // The receipt is optional: no file attached, both buttons work.
+    // No file attached yet, so both buttons are greyed out.
     await settle(page, 1000);
     await scrollTo(page, "Skip AI and fill manually", 520);
     await shoot(page, "employee", "claim-receipt");
@@ -1338,20 +1338,36 @@ const evan = {
   "claim-details": async (page) => {
     await page.route("**/claims/receipts/analyze", (route) => route.abort());
     await openClaimReceiptStep(page);
+    await attachDemoReceipt(page);
     await page.getByRole("button", { name: "Skip AI and fill manually" }).click();
-    await page.getByText("Tap to add the main receipt (optional)").waitFor({ timeout: 15000 });
+    await page.getByRole("button", { name: "Replace" }).waitFor({ timeout: 15000 });
     await page.getByPlaceholder("Client dinner").fill("Team lunch");
     await settle(page, 800);
     await shoot(page, "employee", "claim-details");
     await page.getByRole("button", { name: "Close" }).filter({ visible: true }).first().click().catch(() => {});
   },
-  // The details form after "Skip AI and fill manually" with no receipt: the
-  // optional "Tap to add the main receipt" box.
+  // Editing a claim sent before receipts were required: the "Tap to add the
+  // main receipt (required)" box. GET /claims is stubbed in the browser.
   "claim-add-receipt": async (page) => {
-    await page.route("**/claims/receipts/analyze", (route) => route.abort());
-    await openClaimReceiptStep(page);
-    await page.getByRole("button", { name: "Skip AI and fill manually" }).click();
-    await page.getByText("Tap to add the main receipt (optional)").waitFor({ timeout: 15000 });
+    await page.route(/\/claims$/, (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{
+          id: "demo-claim-2", claimNumber: "CLM-0398", title: "Client lunch", description: "Lunch with a client",
+          category: "Meals", amount: 28, currency: "MYR", status: "PENDING", xeroSyncStatus: "NOT_SYNCED",
+          settlement: "NONE", currentStep: 0, updatedAt: new Date().toISOString(), claimType: "EXPENSE",
+          paymentType: "OWN_MONEY", employeeId: "demo", spentAt: new Date().toISOString(),
+          submittedAt: new Date().toISOString(), exceedsLimit: false,
+          receiptUrl: null, supportingDocumentUrls: [],
+        }]),
+      });
+    });
+    await go(page, "claims");
+    await page.getByText("Client lunch").filter({ visible: true }).first().click();
+    await page.getByRole("button", { name: "Edit claim" }).click();
+    await page.getByText("Tap to add the main receipt (required)").waitFor({ timeout: 15000 });
     await scrollTo(page, "Main receipt", 200, true);
     await shoot(page, "employee", "claim-add-receipt");
     await page.getByRole("button", { name: "Close" }).filter({ visible: true }).first().click().catch(() => {});
