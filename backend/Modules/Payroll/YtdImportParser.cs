@@ -204,6 +204,17 @@ public static class YtdImportParser
         public decimal NetOnlyDeductions =>
             SumWhere(m => m.Kind == PayslipLineKind.DEDUCTION && !m.ReducesGross && !m.CashNeutral);
 
+        // Payslip.Zakat as a computed month holds it: everything that offsets
+        // PCB. That is the Zakat column plus self-paid zakat and the departure
+        // levy, when the sheet gives those their own columns.
+        public decimal PcbOffsets =>
+            Zakat + SumWhere(m => m.Kind == PayslipLineKind.DEDUCTION && m.OffsetsPcb);
+
+        // Additional PCB the employee asked for: remitted with PCB, held apart
+        // from it. Already in NetOnlyDeductions, so net does not subtract it again.
+        public decimal VoluntaryPcb =>
+            SumWhere(m => m.Kind == PayslipLineKind.DEDUCTION && m.AddsToStandardPcb);
+
         // An unknown code counts as a cash allowance, which is what the import
         // service assumes when it writes the line item.
         private decimal SumWhere(Func<PayrollAdjustmentCategoryMeta, bool> predicate) =>

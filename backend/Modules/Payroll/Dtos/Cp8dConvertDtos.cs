@@ -33,11 +33,10 @@ public class Cp8dConvertRowDto
     [Required, MaxLength(200)]
     public string Name { get; set; } = string.Empty;
 
-    // Income tax reference and IC are what LHDN matches the row against, so a
-    // row without them has nothing to attach to and is rejected rather than
-    // filed empty.
-    [Required, MaxLength(40)]
-    public string TaxRef { get; set; } = string.Empty;
+    // Optional: LHDN wants every employee filed, and someone with no tax number
+    // yet is filed with field 2 blank, matched on their IC or passport.
+    [MaxLength(40)]
+    public string? TaxRef { get; set; }
 
     [Required, MaxLength(40)]
     public string NewIc { get; set; } = string.Empty;
@@ -55,6 +54,8 @@ public class Cp8dConvertRowDto
     [Range(0, 100_000_000)]
     public decimal ChildRelief { get; set; }
 
+    // Field 10: the whole taxable remuneration for the year (Form EA's TOTAL),
+    // INCLUDING the benefits in kind, living accommodation and ESOS below.
     [Range(0, 100_000_000)]
     public decimal AnnualGross { get; set; }
 
@@ -72,7 +73,8 @@ public class Cp8dConvertRowDto
     public int Status { get; set; } = 2;
 
     // Field 6: retirement date, contract end, or the cessation date for
-    // someone who left in the year. Mandatory for LHDN.
+    // someone who left in the year. Mandatory for LHDN, so a row without one
+    // is refused (Cp8dTxt).
     public DateTime? RetirementDate { get; set; }
 
     // Fields 11–16, 18, 20, 22 — optional; nil is left empty in the file.

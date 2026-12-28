@@ -505,7 +505,7 @@
               <tr><td><code>feedsLp1Relief</code></td><td>boolean</td><td>Counts toward the TP1 relief total (ΣLP).</td></tr>
               <tr><td><code>addsToCp38Field</code></td><td>boolean</td><td></td></tr>
               <tr><td><code>addsToStandardPcb</code></td><td>boolean</td><td></td></tr>
-              <tr><td><code>isAdditionalRemuneration</code></td><td>boolean</td><td>Bonus/commission-style — taxed via the AR step, reported apart from salary on EA/CP8D.</td></tr>
+              <tr><td><code>isAdditionalRemuneration</code></td><td>boolean</td><td>Bonus/commission-style — taxed via the AR step, reported apart from salary on Form EA.</td></tr>
               <tr><td><code>offsetsPcb</code></td><td>boolean</td><td>e.g. self-paid zakat, the D1b departure-levy rebate.</td></tr>
               <tr><td><code>nonCash</code></td><td>boolean</td><td>A benefit in kind: taxable but never part of gross or net pay.</td></tr>
             </tbody>
@@ -1500,7 +1500,7 @@
           <table>
             <thead><tr><th>Field</th><th>Type</th><th>Meaning</th></tr></thead>
             <tbody>
-              <tr><td><code>year</code>, <code>organizationName</code>, <code>employerNo</code></td><td></td><td><code>employerNo</code> is the TIN with letters/punctuation stripped.</td></tr>
+              <tr><td><code>year</code>, <code>organizationName</code>, <code>employerNo</code></td><td></td><td><code>employerNo</code> is the TIN with letters/punctuation stripped (not zero-padded here).</td></tr>
               <tr><td><code>submittedMonths</code></td><td>int[]</td><td>1–12, which months are approved &mdash; every run in the month is <code>SUBMITTED</code>.</td></tr>
               <tr><td><code>runMonths</code></td><td>int[]</td><td>1–12, months that have a run in any status (drafts included).</td></tr>
               <tr><td><code>startMonth</code></td><td>int</td><td>The first month the forms wait for this year: 1 (January) by default, or the configured start month. <code>13</code> when the configured start year is later than <code>year</code> (nothing is required beyond runs that exist).</td></tr>
@@ -1508,7 +1508,7 @@
               <tr><td><code>requiredMonths</code></td><td>int</td><td>How many months the forms wait for, from the first required month through December.</td></tr>
               <tr><td><code>missingMonths</code></td><td>int[]</td><td>Required months not yet approved, in order. Follows the required range, so it is not always the 1–12 gaps.</td></tr>
               <tr><td><code>canGenerate</code></td><td>boolean</td><td>Every required month is approved (and at least one exists) &mdash; the year-end forms would succeed.</td></tr>
-              <tr><td><code>employees</code></td><td>array</td><td>Per-employee year totals: <code>employeeProfileId</code>, <code>employeeName</code>, <code>employeeCode</code>, identity fields, <code>grossSalary</code>, <code>bonusAndCommission</code>, <code>totalBik</code>, <code>totalPcb</code>, <code>totalMtdRemitted</code>, <code>totalCp38</code>, <code>totalZakat</code>, <code>totalEpfEmployee</code>, <code>totalSocsoEmployee</code>, <code>totalEisEmployee</code>, <code>totalIncome</code>, and a <code>months</code> array of <code>{ month, pcb, cp38, zakat, receipt }</code>, where <code>receipt</code> is <code>{ pcbReceiptNo, pcbReceiptDate, cp38ReceiptNo, cp38ReceiptDate }</code> (each nullable, dates ISO 8601) from the LHDN receipts of the run <em>that person</em> was paid in that month &mdash; a month with several runs can carry a different receipt per run &mdash; or <code>null</code>. (The full row also carries the EA form's own line-by-line figures.)</td></tr>
+              <tr><td><code>employees</code></td><td>array</td><td>Per-employee year totals: <code>employeeProfileId</code>, <code>employeeName</code>, <code>employeeCode</code>, identity fields, <code>grossSalary</code>, <code>bonusAndCommission</code>, <code>totalBik</code>, <code>totalPcb</code>, <code>totalMtdRemitted</code>, <code>totalCp38</code>, <code>totalZakat</code>, <code>totalEpfEmployee</code>, <code>totalSocsoEmployee</code>, <code>totalEisEmployee</code>, <code>totalIncome</code>, and a <code>months</code> array of <code>{ month, pcb, cp38, zakat, receipt }</code>, where <code>receipt</code> is <code>{ pcbReceiptNo, pcbReceiptDate, cp38ReceiptNo, cp38ReceiptDate }</code> (each nullable, dates ISO 8601) from the LHDN receipts of the run <em>that person</em> was paid in that month &mdash; a month with several runs can carry a different receipt per run &mdash; or <code>null</code>. <code>totalPcb</code> leaves out Additional PCB; <code>totalMtdRemitted</code> and <code>months[].pcb</code> include it. <code>totalZakat</code> covers everything that offset PCB: zakat via salary, self-paid zakat and the departure levy. (The full row also carries the EA form's own line-by-line figures under <code>ea</code>, including <code>exemptByCategory</code> and <code>tp1ByCategory</code>, each an object of category code to amount.)</td></tr>
             </tbody>
           </table>
         </div>
@@ -1566,12 +1566,26 @@
         </div>
         <p><code>kind</code> is one of the values from <code>/payroll/annual/reports</code> above, in the path.</p>
         <h3>Response <code>200</code></h3>
-        <p>The file, content type and filename per that report's <code>mimeType</code>/<code>extension</code> (e.g. <code>Form_EA_2026_Bulk.pdf</code>, <code>P{employerNo}_2026.TXT</code>).</p>
+        <p>The file, content type and filename per that report's <code>mimeType</code>/<code>extension</code> (e.g. <code>Form_EA_2026_Bulk.pdf</code>, <code>P{employerNo}_2026.TXT</code>). In the two CP8D TXT names, <code>{employerNo}</code> is the E-number zero-padded to 10 digits.</p>
+        <div class="callout">
+          <strong>What the CP8D files hold.</strong> <code>CP8D_EMPLOYEE_TXT</code> has one row for every employee paid in
+          the year, including those with no tax number and no PCB (the tax number field is left blank). The gross
+          remuneration field is Form EA's total, so it <em>includes</em> the benefits in kind, living accommodation and
+          share scheme amounts also listed in their own fields. PCB includes Additional PCB. Whole-ringgit fields drop
+          the sen (50,000.70 is filed as <code>50000</code>). Names are cut at 60 characters.
+        </div>
+
         <h3>Errors</h3>
         <p>
           <code>409</code> <code>{ "error": "x/y monthly runs approved for 2026. The annual forms cover every month this company ran payroll through December, so approve those first (missing: …)." }</code>
           for a full-year report with gaps (<code>y</code> is <code>requiredMonths</code>); <code>409</code> <code>{ "error": "This company ran no payroll here in 2024, so there are no 2024 year-end forms." }</code> instead when the company ran no payroll that year (<code>requiredMonths</code> is 0, e.g. a year before payroll started here), for the full-year reports (CP8D, Form E, bulk EA); <code>409</code> naming a missing Company Info field for the forms that need one.
         </p>
+        <p>The two CP8D TXT files can also be refused with <code>409</code> <code>{ "error": "…" }</code>:</p>
+        <ul>
+          <li>Both files: <code>"The employer's LHDN E-number has 11 digits; LHDN's has at most 10. Correct it before generating the CP8D upload files."</code></li>
+          <li><code>CP8D_EMPLOYEE_TXT</code> only: <a href="#cp8d-row-refusals">an employee row LHDN would refuse</a>. Nothing is produced until every one is corrected.</li>
+        </ul>
+
 <pre><code>curl https://&lt;api-host&gt;/payroll/annual/2026/reports/FORM_EA_BULK_PDF \
   -H "Authorization: Bearer wp_live_xxx" -o form-ea-2026.pdf</code></pre>
       </section>
@@ -1592,7 +1606,7 @@
           <table>
             <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
             <tbody>
-              <tr><td><code>employerNo</code></td><td>string</td><td>Yes</td><td>Max 40; digits are extracted for the filenames.</td></tr>
+              <tr><td><code>employerNo</code></td><td>string</td><td>Yes</td><td>Max 40. Only the digits are used: at least 1, at most 10. Zero-padded to 10 in the M file and the filenames.</td></tr>
               <tr><td><code>employerName</code></td><td>string</td><td>Yes</td><td>Max 200.</td></tr>
               <tr><td><code>year</code></td><td>int</td><td>Yes</td><td>2000–2100.</td></tr>
               <tr><td><code>employees</code></td><td>array</td><td>Yes, ≥1</td><td>See below.</td></tr>
@@ -1604,23 +1618,33 @@
           <table>
             <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Notes</th></tr></thead>
             <tbody>
-              <tr><td><code>name</code></td><td>string</td><td>Yes</td><td>Max 200.</td></tr>
-              <tr><td><code>taxRef</code></td><td>string</td><td>Yes</td><td>Max 40. LHDN income tax reference.</td></tr>
-              <tr><td><code>newIc</code></td><td>string</td><td>Yes</td><td>Max 40. A value with letters is filed as a passport, not padded into an IC.</td></tr>
+              <tr><td><code>name</code></td><td>string</td><td>Yes</td><td>Max 200. Filed in capitals and cut at 60 characters.</td></tr>
+              <tr><td><code>taxRef</code></td><td>string?</td><td>No</td><td>Max 40. LHDN income tax number; only the digits are filed, at most 11. Omit for someone with no number yet (filed blank).</td></tr>
+              <tr><td><code>newIc</code></td><td>string</td><td>Yes</td><td>Max 40. A value with letters is filed as a passport (letters and digits only), otherwise as an IC (digits only). At most 12 characters as filed. A value with neither is filed as <code>000000000000</code>.</td></tr>
               <tr><td><code>category</code></td><td>string</td><td>No (default "1")</td><td><code>"1"</code> single, <code>"2"</code> married/sole earner, <code>"3"</code> both working / divorced / widowed / single with children.</td></tr>
               <tr><td><code>taxBorneByEmployer</code></td><td>boolean</td><td>No</td><td></td></tr>
               <tr><td><code>children</code></td><td>int</td><td>No</td><td>0–50.</td></tr>
-              <tr><td><code>childRelief</code>, <code>annualGross</code>, <code>epf</code>, <code>pcb</code></td><td>decimal</td><td>No</td><td>0–100,000,000.</td></tr>
+              <tr><td><code>annualGross</code></td><td>decimal</td><td>No</td><td>0–100,000,000. The whole taxable remuneration for the year (Form EA's total), <strong>including</strong> <code>benefitsInKind</code>, <code>livingAccommodation</code> and <code>esos</code>. It cannot be smaller than those three added together, so it is needed whenever any of them is above 0.</td></tr>
+              <tr><td><code>childRelief</code>, <code>epf</code>, <code>pcb</code></td><td>decimal</td><td>No</td><td>0–100,000,000. <code>pcb</code> is all MTD remitted, Additional PCB included.</td></tr>
               <tr><td><code>status</code></td><td>int</td><td>No (default 2)</td><td>1 management · 2 permanent · 3 contract · 4 part-time · 5 industrial trainee · 6 other.</td></tr>
-              <tr><td><code>retirementDate</code></td><td>string?</td><td>No</td><td>Retirement, contract end, or cessation date.</td></tr>
+              <tr><td><code>retirementDate</code></td><td>string?</td><td>Yes in practice</td><td>Date (<code>yyyy-MM-dd</code>): retirement, contract end, or cessation date. Validation accepts a row without it, but the request is then refused with <code>409</code>.</td></tr>
               <tr><td><code>benefitsInKind</code>, <code>livingAccommodation</code>, <code>esos</code>, <code>taxExempt</code>, <code>tp1Relief</code>, <code>tp1Zakat</code>, <code>zakat</code>, <code>cp38</code>, <code>perkeso</code></td><td>decimal</td><td>No</td><td>0–100,000,000; blank is filed as nil.</td></tr>
             </tbody>
           </table>
         </div>
         <h3>Response <code>200</code></h3>
-        <p><code>application/zip</code> named <code>CP8D_{employerNo}_{year}.zip</code>, containing the M and P TXT files.</p>
+        <p><code>application/zip</code> named <code>CP8D_{employerNo}_{year}.zip</code> (<code>{employerNo}</code> zero-padded to 10 digits), containing the M and P TXT files. In the P file, <code>childRelief</code>, <code>annualGross</code>, <code>benefitsInKind</code>, <code>livingAccommodation</code>, <code>esos</code>, <code>taxExempt</code>, <code>tp1Relief</code>, <code>epf</code> and <code>perkeso</code> are whole ringgit with the sen dropped; <code>tp1Zakat</code>, <code>zakat</code>, <code>pcb</code> and <code>cp38</code> keep 2 decimals.</p>
         <h3>Errors</h3>
-        <p><code>400</code> standard validation errors; <code>409</code> <code>{ "error": "The employer's LHDN E-number must contain digits." }</code>.</p>
+        <p><code>400</code> standard validation errors. <code>409</code> <code>{ "error": "…" }</code>, checked in this order:</p>
+        <ul>
+          <li><code>"The employer's LHDN E-number must contain digits."</code></li>
+          <li><code>"Row 1: the gross must include the benefits in kind, living accommodation and share scheme amounts entered beside it."</code> (the first such row, counted from 1)</li>
+          <li><code>"The employer's LHDN E-number has 11 digits; LHDN's has at most 10. Correct it before generating the CP8D upload files."</code></li>
+          <li>An employee row LHDN would refuse, below.</li>
+        </ul>
+        <p id="cp8d-row-refusals"><strong>Row refusals</strong> (this endpoint and the <code>CP8D_EMPLOYEE_TXT</code> download) are reported together in one message, by name, never quoting the number. The first 10 people are listed, then <code>"; and N more"</code>:</p>
+<pre><code>{ "error": "LHDN would refuse the CP8D file. Correct these first — Jane Doe: income tax number is longer than 11 digits, no date of birth, contract end or retirement date." }</code></pre>
+        <p>The reasons are <code>no name</code>, <code>income tax number is longer than 11 digits</code>, <code>IC / passport number is longer than 12 characters</code> and <code>no date of birth, contract end or retirement date</code> (on this endpoint: send <code>retirementDate</code>).</p>
       </section>
     </section>
 
@@ -1671,6 +1695,22 @@
         </div>
         <p>The HRDF column is read under any of these headers, case-insensitive (extra spaces ignored), so a history file exported from another payroll system needs no renaming: <code>HRDF</code>, <code>HRDF Levy</code>, <code>Employer HRDF</code>, <code>Employer HRDF Levy</code>, <code>HRDF Employer</code>, <code>HRDF (Employer)</code>, <code>HRD Corp</code>, <code>HRD Corp Levy</code>, <code>Employer HRD Corp Levy</code>. Under any other name it is reported as an unrecognised column and every imported month carries an HRDF of 0.</p>
         <p>Any adjustment-category label from <code>/payroll/adjustment-categories</code> also works as a column header — the amount is routed through that category's statutory rules (a benefit in kind lands as non-cash, a deduction comes off net).</p>
+        <p>Four such columns also feed the payslip's own tax fields:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Column header</th><th>Counts in</th><th>Net pay</th></tr></thead>
+            <tbody>
+              <tr><td><code>Additional PCB</code></td><td><code>voluntaryPcb</code> (not <code>pcb</code>)</td><td>Deducted</td></tr>
+              <tr><td><code>Zakat — via salary deduction (PZB)</code></td><td><code>zakat</code>, added to the <code>Zakat</code> column (enter an amount in one of the two, not both)</td><td>Deducted</td></tr>
+              <tr><td><code>Zakat — self-paid (TP1)</code></td><td><code>zakat</code>, added to the <code>Zakat</code> column</td><td>Not deducted</td></tr>
+              <tr><td><code>Departure Levy — Umrah / Religious Travel (TP1)</code></td><td><code>zakat</code>, added to the <code>Zakat</code> column</td><td>Not deducted</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout">
+          Months imported before these columns counted in <code>zakat</code> and <code>voluntaryPcb</code> keep their old
+          totals. Import the file again to correct them.
+        </div>
       </section>
 
       <section class="endpoint">

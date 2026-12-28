@@ -104,9 +104,9 @@ export function Cp8dConverterModal({
       setError("Add at least one employee row.");
       return;
     }
-    const incomplete = populated.findIndex((r) => !r.name.trim() || !r.taxRef.trim() || !r.newIc.trim());
+    const incomplete = populated.findIndex((r) => !r.name.trim() || !r.newIc.trim());
     if (incomplete !== -1) {
-      setError(`Row ${incomplete + 1} needs a name, tax reference and IC.`);
+      setError(`Row ${incomplete + 1} needs a name and an IC or passport number.`);
       return;
     }
     // Mandatory in C.P.8D Pin. 2025 — LHDN's upload rejects a row without it.
@@ -215,8 +215,8 @@ export function Cp8dConverterModal({
                 <tr className="border-b border-border/60">
                   <th className={`${TH} w-10 text-center`}>#</th>
                   <th className={TH}>Name *</th>
-                  <th className={TH}>Tax ref *</th>
-                  <th className={TH}>New IC *</th>
+                  <th className={TH}>Tax ref</th>
+                  <th className={TH}>IC / passport *</th>
                   <th className={`${TH} w-28`}>Category *</th>
                   <th className={`${TH} w-24`}>Tax borne</th>
                   <th className={`${TH} w-32`}>Status *</th>
@@ -375,9 +375,11 @@ export function Cp8dConverterModal({
           <p className="text-[11px] leading-snug text-muted-foreground">
             Category 1 = single · 2 = married, sole earner · 3 = both spouses working, divorced,
             widowed, or single with children. Retire / contract end: the retirement date, the
-            contract end, or the date they left if they left in the year. PERKESO is the employee's
-            SOCSO and EIS together. Amounts go out as whole ringgit except PCB, which keeps two
-            decimals (LHDN's C.P.8D Pin. 2025 layout). Rows with no name and no tax reference are
+            contract end, or the date they left if they left in the year. Gross is the TOTAL on their
+            Form EA, including benefits in kind, housing and share options. PERKESO is the employee's
+            SOCSO and EIS together. Sen are dropped, as LHDN asks, except for PCB, which keeps two
+            decimals (LHDN's C.P.8D Pin. 2025 layout). Leave the tax reference empty for someone who
+            has no tax number yet. Rows with no name and no tax reference are
             skipped.
           </p>
         </section>

@@ -181,8 +181,15 @@ does the loading.
 - **Additional PCB rides in CP39's PCB field.** `deduct_additional_pcb` lands
   in `Payslip.VoluntaryPcb`, never `Payslip.Pcb` (the MTD spec's X excludes
   it, so next month's formula must not see it). `PcbCp39Txt` files
-  `Pcb + VoluntaryPcb`; CP38 keeps its own column. Run totals and the annual
-  EA/CP8D figures use `Pcb` alone, as the previous system did.
+  `Pcb + VoluntaryPcb`; CP38 keeps its own column. Run totals use
+  `Pcb` alone. The year-end forms report what was REMITTED, additional PCB
+  included (`TotalMtdRemitted`: EA D1, CP8D 19, Form E, CP21, CP22A, PCB 2(II)).
+  TP3 C5 is the exception: it becomes the next employer's X, which excludes it.
+- **CP8D (C.P.8D Pin. 2025, `Cp8dTxt`).** Field 10 is EA's TOTAL, *including*
+  the BIK, housing and ESOS also shown in 11–13 (LHDN's Form E notes). Every
+  employee paid in the year has a row, with or without a tax number. Whole
+  ringgit fields drop the sen. A number too long for its field is refused by
+  employee name, never cut.
 - **The PCB (CP39) file is named `{10-digit employer no}{mm}{yyyy}.txt`** —
   Exhibit 4's order, but without its underscore: the e-PCB upload refuses a
   name that isn't letters and digits. Not v1's `PCB_MMYYYY.txt`. Everything

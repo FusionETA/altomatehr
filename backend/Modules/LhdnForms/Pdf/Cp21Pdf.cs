@@ -90,7 +90,7 @@ public static class Cp21Pdf
 
             col.Item().Element(c => SectionHeader(c, "D. Other Particulars"));
             col.Item().Element(c => AmtRow(c, "1. Amount withheld by employer pending tax clearance (RM)", null));
-            col.Item().Element(c => AmtRow(c, "2. Total MTD (PCB) paid to LHDNM this year", p.Ytd.TotalPcb));
+            col.Item().Element(c => AmtRow(c, "2. Total MTD (PCB) paid to LHDNM this year", p.Ytd.TotalMtdRemitted));
             col.Item().Element(c => AmtRow(c, "3. Total zakat deducted this year", p.Ytd.TotalZakat));
             col.Item().Element(c => AmtRow(c, "4. Employee EPF or approved-fund contributions", p.Ytd.TotalEpfEmployee));
 
