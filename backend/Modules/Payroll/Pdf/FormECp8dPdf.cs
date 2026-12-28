@@ -4,13 +4,17 @@ using QuestPDF.Infrastructure;
 
 namespace AltomateHR.Api.Modules.Payroll.Pdf;
 
-// Form E — the employer's own annual return — with the CP8D schedule of
-// per-employee particulars behind it.
+// A worksheet for Form E (C.P.8 - Pin. 2025) — the employer's own annual return
+// — with the CP8D schedule of per-employee particulars behind it.
+//
+// Form E can only be filed online (e-E), so this is not drawn as the form: it
+// lists every item under LHDN's own number and wording, ready to be typed in.
+// What payroll doesn't hold is on the list too, marked as such, so nothing on
+// the return is met there for the first time.
 //
 // The two belong in one document because they are filed together and their
-// totals have to agree: Form E's summary is the sum of the CP8D rows, and an
-// officer reconciles one against the other. Computing the summary from the
-// rows shown, rather than from a stored total, is what keeps that true.
+// totals have to agree. Computing the totals from the rows shown, rather than
+// from a stored figure, is what keeps that true.
 public static class FormECp8dPdf
 {
     public const string ContentType = "application/pdf";
@@ -19,7 +23,7 @@ public static class FormECp8dPdf
     // about EMPLOYMENT at points in the year, not about payslips — someone
     // who joined in December and was not paid until January still counts.
     public sealed record PartA(
-        int HeadcountAtYearEnd, int HeadcountSubjectToMtd, int NewEmployees);
+        int HeadcountAtYearEnd, int HeadcountSubjectToMtd, int NewEmployees, int CeasedEmployees);
 
     public static byte[] Render(PayrollAnnualPayload payload, PartA partA) =>
         Build(payload, partA).GeneratePdf();
@@ -30,11 +34,11 @@ public static class FormECp8dPdf
             doc.Page(page =>
             {
                 PayrollPdfShared.Frame(page);
-                page.Header().Element(c => Title(c, $"FORM E {payload.Year}",
-                    "RETURN FORM OF EMPLOYER"));
+                page.Header().Element(c => Title(c, $"FORM E {payload.Year} WORKSHEET",
+                    "RETURN FORM OF EMPLOYER · C.P.8 (PIN. 2025) ITEM NUMBERS"));
                 page.Content().Element(c => FormE(c, payload, partA));
                 page.Footer().Element(c => PayrollPdfShared.Footer(
-                    c, $"Form E · {payload.Year} · {FormEaPdf.EmployerName(payload)}"));
+                    c, $"Form E worksheet · {payload.Year} · {FormEaPdf.EmployerName(payload)}"));
             });
 
             doc.Page(page =>
@@ -65,29 +69,67 @@ public static class FormECp8dPdf
             });
 
     private static void FormE(IContainer container, PayrollAnnualPayload payload, PartA partA) =>
-        container.PaddingTop(10).Column(column =>
+        container.PaddingTop(8).Column(column =>
         {
             var info = payload.CompanyInfo;
 
+            column.Item().Background(PayrollPdfShared.PanelBg).Padding(6).Text(
+                    "A worksheet, not the return. LHDN takes Form E through e-Filing (e-E) only: type each item below "
+                    + "into the same-numbered box on MyTax. \"Not set\" means Payroll Settings has no value for it.")
+                .FontSize(8);
+
             Section(column, "Basic particulars");
-            Field(column, "Employer name", FormEaPdf.EmployerName(payload));
-            Field(column, "Employer no. (LHDN E no.)", info?.EmployerTin);
-            Field(column, "Registration no.", info?.RegistrationNo);
-            Field(column, "Email", info?.Email);
-            Field(column, "Phone", info?.Phone);
-            Field(column, "Address", Address(payload));
+            Field(column, "1", "Name of employer as registered", FormEaPdf.EmployerName(payload));
+            Field(column, "2", "Employer's TIN (E)", info?.EmployerTin);
+            Field(column, "3", "Category of employer", FormECodes.OnForm(info?.EmployerCategory, FormECodes.Categories));
+            Field(column, "4", "Status of employer", FormECodes.OnForm(info?.EmployerStatus, FormECodes.Statuses));
+            Field(column, "5", "Tax Identification No. (TIN)", Tin(info));
+            Field(column, "6", "Identification no.", null, OnlyForAnIndividual);
+            Field(column, "7", "Passport no.", null, OnlyForAnIndividual);
+            Field(column, "8", "Registration no. with SSM or others", info?.RegistrationNo);
+            Field(column, "9", "Correspondence address", Address(payload));
+            Field(column, "10", "Telephone no.", info?.Phone);
+            Field(column, "11", "Handphone no.", info?.Handphone);
+            Field(column, "12", "E-mail", info?.Email);
+            Field(column, "13", "Furnish of C.P.8D", FormECodes.OnForm(info?.Cp8dFurnishType, FormECodes.Cp8dFurnishing));
 
-            Section(column, "Part A — headcount");
-            Field(column, $"A1. Employees as at 31/12/{payload.Year}",
-                partA.HeadcountAtYearEnd.ToString());
-            Field(column, "A2. Employees subject to MTD",
-                partA.HeadcountSubjectToMtd.ToString());
-            Field(column, "A3. New employees during the year",
-                partA.NewEmployees.ToString());
+            Section(column, $"Part A: Number of employees for the year ended 31 December {payload.Year}");
+            Field(column, "A1", $"Number of employees as at 31/12/{payload.Year}", Count(partA.HeadcountAtYearEnd));
+            Field(column, "A2", "Number of employees subjected to MTD", Count(partA.HeadcountSubjectToMtd));
+            Field(column, "A3", "Number of new employees", Count(partA.NewEmployees));
+            Field(column, "A4", "Number of employees who ceased employment / died", Count(partA.CeasedEmployees));
+            Field(column, "A5", "Number of employees who ceased employment and left Malaysia", null, NotRecorded);
+            Field(column, "A6", "Reported to LHDNM (if A5 is applicable)", null, NotRecorded);
 
-            // Summed from the rows on the next page, never from a cached
+            Section(column, "Part B: Particulars of tax agent who completes this return form");
+            // A company filing for itself leaves Part B empty, so say that once
+            // rather than calling seven boxes "not set".
+            if (!HasAgent(info))
+            {
+                column.Item().Text("No tax agent in Payroll Settings: leave Part B blank if you file it yourselves.")
+                    .FontSize(8).FontColor(PayrollPdfShared.Muted);
+            }
+            else
+            {
+                Field(column, "B1", "Name of tax agent", info!.TaxAgentName);
+                Field(column, "B2", "Tax agent's approval no.", info.TaxAgentLicenceNo);
+                Field(column, "B3", "Name of firm", info.TaxAgentFirmName);
+                Field(column, "B4", "Address of firm", Joined(info.TaxAgentFirmAddressLine1, info.TaxAgentFirmAddressLine2,
+                    Spaced(info.TaxAgentFirmPostcode, info.TaxAgentFirmCity), info.TaxAgentFirmState));
+                Field(column, "B5", "Tax Identification No. (TIN) of firm", info.TaxAgentTin);
+                Field(column, "B6", "Telephone no. of firm", info.TaxAgentPhone);
+                Field(column, "B7", "E-mail of firm", info.TaxAgentEmail);
+            }
+
+            Section(column, "Part C: Declaration");
+            Field(column, "", "Name", info?.DeclarantName);
+            Field(column, "", "Identification / Passport no.", info?.DeclarantIdNumber);
+            Field(column, "", "Designation", info?.DeclarantPosition);
+
+            // Not items of Form E: a check that what is typed agrees with the
+            // C.P.8D. Summed from the rows on the next page, never from a cached
             // figure — the two have to reconcile or the return is rejected.
-            Section(column, "Summary totals");
+            Section(column, "For checking against the C.P.8D (not on Form E)");
             Total(column, "Total gross remuneration (incl. bonus and BIK)",
                 payload.Employees.Sum(e => e.TotalIncome));
             Total(column, "Total EPF (employee share)",
@@ -95,20 +137,37 @@ public static class FormECp8dPdf
             Total(column, "Total PCB / MTD", payload.Employees.Sum(e => e.TotalMtdRemitted));
 
             var count = payload.Employees.Count;
-            column.Item().PaddingTop(14).Text(
+            column.Item().PaddingTop(6).Text(
                     count == 0
                         ? $"No payroll was submitted for {payload.Year}, so the CP8D schedule is empty."
                         : $"The CP8D schedule of {count} employee{(count == 1 ? "" : "s")} follows.")
                 .FontSize(8).FontColor(PayrollPdfShared.Muted);
-
-            if (info is null)
-            {
-                column.Item().PaddingTop(8).Text(
-                        "⚠ No company profile is on file, so the employer particulars above are "
-                        + "incomplete. Fill in Payroll Settings → Company Info before filing.")
-                    .FontSize(8).FontColor(PayrollPdfShared.Muted);
-            }
         });
+
+    private const string OnlyForAnIndividual = "Only if the employer is an individual";
+    private const string NotRecorded = "Not recorded in payroll: fill in yourself";
+
+    private static string Count(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private static bool HasAgent(Entities.PayrollCompanyInfo? info) => info is not null && new[]
+    {
+        info.TaxAgentName, info.TaxAgentLicenceNo, info.TaxAgentFirmName, info.TaxAgentTin,
+        info.TaxAgentPhone, info.TaxAgentEmail,
+    }.Any(v => !string.IsNullOrWhiteSpace(v));
+
+    // Item 5 is a code for the kind of taxpayer, then the number.
+    private static string? Tin(Entities.PayrollCompanyInfo? info)
+    {
+        if (string.IsNullOrWhiteSpace(info?.ReferenceNo)) return null;
+        var type = FormECodes.OnForm(info.ReferenceType, FormECodes.TinTypes);
+        return type is null ? info.ReferenceNo : $"{type}  {info.ReferenceNo}";
+    }
+
+    private static string Joined(params string?[] parts) =>
+        string.Join(", ", parts.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!.Trim()));
+
+    private static string Spaced(params string?[] parts) =>
+        string.Join(" ", parts.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!.Trim()));
 
     private static void Cp8dTable(IContainer container, PayrollAnnualPayload payload) =>
         container.PaddingTop(8).Table(table =>
@@ -153,8 +212,7 @@ public static class FormECp8dPdf
 
             if (payload.Employees.Count == 0) return;
 
-            // The totals row is what an officer checks against Form E's
-            // summary on the previous page.
+            // The same totals as the worksheet's check on the previous page.
             TotalCell(table, string.Empty);
             TotalCell(table, "Total");
             TotalCell(table, string.Empty);
@@ -195,33 +253,33 @@ public static class FormECp8dPdf
     private static string Address(PayrollAnnualPayload payload)
     {
         var info = payload.CompanyInfo;
-        if (info is null) return string.Empty;
-
-        return string.Join(", ", new[]
-        {
-            info.AddressLine1, info.AddressLine2, info.City,
-            info.Postcode, info.State, info.Country,
-        }.Where(p => !string.IsNullOrWhiteSpace(p)));
+        return info is null ? string.Empty : Joined(
+            info.AddressLine1, info.AddressLine2, Spaced(info.Postcode, info.City), info.State, info.Country);
     }
 
     private static void Section(ColumnDescriptor column, string text) =>
-        column.Item().PaddingTop(12).PaddingBottom(4).Text(text).FontSize(9.5f).Bold();
+        column.Item().PaddingTop(8).PaddingBottom(2).Text(text).FontSize(9).Bold();
 
-    private static void Field(ColumnDescriptor column, string label, string? value) =>
-        column.Item().PaddingVertical(2).BorderBottom(0.25f).BorderColor(PayrollPdfShared.Rule)
-            .PaddingBottom(2).Row(row =>
+    // `missing` is what to say when there is no value: that the settings lack
+    // it, unless the item is one payroll never holds.
+    private static void Field(
+        ColumnDescriptor column, string number, string label, string? value, string missing = "Not set") =>
+        column.Item().PaddingVertical(1).BorderBottom(0.25f).BorderColor(PayrollPdfShared.Rule)
+            .PaddingBottom(1).Row(row =>
             {
-                row.RelativeItem().Text(label).FontSize(8.5f).FontColor(PayrollPdfShared.Muted);
-                row.ConstantItem(280).AlignRight()
-                    .Text(string.IsNullOrWhiteSpace(value) ? "—" : value).FontSize(8.5f);
+                var blank = string.IsNullOrWhiteSpace(value);
+                row.ConstantItem(24).Text(number).FontSize(8).SemiBold();
+                row.RelativeItem().Text(label).FontSize(8).FontColor(PayrollPdfShared.Muted);
+                row.ConstantItem(270).AlignRight().Text(blank ? missing : value).FontSize(8)
+                    .FontColor(blank ? PayrollPdfShared.Muted : PayrollPdfShared.Ink);
             });
 
     private static void Total(ColumnDescriptor column, string label, decimal amount) =>
-        column.Item().PaddingVertical(2).BorderBottom(0.25f).BorderColor(PayrollPdfShared.Rule)
-            .PaddingBottom(2).Row(row =>
+        column.Item().PaddingVertical(1).BorderBottom(0.25f).BorderColor(PayrollPdfShared.Rule)
+            .PaddingBottom(1).Row(row =>
             {
-                row.RelativeItem().Text(label).FontSize(8.5f).SemiBold();
+                row.RelativeItem().Text(label).FontSize(8).SemiBold();
                 row.ConstantItem(110).AlignRight()
-                    .Text(PayrollPdfShared.Rm(amount)).FontSize(8.5f).Bold();
+                    .Text(PayrollPdfShared.Rm(amount)).FontSize(8).Bold();
             });
 }

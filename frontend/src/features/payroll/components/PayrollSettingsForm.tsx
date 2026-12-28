@@ -36,6 +36,7 @@ import {
   EMPLOYER_CATEGORY_OPTIONS,
   EMPLOYER_STATUS_OPTIONS,
   REFERENCE_TYPE_OPTIONS,
+  withSaved,
 } from "../lib/company-info-options";
 import { PayrollSelect } from "./PayrollSelect";
 import { PortalCredentialsSection } from "./settings/PortalCredentialsSection";
@@ -707,7 +708,7 @@ export function PayrollSettingsForm() {
                 value={info.referenceType}
                 emptyLabel="Not set"
                 onChange={(referenceType) => patchInfo({ referenceType })}
-                options={REFERENCE_TYPE_OPTIONS}
+                options={withSaved(REFERENCE_TYPE_OPTIONS, info.referenceType)}
               />
             </div>
             <Field
@@ -766,7 +767,7 @@ export function PayrollSettingsForm() {
                 value={info.employerCategory}
                 emptyLabel="Not set"
                 onChange={(employerCategory) => patchInfo({ employerCategory })}
-                options={EMPLOYER_CATEGORY_OPTIONS}
+                options={withSaved(EMPLOYER_CATEGORY_OPTIONS, info.employerCategory)}
               />
             </div>
             <div>
@@ -778,7 +779,7 @@ export function PayrollSettingsForm() {
                 value={info.employerStatus}
                 emptyLabel="Not set"
                 onChange={(employerStatus) => patchInfo({ employerStatus })}
-                options={EMPLOYER_STATUS_OPTIONS}
+                options={withSaved(EMPLOYER_STATUS_OPTIONS, info.employerStatus)}
               />
             </div>
             <div>
@@ -790,7 +791,7 @@ export function PayrollSettingsForm() {
                 value={info.cp8dFurnishType}
                 emptyLabel="Not set"
                 onChange={(cp8dFurnishType) => patchInfo({ cp8dFurnishType })}
-                options={CP8D_FURNISH_TYPE_OPTIONS}
+                options={withSaved(CP8D_FURNISH_TYPE_OPTIONS, info.cp8dFurnishType)}
               />
             </div>
           </div>
@@ -856,7 +857,7 @@ export function PayrollSettingsForm() {
             </h3>
             <p className={HINT}>
               Who signs the employer's annual return, and the agent who prepared it if one
-              did. Stored against the filing — the generated Form E does not print them yet.
+              did. Printed on the Form E worksheet, for typing into e-Filing.
             </p>
           </header>
 

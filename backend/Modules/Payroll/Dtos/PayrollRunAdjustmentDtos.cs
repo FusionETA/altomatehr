@@ -16,6 +16,8 @@ public class ManualLineItemDto
     [MaxLength(60)]
     public string Category { get; set; } = string.Empty;
 
+    // Wider than a payslip line holds: a save sends every row back, so refusing
+    // an old long name would block the others. It is shortened instead.
     [MaxLength(200)]
     public string? Label { get; set; }
 

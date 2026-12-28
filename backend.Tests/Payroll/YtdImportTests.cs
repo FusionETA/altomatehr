@@ -61,6 +61,9 @@ public class YtdImportParserTests
     [InlineData("Non-Annual Bonus")]
     [InlineData("Childcare Allowance")]
     [InlineData("Gratuity")]
+    // As these two were labelled before TP1's C3 and C4 were split.
+    [InlineData("TP1 · Education Fees (Self)")]
+    [InlineData("TP1 · Serious Disease / Fertility / Medical")]
     public void AnyCategoryIsAcceptedUnderItsOwnLabel(string label)
     {
         var result = YtdImportParser.Parse(

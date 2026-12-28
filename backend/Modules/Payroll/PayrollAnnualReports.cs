@@ -55,9 +55,9 @@ public static class PayrollAnnualReports
             [PayrollAnnualReportKind.FORM_E_CP8D_PDF] = new(
                 PayrollAnnualReportKind.FORM_E_CP8D_PDF,
                 GroupForms,
-                "Form E + CP8D",
-                "The employer's annual return, with the CP8D schedule of per-employee particulars "
-                + "behind it.",
+                "Form E worksheet + CP8D",
+                "Every item of LHDN's Form E, numbered as on the form, to type into e-Filing (e-E) — Form E "
+                + "is not accepted on paper. The CP8D schedule of employees is behind it.",
                 null, "pdf", "application/pdf"),
 
             [PayrollAnnualReportKind.CP8D_EMPLOYER_TXT] = new(
@@ -95,7 +95,7 @@ public static class PayrollAnnualReports
         return kind switch
         {
             PayrollAnnualReportKind.FORM_EA_BULK_PDF => $"Form_EA_{year}_Bulk.pdf",
-            PayrollAnnualReportKind.FORM_E_CP8D_PDF => $"Form_E_CP8D_{year}.pdf",
+            PayrollAnnualReportKind.FORM_E_CP8D_PDF => $"Form_E_Worksheet_CP8D_{year}.pdf",
             PayrollAnnualReportKind.CP8D_EMPLOYER_TXT => $"M{stem}_{year}.TXT",
             PayrollAnnualReportKind.CP8D_EMPLOYEE_TXT => $"P{stem}_{year}.TXT",
             PayrollAnnualReportKind.PCB2II_BULK_PDF => $"PCB2II_{year}_Bulk.pdf",

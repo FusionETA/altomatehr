@@ -65,23 +65,16 @@ public sealed record Tp3Form
 
     private static IEnumerable<Tp1Form.Row> ReliefRows(LhdnFormYtd ytd)
     {
-        foreach (var row in Tp1Form.Build(Tp1Form.Deductions, None, ytd.Ea.Tp1ByCategory))
+        // PERKESO is never claimed on TP1: payroll relieves it from the contributions.
+        var perkeso = Tp1Form.Perkeso.For(0m, ytd.TotalPerkesoEmployee);
+
+        foreach (var row in Tp1Form.Build(Tp1Form.Deductions, None, ytd.Ea.Tp1ByCategory, perkeso))
         {
             // Not a line on LHDN's form, so shown only when it holds money.
             if (row.Ref == "—" && row.Cumulative == 0m) continue;
 
             // TP1 numbers these C1–C17, TP3 D1–D17.
-            var renamed = row.IsPart || row.Ref == "—" ? row : row with { Ref = "D" + row.Ref[1..] };
-
-            // Never claimed on TP1: payroll relieves it from the contributions.
-            yield return renamed.Ref == "D14"
-                ? renamed with
-                {
-                    Label = "Caruman kepada PERKESO mengikut Akta Keselamatan Sosial Pekerja 1969 / "
-                            + "Akta Sistem Insurans Pekerjaan 2017",
-                    Cumulative = Math.Min(PcbReliefs.PerkesoCap, Money.Round2(ytd.TotalPerkesoEmployee)),
-                }
-                : renamed;
+            yield return row.IsPart || row.Ref == "—" ? row : row with { Ref = "D" + row.Ref[1..] };
         }
     }
 }

@@ -85,9 +85,12 @@ import {
 } from "@/features/teams/api";
 import {
   DEFAULT_CATEGORY,
+  NAME_HINTS,
   categoriesFor,
   kindOf,
+  isDefaultName,
   labelForCategory,
+  LINE_NAME_LENGTH,
   type AdjustmentKind,
 } from "../lib/payroll-adjustments";
 import {
@@ -1667,7 +1670,7 @@ export function EmployeeDetail({
                                   // admin has renamed the row themselves.
                                   category: v ?? DEFAULT_CATEGORY[kind],
                                   name:
-                                    row.name === labelForCategory(row.category) || !row.name
+                                    !row.name || isDefaultName(row.category, row.name)
                                       ? labelForCategory(v ?? DEFAULT_CATEGORY[kind])
                                       : row.name,
                                 })
@@ -1678,9 +1681,10 @@ export function EmployeeDetail({
                               }))}
                             />
                           </Field>
-                          <Field label="Shown on the payslip as">
+                          <Field label="Shown on the payslip as" hint={NAME_HINTS[row.category]}>
                             <Text
                               value={row.name}
+                              maxLength={LINE_NAME_LENGTH}
                               onChange={(v) => patchAllowance(index, { name: v ?? "" })}
                             />
                           </Field>

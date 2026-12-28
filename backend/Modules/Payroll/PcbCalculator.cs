@@ -241,6 +241,8 @@ public static class PcbCalculator
 
             SumLp = sumLp,
             Lp1 = lp1,
+            PerkesoSumLp = ytdPerkeso,
+            PerkesoLp1 = thisMonthPerkeso,
 
             P = chargeableNormal,
             PBeforeFloor = Money.Round2(chargeableBeforeFloor),

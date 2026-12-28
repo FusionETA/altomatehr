@@ -21,7 +21,13 @@ public class PayslipLineItem : ITenantScoped, IVaultSealedEntity, IVaultEmployee
 
     public PayslipLineKind Kind { get; set; }
 
-    [MaxLength(160)] public string Label { get; set; } = string.Empty;
+    public const int LabelLength = 160;
+
+    // A longer name is shortened, never a reason to fail a save or a whole run.
+    public static string FitLabel(string label) =>
+        label.Length <= LabelLength ? label : label[..LabelLength].TrimEnd();
+
+    [MaxLength(LabelLength)] public string Label { get; set; } = string.Empty;
 
     // Always positive. The kind decides the sign at calculation time.
     [VaultSealed] [Precision(12, 2)] public decimal Amount { get; set; }

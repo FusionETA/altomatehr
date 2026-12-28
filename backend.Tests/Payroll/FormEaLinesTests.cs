@@ -1,5 +1,6 @@
 using AltomateHR.Api.Modules.Payroll;
 using AltomateHR.Api.Modules.Payroll.Entities;
+using AltomateHR.Api.Modules.LhdnForms.Pdf;
 using C = AltomateHR.Api.Modules.Payroll.PayrollAdjustmentCategories;
 
 namespace AltomateHR.Api.Tests.Payroll;
@@ -47,6 +48,64 @@ public class FormEaLinesTests
         Assert.Equal(5300m, f.B1a);
         Assert.Equal(400m, f.B1c);
         Assert.Contains(C.AllowancePhoneFixed, f.B1cDetails);
+    }
+
+    // Back pay for an earlier year is B2, apart from this year's salary, and
+    // still inside the total every other form reports.
+    [Fact]
+    public void ArrearsForAnEarlierYear_AreB2_AndThisYearsAreSalary()
+    {
+        var f = FormEaLines.For(Slip(5900m),
+        [
+            Allowance(C.WagesArrears, 200m),
+            Allowance(C.WagesArrearsPriorYear, 700m, label: "Salary arrears 2025"),
+        ]).Rounded();
+
+        Assert.Equal(5200m, f.B1a);
+        Assert.Equal(700m, f.B2);
+        Assert.Equal(["Salary arrears 2025"], f.B2Details);
+        Assert.Equal(5900m, f.Total);
+        Assert.Equal(f.Total, f.SalaryAndAllowances + f.FeesCommissionBonus + f.BenefitsInKindTotal);
+    }
+
+    // CP21 and CP22A list arrears for earlier years in section C, so section B
+    // adds up without them and nothing is declared twice.
+    [Fact]
+    public void Cp21AndCp22A_AddUp_WithEarlierYearArrearsKeptApart()
+    {
+        var f = new FormEaFigures
+        {
+            B1a = 5200m, B1b = 300m, B1c = 40m, B1d = 50m, B1e = 60m, B1f = 70m,
+            B2 = 700m, B3 = 80m, B4 = 90m, B6 = 100m, LeavePay = 200m,
+        };
+
+        Assert.Equal(f.Total - 700m, Cp21Pdf.RemunerationRows(f).Sum(r => r.Amount ?? 0m));
+        Assert.Equal(f.Total - 700m, Cp22APdf.RemunerationRows(f).Sum(r => r.Amount ?? 0m));
+    }
+
+    // B4 asks for the address, which is what the admin names the line. Any name
+    // that is not an address leaves the line to be filled in by hand.
+    [Theory]
+    [InlineData("Living Accommodation")]
+    [InlineData("Living Accommodation (BIK)")]
+    [InlineData("Hostel, Jan 2026")]
+    public void LivingAccommodation_NamedAnythingElse_HasNoAddress(string label)
+    {
+        var f = FormEaLines.For(Slip(5000m), [Allowance(C.BikLivingAccommodation, 800m, label: label)]);
+
+        Assert.Empty(f.B4Details);
+        Assert.Equal(800m, f.B4);
+    }
+
+    [Fact]
+    public void LivingAccommodation_TakesItsAddressFromTheLinesName()
+    {
+        var year = new FormEaFigures();
+        year.Add(FormEaLines.For(Slip(5000m), [Allowance(C.BikLivingAccommodation, 800m, label: "Living Accommodation")]));
+        year.Add(FormEaLines.For(Slip(5000m), [Allowance(C.BikLivingAccommodation, 800m, label: "12 Jalan Contoh, 30000 Ipoh")]));
+
+        Assert.Equal(["12 Jalan Contoh, 30000 Ipoh"], year.Rounded().B4Details);
+        Assert.Equal(1600m, year.B4);
     }
 
     // B is "excluding tax exempt allowances": a clamped allowance splits, its

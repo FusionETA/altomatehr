@@ -145,16 +145,19 @@ export function Text({
   onChange,
   type = "text",
   placeholder,
+  maxLength,
 }: {
   value: string | null;
   onChange: (value: string | null) => void;
   type?: "text" | "email" | "date" | "tel" | "month";
   placeholder?: string;
+  maxLength?: number;
 }) {
   return (
     <input
       type={type}
       placeholder={placeholder}
+      maxLength={maxLength}
       // Dates arrive as ISO datetimes; <input type="date"> wants yyyy-MM-dd and
       // <input type="month"> yyyy-MM. A month is saved as its first day.
       value={

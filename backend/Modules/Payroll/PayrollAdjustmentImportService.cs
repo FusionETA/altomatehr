@@ -246,7 +246,7 @@ public class PayrollAdjustmentImportService : IPayrollAdjustmentImportService
             rowNumber,
             name,
             category,
-            TabularCell.Text(map.Cell(row, PayrollAdjustmentImportSheet.LabelKey), 200),
+            TabularCell.Text(map.Cell(row, PayrollAdjustmentImportSheet.LabelKey), PayslipLineItem.LabelLength),
             amount,
             Flag(map.Cell(row, PayrollAdjustmentImportSheet.RecurringKey)),
             newSalary,

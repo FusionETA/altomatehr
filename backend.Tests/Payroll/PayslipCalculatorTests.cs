@@ -190,6 +190,8 @@ public class PayslipCalculatorTests
         [
             "wages_bonus_annual", "wages_bonus_non_annual", "wages_commission", "wages_incentive",
             "wages_arrears", "wages_overtime", "wages_service_charge", "wages_leave_pay",
+            // Not v1: the same back pay owed for an earlier year (Form EA B2).
+            "wages_arrears_prior_year",
             "wages_gratuity", "wages_compensation_loss_employment", "wages_ex_gratia",
             "wages_tax_borne_by_employer", "wages_director_fee", "wages_expense_claim",
             "deduct_unpaid_leave", "deduct_advance", "deduct_miscellaneous", "deduct_loan_repayment",
@@ -249,6 +251,37 @@ public class PayslipCalculatorTests
         Assert.Equal(1000m, Granted(r, "deduct_tp1_vaccination"));
         Assert.Equal(800m, Granted(r, "deduct_tp1_dental"));
         Assert.Equal(8200m, Granted(r, "deduct_tp1_serious_disease_medical"));
+    }
+
+    // C3 and C4: a) and b) have a row each, sharing the limit with the amounts
+    // recorded before they did.
+    [Fact]
+    public void Tp1_SplitItems_ShareTheLimitWithTheOldCombinedOnes()
+    {
+        var r = WithTp1(claims:
+        [
+            ("deduct_tp1_education_fees", 4000m),
+            ("deduct_tp1_education_postgrad", 2000m),
+            ("deduct_tp1_education_undergrad", 5000m),        // → 1,000 (group left)
+            ("deduct_tp1_serious_disease_medical", 3000m),
+            ("deduct_tp1_serious_disease", 5000m),
+            ("deduct_tp1_fertility", 6000m),                  // → 2,000 (group left)
+        ]);
+
+        Assert.Equal(1000m, Granted(r, "deduct_tp1_education_undergrad"));
+        Assert.Equal(2000m, Granted(r, "deduct_tp1_fertility"));
+    }
+
+    // Arrears are treated alike whichever year they are for; only Form EA differs.
+    [Fact]
+    public void ArrearsForAnEarlierYear_AreCalculatedLikeAnyArrears()
+    {
+        var thisYear = PayslipCalculator.Calculate(Make(monthlySalary: 6000m, allowances: [Allowance("wages_arrears", 900m)]));
+        var earlier = PayslipCalculator.Calculate(Make(monthlySalary: 6000m, allowances: [Allowance("wages_arrears_prior_year", 900m)]));
+
+        Assert.Equal(thisYear.NetPay, earlier.NetPay);
+        Assert.Equal(thisYear.Pcb, earlier.Pcb);
+        Assert.Equal(thisYear.EpfEmployee, earlier.EpfEmployee);
     }
 
     // C16: one first home — RM 7,000 up to RM 500k, RM 5,000 above, never both.

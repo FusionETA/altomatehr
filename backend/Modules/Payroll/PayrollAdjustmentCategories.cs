@@ -136,6 +136,7 @@ public static class PayrollAdjustmentCategories
     public const string WagesCommission = "wages_commission";
     public const string WagesIncentive = "wages_incentive";
     public const string WagesArrears = "wages_arrears";
+    public const string WagesArrearsPriorYear = "wages_arrears_prior_year";
     public const string WagesOvertime = "wages_overtime";
     public const string WagesServiceCharge = "wages_service_charge";
     public const string WagesLeavePay = "wages_leave_pay";
@@ -182,8 +183,12 @@ public static class PayrollAdjustmentCategories
     public const string DeductTp1ParentsDental = "deduct_tp1_parents_dental";              // C1b
     public const string DeductTp1ParentsMedicalExam = "deduct_tp1_parents_medical_exam";   // C1c
     public const string DeductTp1SupportingEquipment = "deduct_tp1_supporting_equipment";  // C2
-    public const string DeductTp1EducationFees = "deduct_tp1_education_fees";              // C3a/b
+    public const string DeductTp1EducationFees = "deduct_tp1_education_fees";              // C3, a or b not stated
+    public const string DeductTp1EducationUndergrad = "deduct_tp1_education_undergrad";    // C3a
+    public const string DeductTp1EducationPostgrad = "deduct_tp1_education_postgrad";      // C3b
     public const string DeductTp1Upskilling = "deduct_tp1_upskilling";                     // C3c
+    public const string DeductTp1SeriousDisease = "deduct_tp1_serious_disease";            // C4a
+    public const string DeductTp1Fertility = "deduct_tp1_fertility";                       // C4b
     public const string DeductTp1Vaccination = "deduct_tp1_vaccination";                   // C4c
     public const string DeductTp1Dental = "deduct_tp1_dental";                             // C4d
     public const string DeductTp1MedicalExam = "deduct_tp1_medical_exam";                  // C4e
@@ -384,6 +389,20 @@ public static class PayrollAdjustmentCategories
             {
                 Code = WagesArrears,
                 Label = "Arrears of Wages",
+                Kind = PayslipLineKind.ALLOWANCE,
+                SubjectToEpf = true, SubjectToSocso = true, SubjectToEis = true,
+                SubjectToPcb = true, SubjectToHrdf = true,
+                IsAdditionalRemuneration = true,
+                SkipProration = true,
+            },
+
+            // The same back pay when it is owed for an EARLIER year: treated alike
+            // by every agency, but Form EA wants it on B2 with its description,
+            // not in this year's salary.
+            new PayrollAdjustmentCategoryMeta
+            {
+                Code = WagesArrearsPriorYear,
+                Label = "Arrears of Wages (Earlier Year)",
                 Kind = PayslipLineKind.ALLOWANCE,
                 SubjectToEpf = true, SubjectToSocso = true, SubjectToEis = true,
                 SubjectToPcb = true, SubjectToHrdf = true,
@@ -800,13 +819,13 @@ public static class PayrollAdjustmentCategories
             new PayrollAdjustmentCategoryMeta
             {
                 Code = DeductTp1SeriousDiseaseMedical,
-                Label = "TP1 · Serious Disease / Fertility / Medical",
+                Label = "TP1 · Serious Disease or Fertility (Not Split)",
                 Kind = PayslipLineKind.DEDUCTION,
                 SubjectToEpf = false, SubjectToSocso = false, SubjectToEis = false,
                 SubjectToPcb = false, SubjectToHrdf = false,
                 FeedsLp1Relief = true, CashNeutral = true,
-                // C4a serious disease + C4b fertility; the rest of C4 has its
-                // own rows below and shares this RM 10,000.
+                // C4a and C4b as one amount, from before they had a row each. It
+                // counts in C4's total; the form's a) and b) boxes stay blank.
                 TaxExemptLimit = 10000m, ReliefGroup = ReliefGroupMedical,
                 SkipProration = true,
             },
@@ -895,10 +914,34 @@ public static class PayrollAdjustmentCategories
                 SkipProration = true,
             },
             // C3 education fees for self: RM 7,000, of which up-skilling courses RM 2,000.
+            // This first row is C3a or C3b with the level not stated, from before
+            // they had a row each: in C3's total, in neither box.
             new PayrollAdjustmentCategoryMeta
             {
                 Code = DeductTp1EducationFees,
-                Label = "TP1 · Education Fees (Self)",
+                Label = "TP1 · Education Fees (Level Not Stated)",
+                Kind = PayslipLineKind.DEDUCTION,
+                SubjectToEpf = false, SubjectToSocso = false, SubjectToEis = false,
+                SubjectToPcb = false, SubjectToHrdf = false,
+                FeedsLp1Relief = true, CashNeutral = true,
+                TaxExemptLimit = 7000m, ReliefGroup = ReliefGroupEducation,
+                SkipProration = true,
+            },
+            new PayrollAdjustmentCategoryMeta
+            {
+                Code = DeductTp1EducationUndergrad,
+                Label = "TP1 · Education Fees — Below Master's (Approved Fields)",
+                Kind = PayslipLineKind.DEDUCTION,
+                SubjectToEpf = false, SubjectToSocso = false, SubjectToEis = false,
+                SubjectToPcb = false, SubjectToHrdf = false,
+                FeedsLp1Relief = true, CashNeutral = true,
+                TaxExemptLimit = 7000m, ReliefGroup = ReliefGroupEducation,
+                SkipProration = true,
+            },
+            new PayrollAdjustmentCategoryMeta
+            {
+                Code = DeductTp1EducationPostgrad,
+                Label = "TP1 · Education Fees — Master's / PhD",
                 Kind = PayslipLineKind.DEDUCTION,
                 SubjectToEpf = false, SubjectToSocso = false, SubjectToEis = false,
                 SubjectToPcb = false, SubjectToHrdf = false,
@@ -918,6 +961,28 @@ public static class PayrollAdjustmentCategories
                 SkipProration = true,
             },
             // C4 medical sub-items, each inside C4's RM 10,000.
+            new PayrollAdjustmentCategoryMeta
+            {
+                Code = DeductTp1SeriousDisease,
+                Label = "TP1 · Serious Disease (Self / Spouse / Child)",
+                Kind = PayslipLineKind.DEDUCTION,
+                SubjectToEpf = false, SubjectToSocso = false, SubjectToEis = false,
+                SubjectToPcb = false, SubjectToHrdf = false,
+                FeedsLp1Relief = true, CashNeutral = true,
+                TaxExemptLimit = 10000m, ReliefGroup = ReliefGroupMedical,
+                SkipProration = true,
+            },
+            new PayrollAdjustmentCategoryMeta
+            {
+                Code = DeductTp1Fertility,
+                Label = "TP1 · Fertility Treatment (Self / Spouse)",
+                Kind = PayslipLineKind.DEDUCTION,
+                SubjectToEpf = false, SubjectToSocso = false, SubjectToEis = false,
+                SubjectToPcb = false, SubjectToHrdf = false,
+                FeedsLp1Relief = true, CashNeutral = true,
+                TaxExemptLimit = 10000m, ReliefGroup = ReliefGroupMedical,
+                SkipProration = true,
+            },
             new PayrollAdjustmentCategoryMeta
             {
                 Code = DeductTp1Vaccination,

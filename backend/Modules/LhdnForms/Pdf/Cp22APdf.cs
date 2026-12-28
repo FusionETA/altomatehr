@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using AltomateHR.Api.Modules.Payroll;
 using QuestPDF.Fluent;
 using QuestPDF.Infrastructure;
 using static AltomateHR.Api.Modules.LhdnForms.Pdf.LhdnPdfShared;
@@ -96,28 +97,16 @@ public static class Cp22APdf
             col.Item().PaddingBottom(3).Text(
                 $"From 1 January {p.Year} to {(e.LeaveDate is not null ? FmtDate(e.LeaveDate) : "cessation date")}. RM.")
                 .FontSize(8.5f).FontColor("#64748b");
-            // Every row from the year's Form EA lines, so the TOTAL is EA's
-            // total: no reimbursed claims, no exempt allowances.
             var ea = p.Ytd.Ea;
-            col.Item().Element(c => AmtRow(c, "1. Salary, wages, overtime", ea.B1a - ea.LeavePay));
-            col.Item().Element(c => AmtRow(c, "2-3. Leave pay / commission / bonus", ea.LeavePay + ea.B1b));
-            col.Item().Element(c => AmtRow(c, "4. Gratuity (incl. tax-exempt portion)", ea.B1f));
-            col.Item().Element(c => AmtRow(c, "5. Compensation for loss of employment (incl. tax-exempt portion)", ea.B6));
-            col.Item().Element(c => AmtRow(c, "6. Cash allowances incl. tax borne by employer", ea.B1c + ea.B1d));
-            col.Item().Element(c => AmtRow(c, "7. Pension from employer", null));
-            col.Item().Element(c => AmtRow(c, "8. BIK subject to tax", ea.B3));
-            col.Item().Element(c => AmtRow(c, "9. Value of employer-provided accommodation", ea.B4));
-            col.Item().Element(c => AmtRow(c, "10. Allowances in kind (food, clothing, lodging, servants)", null));
-            col.Item().Element(c => AmtRow(c, "11. Car and driver", null));
-            col.Item().Element(c => AmtRow(c, "12. Other payments", null));
-            col.Item().Element(c => AmtRow(c, "13. ESOS / ESPP share scheme benefits", ea.B1e));
-            col.Item().Element(c => TotalAmtRow(c, "TOTAL / JUMLAH", ea.Total));
+            var rows = RemunerationRows(ea);
+            foreach (var (label, amount) in rows) col.Item().Element(c => AmtRow(c, label, amount));
+            col.Item().Element(c => TotalAmtRow(c, "TOTAL / JUMLAH", rows.Sum(r => r.Amount ?? 0m)));
 
             col.Item().Element(c => SectionHeader(c, "C. Unreported Income from Preceding Years"));
             col.Item().PaddingBottom(3).Text(
-                $"Fill in by hand if any backdated bonus or arrears were paid for years before {p.Year}.")
+                "Arrears entered in payroll as earlier-year income are listed. Fill in the period and EPF by hand, and anything else paid.")
                 .FontSize(8.5f).FontColor("#64748b");
-            col.Item().Element(PreceedingYearsTable);
+            col.Item().Element(c => PreceedingYearsTable(c, ea));
 
             col.Item().Element(c => SectionHeader(c, "D. Other Particulars"));
             col.Item().Element(c => AmtRow(c, "1. Amount withheld by employer pending tax clearance (RM)", null));
@@ -145,7 +134,26 @@ public static class Cp22APdf
                 "payroll system."));
         });
 
-    private static void PreceedingYearsTable(IContainer container) =>
+    // Section B, from the year's Form EA lines: no reimbursed claims, no exempt
+    // allowances. Arrears for preceding years (EA's B2) are section C's, so they
+    // are neither a row here nor in this section's total.
+    public static IReadOnlyList<(string Label, decimal? Amount)> RemunerationRows(FormEaFigures ea) =>
+    [
+        ("1. Salary, wages, overtime", ea.B1a - ea.LeavePay),
+        ("2-3. Leave pay / commission / bonus", ea.LeavePay + ea.B1b),
+        ("4. Gratuity (incl. tax-exempt portion)", ea.B1f),
+        ("5. Compensation for loss of employment (incl. tax-exempt portion)", ea.B6),
+        ("6. Cash allowances incl. tax borne by employer", ea.B1c + ea.B1d),
+        ("7. Pension from employer", null),
+        ("8. BIK subject to tax", ea.B3),
+        ("9. Value of employer-provided accommodation", ea.B4),
+        ("10. Allowances in kind (food, clothing, lodging, servants)", null),
+        ("11. Car and driver", null),
+        ("12. Other payments", null),
+        ("13. ESOS / ESPP share scheme benefits", ea.B1e),
+    ];
+
+    private static void PreceedingYearsTable(IContainer container, FormEaFigures ea) =>
         container.Table(table =>
         {
             table.ColumnsDefinition(c =>
@@ -166,10 +174,12 @@ public static class Cp22APdf
             });
             for (var i = 0; i < 3; i++)
             {
+                // Payroll knows what was paid, not which year each part was for.
+                var paid = i == 0 && ea.B2 > 0m;
                 Cell(table).Text((i + 1).ToString()).FontSize(8.5f);
+                Cell(table).Text(paid ? string.Join(", ", ea.B2Details) : "").FontSize(8.5f);
                 Cell(table).Text("").FontSize(8.5f);
-                Cell(table).Text("").FontSize(8.5f);
-                Cell(table).Text("").FontSize(8.5f);
+                Cell(table).AlignRight().Text(paid ? FmtRm(ea.B2) : "").FontSize(8.5f);
                 Cell(table).Text("").FontSize(8.5f);
             }
         });

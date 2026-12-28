@@ -2111,7 +2111,7 @@ public class PayrollRunService : IPayrollRunService
             PayslipId = payslipId,
             SortOrder = sortOrder,
             Kind = li.Kind,
-            Label = li.Label,
+            Label = PayslipLineItem.FitLabel(li.Label),
             Amount = li.Amount,
             Category = li.Category,
             PcbTaxableAmount = li.PcbTaxableAmount,

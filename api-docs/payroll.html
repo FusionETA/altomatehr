@@ -519,6 +519,22 @@
           which remains a <strong>cash</strong> line. See
           <a href="payroll-runs.html#pcb-borne">PCB borne by the employer</a>.
         </div>
+        <div class="callout" id="split-codes">
+          <strong>Codes that split a relief or an income line.</strong> Prefer the specific code: it decides which box
+          on the form the amount is printed in.
+          <ul>
+            <li><code>wages_arrears_prior_year</code> ("Arrears of Wages (Earlier Year)") &mdash; back pay owed for an
+              earlier year. Same statutory treatment as <code>wages_arrears</code> (EPF, SOCSO, EIS, PCB and HRDF, taxed
+              as additional remuneration), but reported on Form EA B2 instead of this year's salary.</li>
+            <li><code>deduct_tp1_education_undergrad</code> (TP1 C3a, below Master's) and
+              <code>deduct_tp1_education_postgrad</code> (C3b, Master's / PhD). <code>deduct_tp1_education_fees</code> is
+              now labelled "TP1 &middot; Education Fees (Level Not Stated)": it counts in C3's total but in neither box.</li>
+            <li><code>deduct_tp1_serious_disease</code> (C4a) and <code>deduct_tp1_fertility</code> (C4b).
+              <code>deduct_tp1_serious_disease_medical</code> is now labelled "TP1 &middot; Serious Disease or Fertility
+              (Not Split)": it counts in C4's total but in neither box.</li>
+          </ul>
+          The C3 codes share one RM 7,000 yearly cap, and the C4 codes one RM 10,000 cap.
+        </div>
 <pre><code>curl https://&lt;api-host&gt;/payroll/adjustment-categories \
   -H "Authorization: Bearer wp_live_xxx"</code></pre>
       </section>
@@ -760,7 +776,7 @@
           <span class="path">/payslips/{id}/tp1</span>
           <span class="tag scope">payroll:read</span>
         </div>
-        <p>The caller's own Borang PCB/TP1 for this payslip's month (reliefs claimed this month and year-to-date).</p>
+        <p>The caller's own Borang PCB/TP1 for this payslip's month (reliefs claimed this month and year-to-date), filled in as <a href="payroll-runs.html#doc-tp1">the run's TP1</a> is.</p>
         <h3>Response <code>200</code></h3>
         <p><code>application/pdf</code>.</p>
         <h3>Errors</h3>
@@ -1426,6 +1442,10 @@
             <tbody>
               <tr><td><code>employerName</code>, <code>employerTin</code></td><td>string?</td><td>LHDN E-number.</td></tr>
               <tr><td><code>registrationNo</code></td><td>string?</td><td>SSM number.</td></tr>
+              <tr><td><code>employerCategory</code></td><td>string?</td><td>Form E item 3: <code>"1 - Government"</code>, <code>"2 - Statutory Body"</code>, <code>"3 - Local Authority"</code>, <code>"4 - Private Sector (Company)"</code>, <code>"5 - Private Sector (Other than Company)"</code> or <code>"6 - Special Class Employer"</code>.</td></tr>
+              <tr><td><code>employerStatus</code></td><td>string?</td><td>Item 4: <code>"1 - In Operation"</code>, <code>"2 - Dormant"</code> or <code>"3 - In the Process of Winding Up"</code>.</td></tr>
+              <tr><td><code>referenceType</code>, <code>referenceNo</code></td><td>string?</td><td>Item 5, the kind of tax identification number and the number. Types: <code>"01 - IG"</code>, <code>"02 - D"</code>, <code>"03 - C"</code>, <code>"04 - J"</code>, <code>"05 - F"</code>, <code>"06 - TP"</code>, <code>"07 - TA"</code>, <code>"08 - TC"</code>, <code>"09 - CS"</code>, <code>"10 - TR"</code>, <code>"11 - PT"</code>, <code>"12 - TN"</code>, <code>"13 - LE"</code>.</td></tr>
+              <tr><td><code>cp8dFurnishType</code></td><td>string?</td><td>Item 13: <code>"1 - Via e-Data Praisi / e-CP8D"</code> or <code>"2 - Exempted"</code>.</td></tr>
               <tr><td><code>perkesoEmployerCode</code>, <code>epfEmployerNo</code>, <code>hrdfEmployerNo</code>, <code>zakatNumber</code></td><td>string?</td><td></td></tr>
               <tr><td><code>addressLine1</code>, <code>addressLine2</code>, <code>postcode</code>, <code>city</code>, <code>state</code>, <code>country</code></td><td>string?</td><td></td></tr>
               <tr><td><code>phone</code>, <code>handphone</code>, <code>email</code></td><td>string?</td><td></td></tr>
@@ -1437,6 +1457,14 @@
           </table>
         </div>
         <p>Company Info needs employer name, LHDN E-number, SSM number and PERKESO code all filled before a run can be submitted (the readiness gate) — the income tax number is not required.</p>
+        <div class="callout">
+          <code>employerCategory</code>, <code>employerStatus</code>, <code>referenceType</code> and
+          <code>cp8dFurnishType</code> are returned in LHDN's present numbering: a value saved under an older numbering is
+          translated by its wording (e.g. <code>"6 - Company"</code> reads back as
+          <code>"4 - Private Sector (Company)"</code>). One with no counterpart today is returned as stored, and the Form E
+          worksheet shows that item as "Not set". <code>PUT</code> does not check these against the lists (max 40
+          characters), so send one of the values above.
+        </div>
       </section>
 
       <section class="endpoint">
@@ -1508,7 +1536,7 @@
               <tr><td><code>requiredMonths</code></td><td>int</td><td>How many months the forms wait for, from the first required month through December.</td></tr>
               <tr><td><code>missingMonths</code></td><td>int[]</td><td>Required months not yet approved, in order. Follows the required range, so it is not always the 1–12 gaps.</td></tr>
               <tr><td><code>canGenerate</code></td><td>boolean</td><td>Every required month is approved (and at least one exists) &mdash; the year-end forms would succeed.</td></tr>
-              <tr><td><code>employees</code></td><td>array</td><td>Per-employee year totals: <code>employeeProfileId</code>, <code>employeeName</code>, <code>employeeCode</code>, identity fields, <code>grossSalary</code>, <code>bonusAndCommission</code>, <code>totalBik</code>, <code>totalPcb</code>, <code>totalMtdRemitted</code>, <code>totalCp38</code>, <code>totalZakat</code>, <code>totalEpfEmployee</code>, <code>totalSocsoEmployee</code>, <code>totalEisEmployee</code>, <code>totalIncome</code>, and a <code>months</code> array of <code>{ month, pcb, cp38, zakat, receipt }</code>, where <code>receipt</code> is <code>{ pcbReceiptNo, pcbReceiptDate, cp38ReceiptNo, cp38ReceiptDate }</code> (each nullable, dates ISO 8601) from the LHDN receipts of the run <em>that person</em> was paid in that month &mdash; a month with several runs can carry a different receipt per run &mdash; or <code>null</code>. <code>totalPcb</code> leaves out Additional PCB; <code>totalMtdRemitted</code> and <code>months[].pcb</code> include it. <code>totalZakat</code> covers everything that offset PCB: zakat via salary, self-paid zakat and the departure levy. (The full row also carries the EA form's own line-by-line figures under <code>ea</code>, including <code>exemptByCategory</code> and <code>tp1ByCategory</code>, each an object of category code to amount.)</td></tr>
+              <tr><td><code>employees</code></td><td>array</td><td>Per-employee year totals: <code>employeeProfileId</code>, <code>employeeName</code>, <code>employeeCode</code>, identity fields, <code>grossSalary</code>, <code>bonusAndCommission</code>, <code>totalBik</code>, <code>totalPcb</code>, <code>totalMtdRemitted</code>, <code>totalCp38</code>, <code>totalZakat</code>, <code>totalEpfEmployee</code>, <code>totalSocsoEmployee</code>, <code>totalEisEmployee</code>, <code>totalIncome</code>, and a <code>months</code> array of <code>{ month, pcb, cp38, zakat, receipt }</code>, where <code>receipt</code> is <code>{ pcbReceiptNo, pcbReceiptDate, cp38ReceiptNo, cp38ReceiptDate }</code> (each nullable, dates ISO 8601) from the LHDN receipts of the run <em>that person</em> was paid in that month &mdash; a month with several runs can carry a different receipt per run &mdash; or <code>null</code>. <code>totalPcb</code> leaves out Additional PCB; <code>totalMtdRemitted</code> and <code>months[].pcb</code> include it. <code>totalZakat</code> covers everything that offset PCB: zakat via salary, self-paid zakat and the departure levy. (The full row also carries the EA form's own line-by-line figures under <code>ea</code>, including <code>exemptByCategory</code> and <code>tp1ByCategory</code>, each an object of category code to amount. Under <code>ea</code>, <code>b2</code> is arrears for earlier years with <code>b2Details</code> (string[], the line names), and <code>b4Details</code> (string[]) holds living-accommodation line names that are addresses. <code>b2</code> is part of <code>grossSalary</code> and <code>totalIncome</code>.) <code>employeeCode</code> and <code>jobTitle</code> are the latest recorded on the year's payslips, falling back to the person's current record when none recorded one.</td></tr>
             </tbody>
           </table>
         </div>
@@ -1567,6 +1595,14 @@
         <p><code>kind</code> is one of the values from <code>/payroll/annual/reports</code> above, in the path.</p>
         <h3>Response <code>200</code></h3>
         <p>The file, content type and filename per that report's <code>mimeType</code>/<code>extension</code> (e.g. <code>Form_EA_2026_Bulk.pdf</code>, <code>P{employerNo}_2026.TXT</code>). In the two CP8D TXT names, <code>{employerNo}</code> is the E-number zero-padded to 10 digits.</p>
+        <div class="callout" id="form-e-worksheet">
+          <strong><code>FORM_E_CP8D_PDF</code> is a worksheet, not Form E itself.</strong> Its title is
+          "Form E worksheet + CP8D" and the file is <code>Form_E_Worksheet_CP8D_{year}.pdf</code>. LHDN takes Form E
+          through e-Filing only, so the PDF lists each item under LHDN's number (basic particulars 1&ndash;13, Part A
+          A1&ndash;A6, the tax agent's Part B and the declaration) to be typed in, followed by the CP8D schedule.
+          A5 and A6 are left for you, as payroll does not record them. Someone archived without a leaving date counts as
+          having left on the day they were archived.
+        </div>
         <div class="callout">
           <strong>What the CP8D files hold.</strong> <code>CP8D_EMPLOYEE_TXT</code> has one row for every employee paid in
           the year, including those with no tax number and no PCB (the tax number field is left blank). The gross
@@ -1694,7 +1730,7 @@
           </table>
         </div>
         <p>The HRDF column is read under any of these headers, case-insensitive (extra spaces ignored), so a history file exported from another payroll system needs no renaming: <code>HRDF</code>, <code>HRDF Levy</code>, <code>Employer HRDF</code>, <code>Employer HRDF Levy</code>, <code>HRDF Employer</code>, <code>HRDF (Employer)</code>, <code>HRD Corp</code>, <code>HRD Corp Levy</code>, <code>Employer HRD Corp Levy</code>. Under any other name it is reported as an unrecognised column and every imported month carries an HRDF of 0.</p>
-        <p>Any adjustment-category label from <code>/payroll/adjustment-categories</code> also works as a column header — the amount is routed through that category's statutory rules (a benefit in kind lands as non-cash, a deduction comes off net).</p>
+        <p>Any adjustment-category label from <code>/payroll/adjustment-categories</code> also works as a column header — the amount is routed through that category's statutory rules (a benefit in kind lands as non-cash, a deduction comes off net). The former labels <code>TP1 &middot; Education Fees (Self)</code> and <code>TP1 &middot; Serious Disease / Fertility / Medical</code> are still accepted.</p>
         <p>Four such columns also feed the payslip's own tax fields:</p>
         <div class="table-wrap">
           <table>

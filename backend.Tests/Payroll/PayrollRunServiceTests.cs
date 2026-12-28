@@ -1077,7 +1077,8 @@ public class PayrollRunServiceTests : IDisposable
         TestDirectory.Over(
             new OrganizationMembershipRepository(_db),
             new UserRepository(_db),
-            new EmployeeProfileRepository(_db)));
+            new EmployeeProfileRepository(_db)),
+        new PayrollSettingsRepository(_db));
 
     private async Task<PayrollRunDto> ApprovedMonthAsync(int month)
     {
@@ -1113,6 +1114,119 @@ public class PayrollRunServiceTests : IDisposable
         var d1a = form.Rebates.Single(r => r.Ref == "D1a");
         Assert.Equal((50m, 100m), (d1a.Current, d1a.Cumulative));
         Assert.Equal(2, form.Month);
+    }
+
+    // C14 is relieved from the contributions, not claimed: this month's share and
+    // the year's, never past RM 350 — and nobody is a claimant because of it.
+    [Fact]
+    public async Task Tp1Form_ShowsThePerkesoRelief_UpToItsLimit()
+    {
+        var profile = AddEmployee("usr-1", "Aisyah", monthlySalary: 9000m);
+        PayrollRunDto run = null!;
+        var contributed = 0m;
+
+        for (var month = 1; month <= 12; month++)
+        {
+            run = await ApprovedMonthAsync(month);
+            var payslip = await _db.Payslips.SingleAsync(p => p.PayrollRunId == run.Id);
+            var share = payslip.SocsoEmployee + payslip.SkbbkEmployee + payslip.EisEmployee;
+            Assert.True(share > 0m);
+
+            var (form, _) = await Tp1().BuildFormAsync(run.Id, profile.Id);
+            var c14 = form!.Deductions.Single(r => r.Ref == "C14");
+
+            Assert.Equal(Math.Min(350m, contributed + share), c14.Cumulative);
+            Assert.Equal(c14.Cumulative - Math.Min(350m, contributed), c14.Current);
+            contributed += share;
+        }
+
+        Assert.True(contributed > 350m);
+        Assert.Empty((await Tp1().BuildClaimsListAsync(run.Id)).Model!.Rows);
+    }
+
+    // C14 is what that month's PCB relieved, whatever the setting says today.
+    [Theory]
+    [InlineData(true, false)]    // recorded in the calculation
+    [InlineData(true, true)]     // an older calculation, with only the sums
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task Tp1Form_KeepsThePerkesoReliefTheMonthWasPaidWith(bool relieved, bool olderSnapshot)
+    {
+        var settings = new PayrollSettings { OrganizationId = "org-1", AutoApplySocsoEisRelief = relieved };
+        _db.PayrollSettings.Add(settings);
+        var profile = AddEmployee("usr-1", "Aisyah", monthlySalary: 9000m, fixedAllowancesJson: """
+            [{"category":"deduct_tp1_life_insurance","name":"Life","amount":200}]
+            """);
+        var run = await ApprovedMonthAsync(3);
+        var payslip = await _db.Payslips.SingleAsync();
+        if (olderSnapshot)
+        {
+            payslip.PcbCalculationJson = System.Text.Json.JsonSerializer.Serialize(
+                PcbBreakdown.Parse(payslip.PcbCalculationJson)! with { PerkesoSumLp = null, PerkesoLp1 = null },
+                PayrollSnapshotJson.Options);
+        }
+
+        settings.AutoApplySocsoEisRelief = !relieved;
+        await _db.SaveChangesAsync();
+
+        var (form, _) = await Tp1().BuildFormAsync(run.Id, profile.Id);
+
+        var share = payslip.SocsoEmployee + payslip.SkbbkEmployee + payslip.EisEmployee;
+        Assert.True(share > 0m);
+        Assert.Equal(relieved ? share : 0m, form!.Deductions.Single(r => r.Ref == "C14").Current);
+    }
+
+    [Fact]
+    public async Task Tp1Form_GivesANonResidentNoPerkesoRelief()
+    {
+        var profile = AddEmployee("usr-1", "Aisyah", monthlySalary: 9000m);
+        (profile.IsResident, profile.Nationality) = (false, "Singaporean");
+        await _db.SaveChangesAsync();
+        var run = await ApprovedMonthAsync(1);
+
+        Assert.Equal(PcbFormula.NonResident, PcbBreakdown.Parse((await _db.Payslips.SingleAsync()).PcbCalculationJson)!.Formula);
+        var (form, _) = await Tp1().BuildFormAsync(run.Id, profile.Id);
+
+        Assert.Equal(0m, form!.Deductions.Single(r => r.Ref == "C14").Cumulative);
+    }
+
+    // A name longer than a payslip line holds used to fail the whole run.
+    [Fact]
+    public async Task Generate_ShortensALineNameThatIsTooLong()
+    {
+        AddEmployee("usr-1", "Aisyah", fixedAllowancesJson:
+            $$"""[{"category":"bik_living_accommodation","name":"{{new string('A', 300)}}","amount":500}]""");
+
+        await ApprovedMonthAsync(1);
+
+        Assert.Contains(await _db.PayslipLineItems.ToListAsync(), li => li.Label.Length == PayslipLineItem.LabelLength);
+    }
+
+    // C3 and C4 as LHDN prints them: a claim sits in its own box, and an amount
+    // from before the split counts in the total without claiming a box.
+    [Fact]
+    public async Task Tp1Form_PutsEachClaimInItsOwnBox()
+    {
+        var profile = AddEmployee("usr-1", "Aisyah", monthlySalary: 9000m, fixedAllowancesJson: """
+            [{"category":"deduct_tp1_education_postgrad","name":"Masters","amount":300},
+             {"category":"deduct_tp1_education_fees","name":"Fees","amount":100},
+             {"category":"deduct_tp1_fertility","name":"Treatment","amount":250}]
+            """);
+        var run = await ApprovedMonthAsync(1);
+
+        var rows = (await Tp1().BuildFormAsync(run.Id, profile.Id)).Model!.Deductions.ToList();
+        (decimal Total, decimal A, decimal B) Item(string reference)
+        {
+            var at = rows.FindIndex(r => r.Ref == reference);
+            Assert.Equal(("a", "b"), (rows[at + 1].Ref, rows[at + 2].Ref));
+            return (rows[at].Current, rows[at + 1].Current, rows[at + 2].Current);
+        }
+
+        Assert.Equal((400m, 0m, 300m), Item("C3"));
+        Assert.Equal((250m, 0m, 250m), Item("C4"));
+
+        var claimed = Assert.Single((await Tp1().BuildClaimsListAsync(run.Id)).Model!.Rows).ItemsClaimed;
+        Assert.Equal(["C3", "C3b", "C4b"], claimed);
     }
 
     // Only claimants are listed; someone with no TP1 and no TP3 is not.

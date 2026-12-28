@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace AltomateHR.Api.Modules.Payroll;
 
 // The LHDN MTD formula, decomposed into the symbols the form itself uses.
@@ -84,6 +86,11 @@ public sealed record PcbBreakdown
     public decimal SumLp { get; init; }
     public decimal Lp1 { get; init; }
 
+    // The PERKESO part of each — TP1's C14. Null on snapshots taken before it
+    // was recorded.
+    public decimal? PerkesoSumLp { get; init; }
+    public decimal? PerkesoLp1 { get; init; }
+
     // ---- Resident: the annual figure and its band ----
 
     // P — annual chargeable income:
@@ -121,6 +128,21 @@ public sealed record PcbBreakdown
     public decimal PcbNormal { get; init; }
     public decimal PcbAdditional { get; init; }
     public decimal PcbTotal { get; init; }
+
+    // A payslip's stored breakdown, or null when it has none (an imported month).
+    public static PcbBreakdown? Parse(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+
+        try
+        {
+            return JsonSerializer.Deserialize<PcbBreakdown>(json, PayrollSnapshotJson.Options);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
 }
 
 public enum PcbFormula

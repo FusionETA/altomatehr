@@ -1009,6 +1009,33 @@ public class PayrollRunStateMachineTests : IDisposable
         Assert.Equal(row.TotalPcb, row.Months.Sum(m => m.Pcb));
     }
 
+    // Form EA A2 is the job at the END of the year, whichever order the runs load
+    // in. An imported month records no title, so it never blanks one.
+    [Fact]
+    public async Task TheJobTitle_IsTheLatestOneRecorded()
+    {
+        AddEmployee("usr-1", "Aisyah");
+        for (var month = 1; month <= 3; month++) await SubmittedRunAsync(2026, month);
+
+        async Task<string?> TitleAsync(params string?[] byMonth)
+        {
+            for (var month = 1; month <= 3; month++)
+            {
+                var run = await _db.PayrollRuns.SingleAsync(r => r.PeriodMonth == month);
+                (await _db.Payslips.SingleAsync(p => p.PayrollRunId == run.Id)).SnapshotPosition = byMonth[month - 1];
+            }
+            await _db.SaveChangesAsync();
+            return Assert.Single((await _annual.LoadAsync(2026)).Employees).JobTitle;
+        }
+
+        Assert.Equal("Manager", await TitleAsync("Executive", "Executive", "Manager"));
+        Assert.Equal("Manager", await TitleAsync(null, "Manager", null));
+
+        // A whole year imported: the employee's present title.
+        (await _db.OrganizationMemberships.SingleAsync()).JobTitle = "Director";
+        Assert.Equal("Director", await TitleAsync(null, null, null));
+    }
+
     // CP8D fields 5 and 6 read the employee's recorded terms: a contract
     // employee files as status 3 with their contract end; someone with
     // nothing recorded files as permanent, retiring at 60.
