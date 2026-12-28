@@ -318,6 +318,8 @@ type DocumentStepCopy = {
   hint: string;
   read: string;
   reading: string;
+  /** No file, no going on. The server refuses the claim too. */
+  required: boolean;
 };
 
 const RECEIPT_COPY: DocumentStepCopy = {
@@ -325,9 +327,10 @@ const RECEIPT_COPY: DocumentStepCopy = {
   noun: "receipt",
   empty: "Upload main receipt",
   attached: "Main receipt attached",
-  hint: "Optional. JPG, PNG, WEBP, HEIC, HEIF, or PDF up to 8 MB. AI can read the supplier, amount and date off it so you don't have to type them.",
+  hint: "Required. JPG, PNG, WEBP, HEIC, HEIF, or PDF up to 8 MB. AI can read the supplier, amount and date off it so you don't have to type them.",
   read: "Read receipt & continue",
   reading: "Reading receipt…",
+  required: true,
 };
 
 const ROUTE_COPY: DocumentStepCopy = {
@@ -338,6 +341,7 @@ const ROUTE_COPY: DocumentStepCopy = {
   hint: "Optional. Plan the trip in Google Maps or Waze and screenshot the route with its distance. AI reads the distance, start and end, and the screenshot stays on the claim for your approver.",
   read: "Read route & continue",
   reading: "Reading route…",
+  required: false,
 };
 
 function ReceiptStep({
@@ -364,6 +368,8 @@ function ReceiptStep({
   // the filename-only fallback when the image fails to load.
   const [previewBroken, setPreviewBroken] = useState(false);
 
+  const missingFile = copy.required && !receiptFile;
+
   const isImage = receiptFile?.type.startsWith("image/") ?? false;
   const previewUrl = useMemo(
     () => (receiptFile && isImage ? URL.createObjectURL(receiptFile) : null),
@@ -385,7 +391,8 @@ function ReceiptStep({
   // `read`), so the upload is never wasted, and the form still opens for manual
   // entry. Only the pre-fill is lost.
   //
-  // The receipt is optional: with no file this just continues to the form.
+  // A route screenshot is optional: with no file this just continues to the
+  // form. An expense can't get here without its receipt (`missingFile`).
   async function scanAndContinue() {
     if (!receiptFile) {
       onContinue();
@@ -409,7 +416,13 @@ function ReceiptStep({
 
   return (
     <section className="space-y-5">
-      <StepWithBack eyebrow="Step 3 - Main document" title={copy.title} onBack={onBack} />
+      {/* No going back or swapping the file while it's being read: the read
+          finishes later and would put this document on whatever came next. */}
+      <StepWithBack
+        eyebrow="Step 3 - Main document"
+        title={copy.title}
+        onBack={reading ? undefined : onBack}
+      />
       {/* Once a file is attached the receipt itself replaces the prompt. Reading
           it is about to be done by a model, and the only way to know it picked
           the right document — or that the photo is legible at all — is to see
@@ -464,6 +477,7 @@ function ReceiptStep({
         type="file"
         accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf"
         className="sr-only"
+        disabled={reading}
         onChange={(event) => setReceiptFile(event.target.files?.[0] ?? null)}
       />
       {readError ? (
@@ -474,7 +488,7 @@ function ReceiptStep({
         {/* Skips the AI read; an attached file is still uploaded with the claim. */}
         <button
           type="button"
-          disabled={reading}
+          disabled={reading || missingFile}
           onClick={() => {
             onSkip();
             onContinue();
@@ -485,7 +499,7 @@ function ReceiptStep({
         </button>
         <button
           type="button"
-          disabled={reading}
+          disabled={reading || missingFile}
           onClick={() => void scanAndContinue()}
           className="inline-flex items-center justify-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-[0_12px_30px_rgba(76,26,134,0.18)] transition hover:bg-primary/90 disabled:opacity-60"
         >
@@ -566,7 +580,9 @@ function ClaimDetailsForm({
     editingClaim?.chartOfAccountId ?? read?.suggestedAccountId ?? "",
   );
   const [payViaAccountId, setPayViaAccountId] = useState(editingClaim?.payViaAccountId ?? "");
-  const [spendingAt, setSpendingAt] = useState(editingClaim?.spendingAt ?? "");
+  const [spendingAt, setSpendingAt] = useState(
+    editingClaim ? (editingClaim.spendingAt ?? "") : (read?.supplier ?? "").slice(0, 200),
+  );
   const [spendingWith, setSpendingWith] = useState(editingClaim?.spendingWith ?? "");
   const [distance, setDistance] = useState(
     editingClaim?.distance
@@ -659,7 +675,18 @@ function ClaimDetailsForm({
     selectedAccount?.limitAmount != null &&
     Number.isFinite(liveAmount) &&
     liveAmount > selectedAccount.limitAmount;
+  // The main document this claim will be sent with, wherever it came from.
+  const storedReceiptUrl =
+    scan?.receiptUrl ??
+    routeScan?.receiptUrl ??
+    storedByFailedRead ??
+    (editingClaim?.receiptUrl || null);
+  const receiptRequired = claimType === "EXPENSE";
+  // A trip has no merchant, so only a company-paid mileage claim needs one.
+  const spendingAtRequired = claimType === "EXPENSE" || paymentType === "COMPANY";
   const canSubmit =
+    (!receiptRequired || Boolean(receiptFile || storedReceiptUrl)) &&
+    (!spendingAtRequired || Boolean(spendingAt.trim())) &&
     Boolean(title.trim()) &&
     Boolean(description.trim()) &&
     Boolean(spentAt) &&
@@ -670,7 +697,7 @@ function ClaimDetailsForm({
         mileageRate > 0 &&
         mileageOriginAddress.trim().length > 0 &&
         mileageDestinationAddress.trim().length > 0) &&
-    (paymentType === "PERSONAL" || (payViaAccountId.length > 0 && spendingAt.trim().length > 0));
+    (paymentType === "PERSONAL" || payViaAccountId.length > 0);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -936,11 +963,11 @@ function ClaimDetailsForm({
           <span className={LABEL}>
             Spending at{" "}
             <span className="font-normal text-muted-foreground">
-              {paymentType === "COMPANY" ? "(required)" : "(optional)"}
+              {spendingAtRequired ? "(required)" : "(optional)"}
             </span>
           </span>
           <input
-            required={paymentType === "COMPANY"}
+            required={spendingAtRequired}
             maxLength={200}
             value={spendingAt}
             onChange={(e) => setSpendingAt(e.target.value)}
@@ -987,7 +1014,8 @@ function ClaimDetailsForm({
       <MainReceiptField
         label={claimType === "MILEAGE" ? "Route screenshot" : "Main receipt"}
         file={receiptFile}
-        storedUrl={scan?.receiptUrl ?? routeScan?.receiptUrl ?? storedByFailedRead ?? editingClaim?.receiptUrl ?? null}
+        storedUrl={storedReceiptUrl}
+        required={receiptRequired}
         onPick={(file) => {
           if (read || route) setReadFromReplaced(true);
           setReceiptFile(file);
@@ -1349,11 +1377,13 @@ function MainReceiptField({
   label,
   file,
   storedUrl,
+  required,
   onPick,
 }: {
   label: string;
   file: File | null;
   storedUrl: string | null;
+  required: boolean;
   onPick: (file: File) => void;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -1387,7 +1417,7 @@ function MainReceiptField({
           className="flex h-12 w-full items-center gap-3 rounded-2xl border border-dashed border-border/80 bg-white/80 px-4 text-left text-sm text-muted-foreground shadow-sm transition hover:border-primary/50 hover:bg-card"
         >
           <Upload className="h-4 w-4 shrink-0 text-primary" />
-          Tap to add the {label.toLowerCase()} (optional)
+          Tap to add the {label.toLowerCase()} {required ? "(required)" : "(optional)"}
         </button>
         {picker}
       </div>

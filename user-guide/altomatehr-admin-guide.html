@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: eb540fa
+  user-guide-covered-up-to: d4ff2ee
 -->
 <html lang="en">
 <head>
@@ -1507,12 +1507,21 @@
     <p>What's stuck: claims pending over 7 days, the queue awaiting approval, claims over their spend limit, who
       each late claim is waiting on, where the money is going this month, and approvals later overturned. Every
       number opens the matching claims.</p>
+    <h3>What an expense claim needs</h3>
+    <p>Employees can't submit an expense claim without its main receipt and <strong>Spending at</strong> (the shop or
+      supplier), whether they paid with their own money or company money. Supporting documents don't count as the main
+      receipt. A pending claim that is missing either one needs it added before the employee can save an edit.
+      On a mileage claim the route screenshot is optional, and <strong>Spending at</strong> is only required for
+      company money.</p>
     <h3>All claims</h3>
     <p>Filter by project, employee, own-money or company-money, and dates. The last column tells you where each
       claim stands — who it's waiting with, “In Xero”, “In the payroll run”, or a button to retry a Xero push that
       failed. Open a claim to see its details: the employee is shown by name, and for company money the <em>Company bank</em> line shows the name of the account that paid. On a mileage claim the
       receipt line reads <strong>Route screenshot</strong> with a <span class="btn-name">View route screenshot</span> button,
       so you and the approvers can see the route the employee planned. Supervisors see the same when they open the claim in their queue.</p>
+    <p><strong>Changing a submitted claim</strong> — the employee can edit it only until its first approver approves it.
+      After that nobody can, admins included. If something is wrong, the next approver rejects it and the employee
+      submits it again.</p>
     <h3>Settings</h3>
     <ul>
       <li><strong>Default currency</strong>.</li>
