@@ -37,6 +37,29 @@ public class PayrollCompanyInfoServiceTests : IDisposable
             EpfEmployerNo = "1234567",
         };
 
+    // Form E choices saved under the previous system's numbering come back in
+    // LHDN's; one LHDN dropped comes back as it was, to be chosen again.
+    [Fact]
+    public async Task OldFormEChoices_AreReadInTodaysNumbering()
+    {
+        _db.PayrollCompanyInfos.Add(new AltomateHR.Api.Modules.Payroll.Entities.PayrollCompanyInfo
+        {
+            OrganizationId = "org-1",
+            EmployerCategory = "6 - Company",
+            EmployerStatus = "3 - In Receivership",
+            ReferenceType = "07 - LE",
+            Cp8dFurnishType = "2 - Via paper form",
+        });
+        await _db.SaveChangesAsync();
+
+        var info = await _service.GetAsync();
+
+        Assert.Equal("4 - Private Sector (Company)", info.EmployerCategory);
+        Assert.Equal("13 - LE", info.ReferenceType);
+        Assert.Equal("3 - In Receivership", info.EmployerStatus);
+        Assert.Equal("2 - Via paper form", info.Cp8dFurnishType);
+    }
+
     // ─── Reading before anything is configured ──────────────────────────
 
     [Fact]

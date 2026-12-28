@@ -6,15 +6,15 @@ using QuestPDF.Infrastructure;
 
 namespace AltomateHR.Api.Modules.Payroll.Pdf;
 
-// Form EA (C.P.8A - Pin. 2023) — the statement of remuneration an employer
+// Form EA (C.P.8A - Pin. 2024) — the statement of remuneration an employer
 // must hand each employee by 28 February, one page each.
 //
 // Drawn as LHDN's own form: the same header, the same lettered sections, the
 // same numbered lines in the same words, and the officer's box at the foot, so
 // it can be signed and handed over as it is. The figures come line by line
-// from FormEaLines; a line payroll never records (B2 arrears for earlier
-// years, B5 unapproved-fund refunds, C pensions, D4 donations via salary) is
-// left blank, exactly as an employer with nothing to declare there would.
+// from FormEaLines; a line payroll never records (B5 unapproved-fund refunds,
+// C pensions, D4 donations via salary) is left blank, exactly as an employer
+// with nothing to declare there would.
 //
 // The year's SUBMITTED runs only: a draft month is not remuneration that was
 // paid, and a number on an employee's tax return must have reached their bank.
@@ -121,6 +121,7 @@ public static class FormEaPdf
                 });
                 row.ConstantItem(Amount).AlignBottom().AlignCenter().Text("RM").FontSize(8.8f);
             });
+            var arrears = ArrearsTypes(ea.B2Details);
             col.Item().PaddingLeft(Indent + 12).Column(b =>
             {
                 Line(b, "1.", "(a)", "Gross salary, wages or leave pay (including overtime pay)", ea.B1a);
@@ -128,14 +129,14 @@ public static class FormEaPdf
                 Line(b, "", "(c)", $"Gross tips, perquisites, awards / rewards or other allowances (Details of payment: {Details(ea.B1cDetails)})", ea.B1c, lines: 2);
                 Line(b, "", "(d)", "Income tax borne by the employer in respect of his employee", ea.B1d);
                 Line(b, "", "(e)", "Employee Share Option Scheme (ESOS) benefit", ea.B1e);
-                Line(b, "", "(f)", "Gratuity for the period from .................................. to ..................................", ea.B1f);
+                Line(b, "", "(f)", GratuityPeriod(e), ea.B1f);
                 Line(b, "2.", "", "Details of arrears and others for preceding years paid in the current year", null, amountColumn: false);
                 b.Item().Row(r =>
                 {
                     r.ConstantItem(Indent);
                     r.ConstantItem(80).Text("Type of income");
                     r.ConstantItem(Sub).Text("(a)");
-                    r.ConstantItem(190).BorderBottom(0.5f).Text("");
+                    r.ConstantItem(190).BorderBottom(0.5f).Text(arrears.First).ClampLines(1);
                     r.RelativeItem();
                     r.ConstantItem(Amount);
                 });
@@ -143,12 +144,12 @@ public static class FormEaPdf
                 {
                     r.ConstantItem(Indent + 80);
                     r.ConstantItem(Sub).Text("(b)");
-                    r.ConstantItem(190).BorderBottom(0.5f).Text("");
+                    r.ConstantItem(190).BorderBottom(0.5f).Text(arrears.Others).ClampLines(1);
                     r.RelativeItem();
-                    r.ConstantItem(Amount).BorderBottom(0.5f).Text("");
+                    r.ConstantItem(Amount).BorderBottom(0.5f).AlignRight().Text(Blank(ea.B2));
                 });
                 Line(b, "3.", "", $"Benefits in kind (Specify: {Details(ea.B3Details)})", ea.B3, lines: 2);
-                Line(b, "4.", "", "Value of living accommodation provided (Address: ...............................................................)", ea.B4);
+                Line(b, "4.", "", $"Value of living accommodation provided (Address: {Address(ea)})", ea.B4, lines: 2);
                 Line(b, "5.", "", "Refund from unapproved Provident / Pension Fund", null);
                 Line(b, "6.", "", "Compensation for loss of employment", ea.B6);
             });
@@ -233,7 +234,7 @@ public static class FormEaPdf
         {
             row.RelativeItem(0.95f).Column(left =>
             {
-                left.Item().Text("(C.P.8A - Pin. 2023)").FontSize(7.5f);
+                left.Item().Text("(C.P.8A - Pin. 2024)").FontSize(7.5f);
                 left.Item().PaddingTop(12).Row(r =>
                 {
                     r.ConstantItem(62).Text("Serial No.");
@@ -241,7 +242,7 @@ public static class FormEaPdf
                 });
                 left.Item().PaddingTop(4).Row(r =>
                 {
-                    r.ConstantItem(62).Text("Employer's No. E");
+                    r.ConstantItem(62).Text("Employer's TIN E");
                     r.RelativeItem().BorderBottom(0.5f).Text(EmployerNoE(payload.CompanyInfo?.EmployerTin));
                 });
             });
@@ -375,6 +376,22 @@ public static class FormEaPdf
         var joined = string.Join(", ", labels);
         return joined.Length == 0 ? "............................" : joined;
     }
+
+    // B1(f)'s period of service. Only when both ends are known: a gratuity paid
+    // to someone still employed has no end date to print.
+    public static string GratuityPeriod(AnnualEmployeeRow e) =>
+        e.Ea.B1f > 0m && e.JoinDate is { } from && e.LeaveDate is { } to && to >= from
+            ? $"Gratuity for the period from {Dmy(from)} to {Dmy(to)}"
+            : "Gratuity for the period from .................................. to ..................................";
+
+    // B2 has two lines for the type of income and one amount: the first kind on
+    // (a), whatever else there is on (b).
+    public static (string First, string Others) ArrearsTypes(IReadOnlyCollection<string> types) =>
+        (types.FirstOrDefault() ?? "", string.Join(", ", types.Skip(1)));
+
+    private static string Address(FormEaFigures ea) => ea.B4Details.Count > 0
+        ? string.Join("; ", ea.B4Details)
+        : "...............................................................";
 
     private static bool IsIc(AnnualEmployeeRow e) => e.IdType is null or IdType.NRIC;
 

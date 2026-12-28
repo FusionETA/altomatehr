@@ -21,13 +21,16 @@ public sealed class Tp1FormService : ITp1FormService
     private readonly IPayslipRepository _payslips;
     private readonly IPayrollCompanyInfoService _companyInfo;
     private readonly IDirectoryService _directory;
+    private readonly IPayrollSettingsRepository? _settings;
 
     public Tp1FormService(
         IPayrollRunRepository runs,
         IPayslipRepository payslips,
         IPayrollCompanyInfoService companyInfo,
-        IDirectoryService directory)
+        IDirectoryService directory,
+        IPayrollSettingsRepository? settings = null)
     {
+        _settings = settings;
         _runs = runs;
         _payslips = payslips;
         _companyInfo = companyInfo;
@@ -93,7 +96,7 @@ public sealed class Tp1FormService : ITp1FormService
             EmployeeCode = who.CodeOf(employeeProfileId) ?? payslip.SnapshotEmployeeNumber,
             IdNumber = Blank(profile?.IdNumber),
             IncomeTaxNumber = Blank(profile?.IncomeTaxNumber),
-            Deductions = Tp1Form.Build(Tp1Form.Deductions, current, cumulative),
+            Deductions = Tp1Form.Build(Tp1Form.Deductions, current, cumulative, await PerkesoAsync(month, payslip)),
             Rebates = Tp1Form.Build(Tp1Form.Rebates, current, cumulative),
             ProcessedOn = run.GeneratedAt,
             ProcessedByName = actor is null ? null : PersonName.Display(actor.Name, actor.Email),
@@ -103,6 +106,21 @@ public sealed class Tp1FormService : ITp1FormService
 
         return (model, null);
     }
+
+    // C14, the relief payroll gave without a claim. A company that turned the
+    // automatic relief off gave none, so its line stays blank.
+    private async Task<Tp1Form.Perkeso> PerkesoAsync(MonthData month, Payslip payslip)
+    {
+        var settings = _settings is null ? null : await _settings.GetAsync();
+        if (settings is { AutoApplySocsoEisRelief: false }) return Tp1Form.Perkeso.None;
+
+        var thisMonth = PerkesoShare(payslip);
+        return Tp1Form.Perkeso.For(
+            month.PerkesoToDate.GetValueOrDefault(payslip.EmployeeProfileId) - thisMonth, thisMonth);
+    }
+
+    // SKBBK is collected with SOCSO and shares the relief.
+    private static decimal PerkesoShare(Payslip p) => p.SocsoEmployee + p.SkbbkEmployee + p.EisEmployee;
 
     public async Task<(Tp1ClaimsListPdf.Model? Model, StatutoryFileResult? Refusal)> BuildClaimsListAsync(
         string runId)
@@ -169,21 +187,22 @@ public sealed class Tp1FormService : ITp1FormService
         StatutoryFileResult? Refusal,
         IReadOnlyList<Payslip> Payslips,
         IReadOnlyDictionary<string, Dictionary<string, decimal>> Current,
-        IReadOnlyDictionary<string, Dictionary<string, decimal>> Cumulative);
+        IReadOnlyDictionary<string, Dictionary<string, decimal>> Cumulative,
+        IReadOnlyDictionary<string, decimal> PerkesoToDate);
 
     private async Task<MonthData> LoadAsync(string runId)
     {
         var run = await _runs.GetByIdAsync(runId);
         if (run is null)
         {
-            return new MonthData(null, new StatutoryFileResult(false, null, null, null, null), [], Empty2, Empty2);
+            return new MonthData(null, new StatutoryFileResult(false, null, null, null, null), [], Empty2, Empty2, Empty);
         }
 
         if (run.Status != PayrollRunStatus.SUBMITTED)
         {
             return new MonthData(run, StatutoryFileResult.Refused(
                 "This run has not been approved yet, so its figures can still change. "
-                + "Submit and approve it before producing files."), [], Empty2, Empty2);
+                + "Submit and approve it before producing files."), [], Empty2, Empty2, Empty);
         }
 
         var earlier = (await _runs.GetAllAsync())
@@ -194,12 +213,15 @@ public sealed class Tp1FormService : ITp1FormService
 
         var current = new Dictionary<string, Dictionary<string, decimal>>(StringComparer.Ordinal);
         var cumulative = new Dictionary<string, Dictionary<string, decimal>>(StringComparer.Ordinal);
+        var perkeso = new Dictionary<string, decimal>(StringComparer.Ordinal);
         IReadOnlyList<Payslip> thisMonth = [];
 
         foreach (var r in earlier.Append(run))
         {
             var payslips = await _payslips.GetForRunAsync(r.Id);
             if (r.Id == run.Id) thisMonth = payslips;
+            foreach (var p in payslips)
+                perkeso[p.EmployeeProfileId] = perkeso.GetValueOrDefault(p.EmployeeProfileId) + PerkesoShare(p);
 
             var employeeOf = payslips.ToDictionary(p => p.Id, p => p.EmployeeProfileId, StringComparer.Ordinal);
 
@@ -216,7 +238,7 @@ public sealed class Tp1FormService : ITp1FormService
             }
         }
 
-        return new MonthData(run, null, thisMonth, current, cumulative);
+        return new MonthData(run, null, thisMonth, current, cumulative, perkeso);
     }
 
     private static readonly IReadOnlyDictionary<string, Dictionary<string, decimal>> Empty2 =

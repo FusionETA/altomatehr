@@ -10,6 +10,7 @@ import {
   type PayrollAdjustmentContext,
   type SavePayrollRunAdjustment,
 } from "../api";
+import { NAME_HINTS } from "@/features/employees/lib/payroll-adjustments";
 import { rm } from "../lib/payroll-format";
 import { SkeletonPanel } from "@/shared/components/Skeleton";
 import {
@@ -956,6 +957,12 @@ function LineRow({
           </button>
         ) : null}
       </div>
+
+      {NAME_HINTS[line.category] ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          <span className="font-medium">Display name:</span> {NAME_HINTS[line.category]}
+        </p>
+      ) : null}
 
       <StatutoryStrip category={meta} />
 

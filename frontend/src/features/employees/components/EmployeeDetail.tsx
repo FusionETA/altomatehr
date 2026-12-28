@@ -85,6 +85,7 @@ import {
 } from "@/features/teams/api";
 import {
   DEFAULT_CATEGORY,
+  NAME_HINTS,
   categoriesFor,
   kindOf,
   labelForCategory,
@@ -1678,7 +1679,7 @@ export function EmployeeDetail({
                               }))}
                             />
                           </Field>
-                          <Field label="Shown on the payslip as">
+                          <Field label="Shown on the payslip as" hint={NAME_HINTS[row.category]}>
                             <Text
                               value={row.name}
                               onChange={(v) => patchAllowance(index, { name: v ?? "" })}

@@ -34,6 +34,7 @@ export const ALLOWANCE_CATEGORIES: AdjustmentCategory[] = [
   { code: "wages_commission", label: "Commission", group: "Remuneration" },
   { code: "wages_incentive", label: "Incentive", group: "Remuneration" },
   { code: "wages_arrears", label: "Arrears of Wages", group: "Remuneration" },
+  { code: "wages_arrears_prior_year", label: "Arrears of Wages (Earlier Year)", group: "Remuneration" },
   { code: "wages_overtime", label: "Overtime", group: "Remuneration" },
   { code: "wages_service_charge", label: "Service Charge", group: "Remuneration" },
   { code: "wages_leave_pay", label: "Unutilized Leave Pay", group: "Remuneration" },
@@ -74,9 +75,11 @@ export const DEDUCTION_CATEGORIES: AdjustmentCategory[] = [
   { code: "deduct_tp1_parents_dental", label: "TP1 · Parents — Dental Treatment", group: "Deductions" },
   { code: "deduct_tp1_parents_medical_exam", label: "TP1 · Parents — Full Medical Exam & Vaccination", group: "Deductions" },
   { code: "deduct_tp1_supporting_equipment", label: "TP1 · Basic Supporting Equipment (Disabled)", group: "Deductions" },
-  { code: "deduct_tp1_education_fees", label: "TP1 · Education Fees (Self)", group: "Deductions" },
+  { code: "deduct_tp1_education_undergrad", label: "TP1 · Education Fees — Below Master's (Approved Fields)", group: "Deductions" },
+  { code: "deduct_tp1_education_postgrad", label: "TP1 · Education Fees — Master's / PhD", group: "Deductions" },
   { code: "deduct_tp1_upskilling", label: "TP1 · Up-skilling / Self-enhancement Course", group: "Deductions" },
-  { code: "deduct_tp1_serious_disease_medical", label: "TP1 · Serious Disease / Fertility / Medical", group: "Deductions" },
+  { code: "deduct_tp1_serious_disease", label: "TP1 · Serious Disease (Self / Spouse / Child)", group: "Deductions" },
+  { code: "deduct_tp1_fertility", label: "TP1 · Fertility Treatment (Self / Spouse)", group: "Deductions" },
   { code: "deduct_tp1_vaccination", label: "TP1 · Vaccination (Self / Spouse / Child)", group: "Deductions" },
   { code: "deduct_tp1_dental", label: "TP1 · Dental Exam & Treatment (Self / Spouse / Child)", group: "Deductions" },
   { code: "deduct_tp1_medical_exam", label: "TP1 · Full Medical Exam / Mental Health / Test Kits", group: "Deductions" },
@@ -95,6 +98,9 @@ export const DEDUCTION_CATEGORIES: AdjustmentCategory[] = [
   { code: "deduct_tp1_housing_loan_500k", label: "TP1 · First Home Loan Interest (Home up to RM500k)", group: "Deductions" },
   { code: "deduct_tp1_housing_loan_750k", label: "TP1 · First Home Loan Interest (Home RM500k–750k)", group: "Deductions" },
   { code: "deduct_tp1_tourism", label: "TP1 · Tourist Attraction & Cultural Programme Fees", group: "Deductions" },
+  // One amount for a) and b), from before the two had a row each.
+  { code: "deduct_tp1_education_fees", label: "TP1 · Education Fees (Level Not Stated)", group: "Deductions" },
+  { code: "deduct_tp1_serious_disease_medical", label: "TP1 · Serious Disease or Fertility (Not Split)", group: "Deductions" },
   { code: "deduct_tp1_other", label: "TP1 · Other (Admin-Trusted)", group: "Deductions" },
   { code: "deduct_departure_levy_tp1", label: "Departure Levy — Umrah / Religious Travel (TP1)", group: "Deductions" },
   { code: "deduct_tp1", label: "TP1/TP3 Deduction (legacy)", group: "Deductions" },
@@ -110,6 +116,13 @@ export const kindOf = (code: string): AdjustmentKind =>
 export const DEFAULT_CATEGORY: Record<AdjustmentKind, string> = {
   ALLOWANCE: "allowance_standard",
   DEDUCTION: "deduct_salary_adjustment",
+};
+
+/** For the pay items whose name is printed as a detail of its own on Form EA. */
+export const NAME_HINTS: Record<string, string> = {
+  bik_living_accommodation: "Type the address here. Form EA prints it on line B4.",
+  wages_arrears_prior_year:
+    "Say what it is for, such as Salary arrears 2025. Form EA prints it on line B2.",
 };
 
 export function labelForCategory(code: string) {

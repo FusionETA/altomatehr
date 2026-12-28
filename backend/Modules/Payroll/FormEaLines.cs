@@ -16,7 +16,7 @@ namespace AltomateHR.Api.Modules.Payroll;
 // the months up.
 public static class FormEaLines
 {
-    public enum Line { B1a, B1b, B1c, B1d, B1e, B1f, B3, B4, B6, NotOnForm }
+    public enum Line { B1a, B1b, B1c, B1d, B1e, B1f, B2, B3, B4, B6, NotOnForm }
 
     // A category not listed here falls back by its nature: a benefit in kind
     // to B3, anything paid in cash to B1(c) "other allowances".
@@ -26,6 +26,9 @@ public static class FormEaLines
         [PayrollAdjustmentCategories.WagesOvertime] = Line.B1a,
         [PayrollAdjustmentCategories.WagesLeavePay] = Line.B1a,
         [PayrollAdjustmentCategories.WagesArrears] = Line.B1a,
+
+        // Owed for an earlier year, paid in this one.
+        [PayrollAdjustmentCategories.WagesArrearsPriorYear] = Line.B2,
 
         // Fees (including director fees), commission or bonus.
         [PayrollAdjustmentCategories.WagesDirectorFee] = Line.B1b,
@@ -131,8 +134,8 @@ public static class FormEaLines
 }
 
 // The year's figures for one employee's Form EA, by line. Money not listed
-// (B2 preceding-year arrears, B5 unapproved-fund refunds, C pensions, D4
-// donations via salary) is nothing payroll records, and prints as blank.
+// (B5 unapproved-fund refunds, C pensions, D4 donations via salary) is nothing
+// payroll records, and prints as blank.
 public sealed class FormEaFigures
 {
     public decimal B1a { get; set; }   // gross salary, wages or leave pay (incl. overtime)
@@ -141,6 +144,7 @@ public sealed class FormEaFigures
     public decimal B1d { get; set; }   // income tax borne by the employer
     public decimal B1e { get; set; }   // ESOS benefit
     public decimal B1f { get; set; }   // gratuity
+    public decimal B2 { get; set; }    // arrears and others for preceding years
     public decimal B3 { get; set; }    // benefits in kind
     public decimal B4 { get; set; }    // value of living accommodation
     public decimal B6 { get; set; }    // compensation for loss of employment
@@ -162,12 +166,18 @@ public sealed class FormEaFigures
     // rebates as paid), for TP3's D1–D17 and C4 ii.
     public Dictionary<string, decimal> Tp1ByCategory { get; } = new(StringComparer.Ordinal);
 
-    // "Details of payment" (B1c) and "Specify" (B3): what the figure is made of.
+    // "Details of payment" (B1c), "Type of income" (B2) and "Specify" (B3): what
+    // the figure is made of.
     public SortedSet<string> B1cDetails { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public SortedSet<string> B2Details { get; } = new(StringComparer.OrdinalIgnoreCase);
     public SortedSet<string> B3Details { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    // B4's address: the name an admin gave the living accommodation line. The
+    // category's own label is no address, so it never lands here.
+    public SortedSet<string> B4Details { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     // Sections B and C together — the form's TOTAL line, and CP8D field 10.
-    public decimal Total => B1a + B1b + B1c + B1d + B1e + B1f + B3 + B4 + B6;
+    public decimal Total => B1a + B1b + B1c + B1d + B1e + B1f + B2 + B3 + B4 + B6;
 
     // The three income figures the other LHDN forms print — the CP8D PDF's
     // total income, CP21 and CP22A's lines 1 / 2-3 / BIK, TP3's accumulated
@@ -175,9 +185,12 @@ public sealed class FormEaFigures
     // Together they are exactly Total: no reimbursed claim (never on the form)
     // and no exempt allowance (that is F, not income). They used to be built
     // from GrossPay, which carries both.
-    public decimal SalaryAndAllowances => B1a + B1c + B1d + B1f + B6;
+    public decimal SalaryAndAllowances => B1a + B1c + B1d + B1f + B2 + B6;
     public decimal FeesCommissionBonus => B1b;
     public decimal BenefitsInKindTotal => B1e + B3 + B4;
+
+    private static readonly string DefaultAccommodationLabel =
+        PayrollAdjustmentCategories.Find(PayrollAdjustmentCategories.BikLivingAccommodation)!.Label;
 
     public void Add(FormEaLines.Line line, decimal amount, string label)
     {
@@ -189,8 +202,13 @@ public sealed class FormEaFigures
             case FormEaLines.Line.B1d: B1d += amount; break;
             case FormEaLines.Line.B1e: B1e += amount; break;
             case FormEaLines.Line.B1f: B1f += amount; break;
+            case FormEaLines.Line.B2: B2 += amount; if (amount > 0) B2Details.Add(label); break;
             case FormEaLines.Line.B3: B3 += amount; if (amount > 0) B3Details.Add(label); break;
-            case FormEaLines.Line.B4: B4 += amount; break;
+            case FormEaLines.Line.B4:
+                B4 += amount;
+                if (amount > 0 && !string.Equals(label.Trim(), DefaultAccommodationLabel, StringComparison.OrdinalIgnoreCase))
+                    B4Details.Add(label.Trim());
+                break;
             case FormEaLines.Line.B6: B6 += amount; break;
         }
     }
@@ -198,14 +216,16 @@ public sealed class FormEaFigures
     public void Add(FormEaFigures other)
     {
         B1a += other.B1a; B1b += other.B1b; B1c += other.B1c; B1d += other.B1d;
-        B1e += other.B1e; B1f += other.B1f; B3 += other.B3; B4 += other.B4; B6 += other.B6;
+        B1e += other.B1e; B1f += other.B1f; B2 += other.B2; B3 += other.B3; B4 += other.B4; B6 += other.B6;
         LeavePay += other.LeavePay;
         D3ZakatViaSalary += other.D3ZakatViaSalary;
         D5aTp1Relief += other.D5aTp1Relief;
         D5bZakatSelfPaid += other.D5bZakatSelfPaid;
         F += other.F;
         B1cDetails.UnionWith(other.B1cDetails);
+        B2Details.UnionWith(other.B2Details);
         B3Details.UnionWith(other.B3Details);
+        B4Details.UnionWith(other.B4Details);
         foreach (var (category, amount) in other.ExemptByCategory) FormEaLines.AddTo(ExemptByCategory, category, amount);
         foreach (var (category, amount) in other.Tp1ByCategory) FormEaLines.AddTo(Tp1ByCategory, category, amount);
     }
@@ -216,7 +236,7 @@ public sealed class FormEaFigures
         {
             B1a = Money.Round2(B1a), B1b = Money.Round2(B1b), B1c = Money.Round2(B1c),
             B1d = Money.Round2(B1d), B1e = Money.Round2(B1e), B1f = Money.Round2(B1f),
-            B3 = Money.Round2(B3), B4 = Money.Round2(B4), B6 = Money.Round2(B6),
+            B2 = Money.Round2(B2), B3 = Money.Round2(B3), B4 = Money.Round2(B4), B6 = Money.Round2(B6),
             LeavePay = Money.Round2(LeavePay),
             D3ZakatViaSalary = Money.Round2(D3ZakatViaSalary),
             D5aTp1Relief = Money.Round2(D5aTp1Relief),
@@ -224,7 +244,9 @@ public sealed class FormEaFigures
             F = Money.Round2(F),
         };
         r.B1cDetails.UnionWith(B1cDetails);
+        r.B2Details.UnionWith(B2Details);
         r.B3Details.UnionWith(B3Details);
+        r.B4Details.UnionWith(B4Details);
         foreach (var (category, amount) in ExemptByCategory) r.ExemptByCategory[category] = Money.Round2(amount);
         foreach (var (category, amount) in Tp1ByCategory) r.Tp1ByCategory[category] = Money.Round2(amount);
         return r;

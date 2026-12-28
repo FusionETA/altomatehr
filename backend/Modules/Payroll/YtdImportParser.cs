@@ -69,6 +69,10 @@ public static class YtdImportParser
             ["broadband allowance"] = PayrollAdjustmentCategories.AllowancePhoneFixed,
             ["unpaid leave"] = PayrollAdjustmentCategories.DeductUnpaidLeave,
             ["net salary deduction"] = PayrollAdjustmentCategories.DeductMiscellaneous,
+            // The labels these two had before C3 and C4 were split, so a sheet
+            // headed with them still imports.
+            ["tp1 · education fees (self)"] = PayrollAdjustmentCategories.DeductTp1EducationFees,
+            ["tp1 · serious disease / fertility / medical"] = PayrollAdjustmentCategories.DeductTp1SeriousDiseaseMedical,
         };
 
     // Every adjustment category, addressable by its own label.

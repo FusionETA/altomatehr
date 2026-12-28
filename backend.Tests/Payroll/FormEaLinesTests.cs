@@ -49,6 +49,39 @@ public class FormEaLinesTests
         Assert.Contains(C.AllowancePhoneFixed, f.B1cDetails);
     }
 
+    // Back pay for an earlier year is B2, apart from this year's salary, and
+    // still inside the total every other form reports.
+    [Fact]
+    public void ArrearsForAnEarlierYear_AreB2_AndThisYearsAreSalary()
+    {
+        var f = FormEaLines.For(Slip(5900m),
+        [
+            Allowance(C.WagesArrears, 200m),
+            Allowance(C.WagesArrearsPriorYear, 700m, label: "Salary arrears 2025"),
+        ]).Rounded();
+
+        Assert.Equal(5200m, f.B1a);
+        Assert.Equal(700m, f.B2);
+        Assert.Equal(["Salary arrears 2025"], f.B2Details);
+        Assert.Equal(5900m, f.Total);
+        Assert.Equal(f.Total, f.SalaryAndAllowances + f.FeesCommissionBonus + f.BenefitsInKindTotal);
+    }
+
+    // B4 asks for the address, which is what the admin names the line. Left at
+    // the category's own name, there is no address to print.
+    [Fact]
+    public void LivingAccommodation_TakesItsAddressFromTheLinesName()
+    {
+        var year = new FormEaFigures();
+        year.Add(FormEaLines.For(Slip(5000m), [Allowance(C.BikLivingAccommodation, 800m, label: "Living Accommodation")]));
+        Assert.Empty(year.B4Details);
+
+        year.Add(FormEaLines.For(Slip(5000m), [Allowance(C.BikLivingAccommodation, 800m, label: "12 Jalan Contoh, Ipoh")]));
+
+        Assert.Equal(["12 Jalan Contoh, Ipoh"], year.Rounded().B4Details);
+        Assert.Equal(1600m, year.B4);
+    }
+
     // B is "excluding tax exempt allowances": a clamped allowance splits, its
     // taxable part on its own line and the rest in F.
     [Fact]

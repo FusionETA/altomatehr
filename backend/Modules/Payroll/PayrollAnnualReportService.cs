@@ -194,6 +194,10 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
         var users = (await _directory.GetUsersAsync())
             .ToDictionary(u => u.Id, u => u, StringComparer.Ordinal);
 
+        var memberships = (await _directory.GetMembershipsForCurrentOrgAsync())
+            .GroupBy(m => m.UserId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
         var totals = new Dictionary<string, Accumulator>(StringComparer.Ordinal);
 
         foreach (var run in runs)
@@ -219,7 +223,7 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
         return payload with
         {
             Employees = [.. totals
-                .Select(kv => ToRow(kv.Key, kv.Value, profiles, users))
+                .Select(kv => ToRow(kv.Key, kv.Value, profiles, users, memberships))
                 // By employee code so regenerating a file produces the same
                 // bytes, and so the CP8D rows line up with the EA pages.
                 // Culture-aware, matching the previous system's localeCompare.
@@ -230,9 +234,15 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
 
     private sealed class Accumulator
     {
-        // The most recent payslip seen, used only for the name when the
-        // employee's profile has since been deleted.
+        // The year's LATEST payslip: the name when the employee's profile has
+        // since been deleted, and the staff number.
         public Payslip Snapshot { get; set; } = null!;
+        public int SnapshotMonth { get; set; }
+
+        // The latest job title and staff number a payslip recorded. Kept apart
+        // from Snapshot because an imported month records no job title.
+        public (int Month, string Value)? JobTitle { get; set; }
+        public (int Month, string Value)? EmployeeCode { get; set; }
 
         public decimal Pcb { get; set; }
         public decimal Mtd { get; set; }
@@ -258,7 +268,10 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
         Accumulator acc, Payslip payslip, IReadOnlyList<PayslipLineItem> lineItems, int month,
         LhdnMonthReceipts? receipt = null)
     {
-        acc.Snapshot = payslip;
+        // Runs arrive in no order this relies on, so the month decides.
+        if (month >= acc.SnapshotMonth) (acc.Snapshot, acc.SnapshotMonth) = (payslip, month);
+        acc.JobTitle = Latest(acc.JobTitle, month, payslip.SnapshotPosition);
+        acc.EmployeeCode = Latest(acc.EmployeeCode, month, payslip.SnapshotEmployeeNumber);
 
         var m = acc.Months.GetValueOrDefault(month);
         acc.Months[month] = (m.Pcb + payslip.Pcb + payslip.VoluntaryPcb, m.Cp38 + payslip.Cp38, m.Zakat + payslip.Zakat,
@@ -280,11 +293,15 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
         acc.Ea.Add(FormEaLines.For(payslip, lineItems));
     }
 
+    private static (int Month, string Value)? Latest((int Month, string Value)? held, int month, string? value) =>
+        string.IsNullOrWhiteSpace(value) || held?.Month > month ? held : (month, value.Trim());
+
     private static AnnualEmployeeRow ToRow(
         string employeeProfileId,
         Accumulator acc,
         IReadOnlyDictionary<string, EmployeeProfile> profiles,
-        IReadOnlyDictionary<string, Auth.Entities.User> users)
+        IReadOnlyDictionary<string, Auth.Entities.User> users,
+        IReadOnlyDictionary<string, OrganizationMembership> membershipsByUser)
     {
         profiles.TryGetValue(employeeProfileId, out var profile);
 
@@ -295,6 +312,9 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
             // someone the employer genuinely paid that year.
             : acc.Snapshot.SnapshotName;
 
+        // Only a year made entirely of imported months has no title of its own.
+        var membership = profile is null ? null : membershipsByUser.GetValueOrDefault(profile.UserId);
+
         var children = ParseChildren(profile?.ChildReliefJson);
         var ea = acc.Ea.Rounded();
 
@@ -302,8 +322,8 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
         {
             EmployeeProfileId = employeeProfileId,
             EmployeeName = name,
-            EmployeeCode = acc.Snapshot.SnapshotEmployeeNumber ?? string.Empty,
-            JobTitle = acc.Snapshot.SnapshotPosition,
+            EmployeeCode = acc.EmployeeCode?.Value ?? membership?.EmployeeNumber ?? string.Empty,
+            JobTitle = acc.JobTitle?.Value ?? membership?.JobTitle,
 
             IdNumber = profile?.IdNumber,
             IdType = profile?.IdType,
@@ -361,23 +381,32 @@ public class PayrollAnnualReportService : IPayrollAnnualReportService
     // in December and was first paid in January still counts at year end.
     private async Task<FormECp8dPdf.PartA> PartAAsync(int year)
     {
-        var yearEnd = new DateTime(year, 12, 31);
-        var yearStart = new DateTime(year, 1, 1);
-
-        var profiles = await _directory.GetProfilesForCurrentOrgAsync();
-
-        var employedAtYearEnd = profiles.Count(p =>
-            p.JoinDate is null || p.JoinDate <= yearEnd)
-            - profiles.Count(p => p.LeaveDate is not null && p.LeaveDate < yearEnd);
-
-        var newThisYear = profiles.Count(p => p.JoinDate >= yearStart && p.JoinDate <= yearEnd);
-
         // "Subject to MTD" is whoever actually had tax withheld in the year —
         // the figure LHDN reconciles against the CP8D rows.
         var payload = await LoadAsync(year);
-        var subjectToMtd = payload.Employees.Count(e => e.TotalMtdRemitted > 0m);
 
-        return new FormECp8dPdf.PartA(Math.Max(0, employedAtYearEnd), subjectToMtd, newThisYear);
+        return PartAFor(year, await _directory.GetProfilesForCurrentOrgAsync(),
+            payload.Employees.Count(e => e.TotalMtdRemitted > 0m));
+    }
+
+    public static FormECp8dPdf.PartA PartAFor(
+        int year, IReadOnlyCollection<EmployeeProfile> profiles, int subjectToMtd)
+    {
+        var yearEnd = new DateTime(year, 12, 31);
+        var yearStart = new DateTime(year, 1, 1);
+
+        // Someone archived without a leaving date is gone all the same, from
+        // the day they were archived.
+        static DateTime? Left(EmployeeProfile p) =>
+            (p.LeaveDate ?? (p.IsArchived ? p.ArchivedAt : null))?.Date;
+
+        var employedAtYearEnd = profiles.Count(p =>
+            (p.JoinDate is null || p.JoinDate <= yearEnd) && !(Left(p) < yearEnd));
+
+        var newThisYear = profiles.Count(p => p.JoinDate >= yearStart && p.JoinDate <= yearEnd);
+        var ceasedThisYear = profiles.Count(p => Left(p) >= yearStart && Left(p) <= yearEnd);
+
+        return new FormECp8dPdf.PartA(employedAtYearEnd, subjectToMtd, newThisYear, ceasedThisYear);
     }
 
     public StatutoryFileResult ConvertCp8d(Cp8dConvertRequestDto request)

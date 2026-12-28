@@ -99,7 +99,7 @@ public class AnnualFormsPdfTests
 
     // ─── Form E + CP8D ──────────────────────────────────────────────────
 
-    private static readonly FormECp8dPdf.PartA Headcount = new(2, 2, 1);
+    private static readonly FormECp8dPdf.PartA Headcount = new(2, 2, 1, 1);
 
     [Fact]
     public void FormE_RendersACoverAndASchedule()
@@ -127,6 +127,112 @@ public class AnnualFormsPdfTests
         Assert.True(IsPdf(FormECp8dPdf.Render(payload, Headcount)));
     }
 
+    // Every item filled in, long ones included: still one page, then the CP8D.
+    [Fact]
+    public void FormE_WithEveryItemFilled_StaysOnOnePage()
+    {
+        var payload = Payload() with
+        {
+            CompanyInfo = new PayrollCompanyInfo
+            {
+                EmployerName = "Contoh Kejuruteraan dan Pembinaan Antarabangsa Sdn Bhd",
+                EmployerTin = "E 9100000001", RegistrationNo = "202001000001", ReferenceType = "03 - C", ReferenceNo = "2500000001",
+                EmployerCategory = "6 - Company", EmployerStatus = "1 - In Operation",
+                Cp8dFurnishType = "1 - Via e-Data Praisi / e-CP8D",
+                AddressLine1 = "Unit 12-3, Menara Contoh Perdana", AddressLine2 = "Jalan Contoh Utama 1/23, Taman Perindustrian Contoh",
+                Postcode = "50000", City = "Kuala Lumpur", State = "Wilayah Persekutuan", Phone = "03-1000 0000",
+                Handphone = "012-000 0000", Email = "akaun@contoh.example",
+                TaxAgentName = "Ejen Contoh", TaxAgentLicenceNo = "0000", TaxAgentFirmName = "Contoh Tax Services Sdn Bhd",
+                TaxAgentFirmAddressLine1 = "Level 20, Wisma Contoh", TaxAgentFirmAddressLine2 = "Jalan Contoh Dua, Pusat Bandar Contoh",
+                TaxAgentFirmPostcode = "50000", TaxAgentFirmCity = "Kuala Lumpur", TaxAgentFirmState = "Wilayah Persekutuan",
+                TaxAgentTin = "C 2600000002", TaxAgentPhone = "03-2000 0000", TaxAgentEmail = "cukai@contoh.example",
+                DeclarantName = "Pengarah Contoh", DeclarantIdNumber = "800101-00-0001", DeclarantPosition = "Director",
+            },
+        };
+
+        Assert.Equal(2, PageCount(FormECp8dPdf.Build(payload, Headcount)));
+    }
+
+    private static EmployeeProfile Person(string? joined, string? left = null, string? archived = null) => new()
+    {
+        JoinDate = joined is null ? null : DateTime.Parse(joined),
+        LeaveDate = left is null ? null : DateTime.Parse(left),
+        IsArchived = archived is not null,
+        ArchivedAt = archived is null ? null : DateTime.Parse(archived),
+    };
+
+    [Fact]
+    public void PartA_CountsEmploymentAtEachPointOfTheYear()
+    {
+        var partA = PayrollAnnualReportService.PartAFor(2026,
+        [
+            Person("2020-01-01"),                             // here throughout
+            Person(null),                                     // no join date recorded: here
+            Person("2026-03-01"),                             // new
+            Person("2026-02-01", left: "2026-08-31"),         // new, and gone again
+            Person("2020-01-01", left: "2026-12-31"),         // last day is 31 Dec: still counted, and ceased
+            Person("2020-01-01", left: "2025-06-30"),         // left before the year
+            Person("2020-01-01", archived: "2026-05-10T09:30:00"), // archived with no leaving date
+            Person("2027-01-01"),                             // not yet here
+        ], subjectToMtd: 3);
+
+        Assert.Equal(new FormECp8dPdf.PartA(4, 3, 2, 3), partA);
+    }
+
+    // The previous system numbered these differently, so a stored choice is read
+    // by its words: printing its digit would file a company as a special class.
+    [Theory]
+    [InlineData("6 - Company", "4 - Private Sector (Company)")]
+    [InlineData("4 - Private Sector (Company)", "4 - Private Sector (Company)")]
+    [InlineData("1 - Statutory Body", "2 - Statutory Body")]
+    [InlineData("4 - Public Sector (Other)", null)]
+    [InlineData(null, null)]
+    public void EmployerCategory_IsPrintedInTodaysNumbering(string? stored, string? printed) =>
+        Assert.Equal(printed, FormECodes.OnForm(stored, FormECodes.Categories));
+
+    [Theory]
+    [InlineData("01 - SG", "01 - IG")]
+    [InlineData("03 - C", "03 - C")]
+    [InlineData("04 - D", "02 - D")]
+    [InlineData("07 - LE", "13 - LE")]
+    public void TinType_IsPrintedInTodaysNumbering(string stored, string printed) =>
+        Assert.Equal(printed, FormECodes.OnForm(stored, FormECodes.TinTypes));
+
+    // ─── Form EA B1(f), B2 and B4 ───────────────────────────────────────
+
+    [Theory]
+    [InlineData(5000, "2016-03-01", "2026-08-31", "Gratuity for the period from 01/03/2016 to 31/08/2026")]
+    [InlineData(5000, "2016-03-01", null, null)]          // still employed: no end date to print
+    [InlineData(0, "2016-03-01", "2026-08-31", null)]     // left, but was paid none
+    public void Gratuity_PrintsThePeriodOfService(int gratuity, string joined, string? left, string? expected)
+    {
+        var row = Employee() with
+        {
+            Ea = new FormEaFigures { B1f = gratuity },
+            JoinDate = DateTime.Parse(joined),
+            LeaveDate = left is null ? null : DateTime.Parse(left),
+        };
+
+        var text = FormEaPdf.GratuityPeriod(row);
+
+        if (expected is null) Assert.Contains("......", text);
+        else Assert.Equal(expected, text);
+    }
+
+    [Fact]
+    public void FormEa_WithEveryDetailFilled_StaysOnOnePage()
+    {
+        var ea = new FormEaFigures { B1a = 60000m, B1f = 5000m };
+        ea.Add(FormEaLines.Line.B2, 1500m, "Salary arrears 2025");
+        ea.Add(FormEaLines.Line.B2, 500m, "Overtime arrears 2024");
+        ea.Add(FormEaLines.Line.B4, 12000m, "Unit 3-2, Pangsapuri Contoh, Jalan Contoh 5/6, Taman Contoh Jaya, 50000 Kuala Lumpur");
+        ea.Add(FormEaLines.Line.B1c, 100m, "Phone allowance");
+        var row = Employee() with { Ea = ea, JoinDate = new(2016, 3, 1), LeaveDate = new(2026, 8, 31) };
+
+        Assert.Equal(1, PageCount(FormEaPdf.Build(Payload(row))));
+        Assert.Equal(("Overtime arrears 2024", "Salary arrears 2025"), FormEaPdf.ArrearsTypes(ea.B2Details));
+    }
+
     // Reportable income is salary + additional remuneration + benefits in
     // kind. BIK never reached gross or net, but it IS declared.
     [Fact]
@@ -152,14 +258,14 @@ public class AnnualFormsPdfTests
     {
         var empty = Payload() with { Employees = [] };
 
-        Assert.Equal(2, PageCount(FormECp8dPdf.Build(empty, new FormECp8dPdf.PartA(0, 0, 0))));
+        Assert.Equal(2, PageCount(FormECp8dPdf.Build(empty, new FormECp8dPdf.PartA(0, 0, 0, 0))));
     }
 
     // ─── Filenames ──────────────────────────────────────────────────────
 
     [Theory]
     [InlineData(PayrollAnnualReportKind.FORM_EA_BULK_PDF, "Form_EA_2026_Bulk.pdf")]
-    [InlineData(PayrollAnnualReportKind.FORM_E_CP8D_PDF, "Form_E_CP8D_2026.pdf")]
+    [InlineData(PayrollAnnualReportKind.FORM_E_CP8D_PDF, "Form_E_Worksheet_CP8D_2026.pdf")]
     [InlineData(PayrollAnnualReportKind.CP8D_EMPLOYER_TXT, "M1234567890_2026.TXT")]
     [InlineData(PayrollAnnualReportKind.CP8D_EMPLOYEE_TXT, "P1234567890_2026.TXT")]
     public void TheFileNamesAreStable(PayrollAnnualReportKind kind, string expected)
