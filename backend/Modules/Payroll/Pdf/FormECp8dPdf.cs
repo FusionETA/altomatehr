@@ -92,7 +92,7 @@ public static class FormECp8dPdf
                 payload.Employees.Sum(e => e.TotalIncome));
             Total(column, "Total EPF (employee share)",
                 payload.Employees.Sum(e => e.TotalEpfEmployee));
-            Total(column, "Total PCB / MTD", payload.Employees.Sum(e => e.TotalPcb));
+            Total(column, "Total PCB / MTD", payload.Employees.Sum(e => e.TotalMtdRemitted));
 
             var count = payload.Employees.Count;
             column.Item().PaddingTop(14).Text(
@@ -148,7 +148,7 @@ public static class FormECp8dPdf
                     e.MaritalStatus, e.SpouseWorking, e.QualifyingChildren));
                 Cell(table, PayrollPdfShared.Rm(e.TotalIncome), right: true);
                 Cell(table, PayrollPdfShared.Rm(e.TotalEpfEmployee), right: true);
-                Cell(table, PayrollPdfShared.Rm(e.TotalPcb), right: true);
+                Cell(table, PayrollPdfShared.Rm(e.TotalMtdRemitted), right: true);
             }
 
             if (payload.Employees.Count == 0) return;
@@ -162,7 +162,7 @@ public static class FormECp8dPdf
             TotalCell(table, string.Empty);
             TotalCell(table, PayrollPdfShared.Rm(payload.Employees.Sum(e => e.TotalIncome)), true);
             TotalCell(table, PayrollPdfShared.Rm(payload.Employees.Sum(e => e.TotalEpfEmployee)), true);
-            TotalCell(table, PayrollPdfShared.Rm(payload.Employees.Sum(e => e.TotalPcb)), true);
+            TotalCell(table, PayrollPdfShared.Rm(payload.Employees.Sum(e => e.TotalMtdRemitted)), true);
         });
 
     private static void HeaderCell(TableCellDescriptor header, string text, bool right = false)

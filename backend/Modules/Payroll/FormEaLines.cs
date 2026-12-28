@@ -83,6 +83,11 @@ public static class FormEaLines
             if (item.Kind == PayslipLineKind.DEDUCTION)
             {
                 if (meta is null) continue;
+                if (item.Category is { } claimed && Tp1Form.Categories.Contains(claimed))
+                {
+                    AddTo(f.Tp1ByCategory, claimed,
+                        meta.FeedsLp1Relief ? item.PcbTaxableAmount ?? item.Amount : item.Amount);
+                }
                 // TP1 reliefs, at what was GRANTED once the limits applied.
                 if (meta.FeedsLp1Relief) f.D5aTp1Relief += item.PcbTaxableAmount ?? item.Amount;
                 // Zakat paid by the employee directly, declared on TP1.
@@ -108,6 +113,7 @@ public static class FormEaLines
             var taxable = item.Amount - exempt;
 
             f.F += exempt;
+            if (exempt > 0m) AddTo(f.ExemptByCategory, item.Category ?? string.Empty, exempt);
             f.Add(line, taxable, item.Label);
 
             // Inside B1a, but CP21 / CP22A list leave pay with commission and
@@ -119,6 +125,9 @@ public static class FormEaLines
         f.D3ZakatViaSalary += payslip.Zakat - zakatNotViaSalary;
         return f;
     }
+
+    internal static void AddTo(Dictionary<string, decimal> into, string category, decimal amount) =>
+        into[category] = into.GetValueOrDefault(category) + amount;
 }
 
 // The year's figures for one employee's Form EA, by line. Money not listed
@@ -146,17 +155,19 @@ public sealed class FormEaFigures
 
     public decimal F { get; set; }     // tax-exempt allowances / perquisites / gifts / benefits
 
+    // F by payroll category, for TP3's C2 i–v.
+    public Dictionary<string, decimal> ExemptByCategory { get; } = new(StringComparer.Ordinal);
+
+    // What was GRANTED under each TP1 item (reliefs after their limits, the
+    // rebates as paid), for TP3's D1–D17 and C4 ii.
+    public Dictionary<string, decimal> Tp1ByCategory { get; } = new(StringComparer.Ordinal);
+
     // "Details of payment" (B1c) and "Specify" (B3): what the figure is made of.
     public SortedSet<string> B1cDetails { get; } = new(StringComparer.OrdinalIgnoreCase);
     public SortedSet<string> B3Details { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    // Sections B and C together — the form's TOTAL line.
+    // Sections B and C together — the form's TOTAL line, and CP8D field 10.
     public decimal Total => B1a + B1b + B1c + B1d + B1e + B1f + B3 + B4 + B6;
-
-    // CP8D field 10, "Jumlah saraan kasar": the same remuneration LESS what
-    // CP8D reports in columns of its own — benefits in kind (11), living
-    // accommodation (12) and ESOS (13) — so nothing is declared twice.
-    public decimal Cp8dGross => B1a + B1b + B1c + B1d + B1f + B6;
 
     // The three income figures the other LHDN forms print — the CP8D PDF's
     // total income, CP21 and CP22A's lines 1 / 2-3 / BIK, TP3's accumulated
@@ -195,6 +206,8 @@ public sealed class FormEaFigures
         F += other.F;
         B1cDetails.UnionWith(other.B1cDetails);
         B3Details.UnionWith(other.B3Details);
+        foreach (var (category, amount) in other.ExemptByCategory) FormEaLines.AddTo(ExemptByCategory, category, amount);
+        foreach (var (category, amount) in other.Tp1ByCategory) FormEaLines.AddTo(Tp1ByCategory, category, amount);
     }
 
     public FormEaFigures Rounded()
@@ -212,6 +225,8 @@ public sealed class FormEaFigures
         };
         r.B1cDetails.UnionWith(B1cDetails);
         r.B3Details.UnionWith(B3Details);
+        foreach (var (category, amount) in ExemptByCategory) r.ExemptByCategory[category] = Money.Round2(amount);
+        foreach (var (category, amount) in Tp1ByCategory) r.Tp1ByCategory[category] = Money.Round2(amount);
         return r;
     }
 }

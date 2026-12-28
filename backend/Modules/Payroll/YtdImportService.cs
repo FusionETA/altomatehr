@@ -640,7 +640,8 @@ public class YtdImportService : IYtdImportService
             TotalDeductions = amounts.NetOnlyDeductions,
             Pcb = amounts.Pcb,
             Cp38 = amounts.Cp38,
-            Zakat = amounts.Zakat,
+            VoluntaryPcb = amounts.VoluntaryPcb,
+            Zakat = amounts.PcbOffsets,
             Hrdf = amounts.Hrdf,
 
             // Same rule as a computed payslip: a deduction the company keeps

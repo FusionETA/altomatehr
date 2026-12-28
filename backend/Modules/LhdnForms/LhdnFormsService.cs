@@ -227,6 +227,8 @@ public class LhdnFormsService : ILhdnFormsService
                 TotalBik = row.TotalBik,
                 Ea = row.Ea,
                 TotalPcb = row.TotalPcb,
+                TotalMtdRemitted = row.TotalMtdRemitted,
+                TotalPerkesoEmployee = row.TotalSocsoEmployee + row.TotalEisEmployee,
                 TotalZakat = row.TotalZakat,
                 TotalEpfEmployee = row.TotalEpfEmployee,
             },

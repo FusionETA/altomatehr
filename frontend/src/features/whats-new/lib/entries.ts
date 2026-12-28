@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: 728a389
+// whats-new-covered-up-to: eb540fa
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -28,6 +28,21 @@ export type WhatsNewEntry = {
 };
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  {
+    date: "2026-12-26",
+    title: "Year-end payroll forms",
+    fixed: [
+      admins("The CP8D file was leaving out benefits in kind, housing and share options from each person's income. They are now included. If you made a CP8D file before this update, download it again to have the latest one."),
+      admins("Form E, CP21 and CP22A now include additional PCB, so they match Form EA."),
+      admins("A year-to-date import with departure levy, self-paid zakat or additional PCB columns now counts them in Form EA, TP3 and the monthly PCB totals. Re-import those months to pick this up. Net pay doesn't change."),
+    ],
+    improved: [
+      admins("The CP8D file lists everyone paid in the year, even without a tax number yet. Whole-ringgit amounts now drop the sen instead of rounding up."),
+      admins("If a date of birth, contract end or leave date is missing, or a number is too long, the CP8D file won't be made. The message names the person to fix."),
+      admins("In the CP8D converter, Gross is the total on the person's Form EA. Tax reference is optional, so you can add someone who has no tax number yet."),
+      admins("TP3 is redrawn in LHDN's layout. It now shows the reliefs already claimed on TP1, and the departure levy is shown apart from zakat."),
+    ],
+  },
   {
     date: "2026-12-24",
     title: "Loan balances on payslips",
