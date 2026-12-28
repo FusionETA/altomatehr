@@ -8,7 +8,7 @@
 //
 // Bookmark: the last commit on main these notes already cover. The next update
 // writes up everything after it — from any branch — then moves it forward.
-// whats-new-covered-up-to: d4ff2ee
+// whats-new-covered-up-to: 64b2728
 
 // A line is for everyone, or — wrapped in admins(…) — for admins and owners
 // only. Employees and supervisors never see an admins line, so it doesn't
@@ -30,12 +30,18 @@ export type WhatsNewEntry = {
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
     date: "2026-12-28",
-    title: "Changes to claims",
+    title: "Claims and year-end forms",
     improved: [
       "An expense claim now needs its main receipt and 'Spending at' (the shop or supplier), even when you paid with your own money. Supporting documents don't count as the main receipt.",
       "'Spending at' fills in by itself when AI reads the receipt. If you edit a pending claim that doesn't have these yet, add them before you save.",
       "While AI is reading a receipt, Back and swapping the file are paused until it finishes. Mileage claims are unchanged, and the route screenshot is still optional.",
       "Claims can't be edited once the first approver has approved them, admins included. To fix one, ask the next approver to reject it, then submit it again.",
+      "Form EA, CP21 and CP22A now list arrears for an earlier year on their own line. TP1 now shows the PERKESO relief payroll gave, which was blank before.",
+      admins("Form E is now a numbered worksheet for typing into e-Filing. In Payroll > Settings > Form E (LHDN), pick again any choice marked 'no longer on Form E'."),
+      admins("New TP1 pay items for education fees by level, serious disease and fertility treatment, and Arrears of Wages (Earlier Year)."),
+    ],
+    fixed: [
+      admins("Form EA and CP8D now show each person's latest staff number and job title for the year. Payslip display names are now capped at 160 characters, so a longer one can no longer stop a payroll run."),
     ],
   },
   {

@@ -7,7 +7,7 @@
   Bookmark: this page is correct as of this commit on main. The next update
   re-checks every user-visible change after it — from any branch — then
   moves it forward.
-  user-guide-covered-up-to: d4ff2ee
+  user-guide-covered-up-to: 64b2728
 -->
 <html lang="en">
 <head>
@@ -738,7 +738,11 @@
     <p>Your employer particulars: employer name, <strong>LHDN employer no. (E number)</strong>, SSM registration no.,
       income tax reference type and no., PERKESO employer code, KWSP and HRD Corp numbers, contact details and
       address, zakat no., employer category and status, CP8D furnish type — then the declarant who signs Form E and
-      your tax agent and firm, if you use one.</p>
+      your tax agent and firm, if you use one. The declarant and tax agent are printed on the
+      <a href="#annual">Form E worksheet</a>.</p>
+    <p>The choices for income tax reference type, employer category, employer status and CP8D furnish type use LHDN's
+      current numbers. A box that shows <em>(no longer on Form E, choose again)</em> holds a choice LHDN has dropped:
+      pick a new one and save.</p>
     <div class="note warn"><span class="nt">Fill these in before your first run</span>
       <p>Employer name, E number, SSM number and PERKESO code are required. A run can't be sent for approval while
         any is missing — the app tells you while you're still preparing the run, not when you try to download.</p>
@@ -1315,6 +1319,18 @@
         same message appears on the bar at the bottom, and <span class="btn-name">Save changes</span> does nothing
         until you fix it. A year that isn't four digits says <em>Enter a 4-digit year, e.g. 2026.</em> The empty box
         shows <em>e.g. 2026</em> in grey as an example; it isn't filled in until you type it.</li>
+      <li><strong>Back pay owed for an earlier year</strong> — add it as the allowance <em>Arrears of Wages (Earlier
+        Year)</em>, not <em>Arrears of Wages</em>, whether it's on the profile (<span class="btn-name">Add allowance</span>)
+        or one-off on a run. In <strong>Shown on the payslip as</strong> (on a run, <strong>Display name</strong>), say
+        what it is for, such as <em>Salary arrears 2025</em>. Form EA prints it on line B2, and CP21 and CP22A list it in
+        section C, where you fill in the year or period and the EPF by hand.</li>
+      <li><strong>Living accommodation</strong> — for the living accommodation benefit, type the full address with its
+        postcode in that same name box. Form EA prints it as the address on line B4. A name without a postcode leaves
+        the address blank.</li>
+      <li><strong>TP1 education and medical claims</strong> — education fees have one item for <em>Below Master's
+        (Approved Fields)</em> and one for <em>Master's / PhD</em>. <em>Serious Disease</em> and <em>Fertility
+        Treatment</em> are separate items too. Pick these rather than the ones ending <em>(Level Not Stated)</em> or
+        <em>(Not Split)</em>: amounts on those count in the form's total but in neither of its two lines.</li>
       <li><strong>Income tax number</strong> — in the <strong>Income tax</strong> section. The PCB file needs it for anyone
         who has tax deducted. Enter it exactly as MyTax shows it, for example <em>IG4040080091</em>: IG numbers run from 9 to 11 digits, so
         don't add extra zeros. The PCB file fills the number out itself.</li>
@@ -2597,7 +2613,8 @@
       <li><strong>PCB 2(II) (bulk)</strong> — each employee's statement of PCB deducted, in LHDN's own layout, with the
         receipt numbers you saved on each month. Unlike the returns it doesn't wait for the whole year, so you can
         download it any time.</li>
-      <li><strong>Form E + CP8D</strong> — the employer's return and its employee list.</li>
+      <li><strong>Form E worksheet + CP8D</strong> — every item of Form E under LHDN's own number, for you to type into
+        e-Filing (LHDN doesn't accept Form E on paper), with your CP8D list of employees behind it.</li>
       <li><strong>LHDN e-CP8D upload</strong> — in LHDN's current 22-field layout. LHDN's e-CP8D takes the employee file
         (P) only; the employer master (M) is there for your records.</li>
       <li><span class="btn-name">CP8D converter</span> — for a year you didn't run in AltomateHR: type the figures
@@ -2654,7 +2671,9 @@
       <strong>PCB 2(II)</strong>, <strong>EA</strong> (statement of remuneration), <strong>CP22</strong> (new employee),
       <strong>CP22A</strong> (leaving), <strong>CP21</strong> (leaving the country) or <strong>PCB/TP3</strong>. CP22A and
       CP21 open as soon as you've set their <strong>Last day</strong> (Employment tab → Archive) — you don't have to
-      archive them first — and show a deadline badge counting down to 30 days before that date.</p>
+      archive them first — and show a deadline badge counting down to 30 days before that date. Pay entered as
+      <em>Arrears of Wages (Earlier Year)</em> is listed in their section C, apart from this year's pay; fill in the
+      year or period and the EPF there by hand.</p>
     <p>The <strong>Year</strong> box is used by the two year-based forms, PCB 2(II) and EA. The
       <strong>EA — Statement of remuneration</strong> card covers the year through December, so its
       <span class="btn-name">Download PDF</span> button stays greyed out, with the reason beneath it, until every month

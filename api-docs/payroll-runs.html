@@ -1049,6 +1049,7 @@ curl -X PATCH https://&lt;api-host&gt;/payroll/runs/run_123 \
           "leave this salary alone". The import never touches an employee's typed <code>unpaidLeaveDays</code> or <code>basicPayOverride</code> (or
           their <code>hrdfLevy</code>, overtime hours and notes): it carries the saved values through.
         </div>
+        <p>A line name longer than 160 characters is cut to 160, not refused.</p>
         <p>
           Rows are matched against the employees who can be on this run, by the same rule as
           <a href="#generate">generation</a>: an archived leaver is included while the run's month is on or
@@ -1169,7 +1170,7 @@ curl -X PATCH https://&lt;api-host&gt;/payroll/runs/run_123 \
               <tr><td><code>otNormalHours</code> / <code>otRestHours</code> / <code>otPublicHours</code></td><td>number</td><td>no (default 0)</td><td>0–999.99.</td></tr>
               <tr><td><code>otCustomHours</code></td><td>object</td><td>no (default <code>{}</code>)</td><td>Hours for the company's own overtime types, keyed by overtime type id, each 0–999.99, e.g. <code>{ "ot_type_123": 3.5 }</code>. An id that is not one of the company's own (custom) types is refused; an archived type is still accepted. Zeros are not stored. <strong>If any hours are typed here or in the three fields above, they replace every approved overtime hour for this person</strong>, so retype all the types you want paid. This follows the full-replace rule: omitting it clears what was saved.</td></tr>
               <tr><td><code>manualLineItems[].category</code></td><td>string</td><td>yes (per row)</td><td>Max 60 chars. A code from the Categories sheet / <code>GET /payroll/runs/{id}/adjustments/template</code>'s Categories sheet. Unrecognised → <code>400</code>.</td></tr>
-              <tr><td><code>manualLineItems[].label</code></td><td>string or null</td><td>no</td><td>Max 200 chars.</td></tr>
+              <tr><td><code>manualLineItems[].label</code></td><td>string or null</td><td>no</td><td>Max 200 chars (longer is a <code>400</code>), but a payslip line holds 160: anything past that is cut when saved, and by <a href="#generate">generate</a> for a name set on the employee profile.</td></tr>
               <tr><td><code>manualLineItems[].amount</code></td><td>number</td><td>yes (per row)</td><td>0–99999999.99. Always non-negative — the category already decides whether it adds or deducts.</td></tr>
               <tr><td><code>manualLineItems[].treatAsRecurring</code></td><td>boolean</td><td>no</td><td>Only meaningful on an additional-remuneration category.</td></tr>
               <tr><td><code>fixedAllowanceOverrides</code></td><td>object</td><td>no</td><td>Keyed by the profile fixed-allowance's array index as a string, e.g. <code>{ "0": { "amount": 500, "skip": false } }</code>. <code>amount: null</code> keeps the profile's figure; <code>skip: true</code> zeroes that row out for this run only.</td></tr>
@@ -1820,6 +1821,16 @@ curl "https://&lt;api-host&gt;/payroll/runs/month/2026/1/summary?format=xlsx" \
           <span class="tag scope">payroll:read</span>
         </div>
         <p>Borang PCB/TP1 for one employee: each relief item's limit, this month's figure (SEMASA) and the year-to-date (TERKUMPUL), as LHDN's form lays it out.</p>
+        <ul>
+          <li>C3 has boxes a&ndash;c and C4 boxes a&ndash;f, filled from the
+            <a href="payroll.html#split-codes">specific pay item codes</a>. An amount under
+            <code>deduct_tp1_education_fees</code> or <code>deduct_tp1_serious_disease_medical</code> counts in the
+            item's total only.</li>
+          <li>C5 and C6 show their sub-items, but the amount is recorded once against the item, so the sub-item boxes
+            are blank.</li>
+          <li>C14 (PERKESO) is filled with the relief payroll gave from the contributions, up to RM 350 a year. It is
+            nil for a flat-rate non-resident, or when no such relief was given.</li>
+        </ul>
         <h3>Response <code>200</code></h3>
         <p><code>Content-Type: application/pdf</code>, filename <code>TP1_{employeeNumber}_{mm}-{yyyy}.pdf</code>.</p>
         <h3>Errors</h3>
@@ -1837,7 +1848,7 @@ curl "https://&lt;api-host&gt;/payroll/runs/month/2026/1/summary?format=xlsx" \
           <span class="path">/payroll/runs/{id}/documents/tp1-claims</span>
           <span class="tag scope">payroll:read</span>
         </div>
-        <p>The month's printable list of employees who claimed a TP1 relief or declared a previous employer (TP3), as the MTD spec requires.</p>
+        <p>The month's printable list of employees who claimed a TP1 relief or declared a previous employer (TP3), as the MTD spec requires. Items claimed are listed by form reference, e.g. <code>C3a</code> or <code>C4b</code>, or <code>C3</code> / <code>C4</code> for an amount that does not say which.</p>
         <h3>Response <code>200</code></h3>
         <p><code>Content-Type: application/pdf</code>, filename <code>TP1_TP3_Claims_{mm}-{yyyy}.pdf</code>.</p>
         <h3>Errors</h3>
