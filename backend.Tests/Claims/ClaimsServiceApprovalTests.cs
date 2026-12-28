@@ -43,6 +43,7 @@ public class ClaimsServiceApprovalTests
         ClaimType = ClaimType.EXPENSE,
         PaymentType = PaymentType.PERSONAL,
         ChartOfAccountId = "acct-expense",
+        SpendingAt = "Kedai Ali",
         ReceiptUrl = "/claims/receipts/receipt.jpg",
     };
 

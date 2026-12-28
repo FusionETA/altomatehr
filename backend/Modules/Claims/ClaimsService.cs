@@ -1490,10 +1490,18 @@ public class ClaimsService : IClaimsService
         {
             if (string.IsNullOrWhiteSpace(dto.PayViaAccountId))
                 throw new ClaimValidationException("Select the company bank account that paid for this claim.", nameof(dto.PayViaAccountId));
-
-            if (string.IsNullOrWhiteSpace(dto.SpendingAt))
-                throw new ClaimValidationException("Enter the merchant / vendor name from the receipt.", nameof(dto.SpendingAt));
         }
+
+        // Every expense needs its receipt and where it was spent, whoever paid,
+        // on an edit as well as a new claim. A trip has neither: its route
+        // screenshot stays optional, and only a company-paid one names a payee
+        // (Xero's Spend Money contact).
+        if (dto.ClaimType == ClaimType.EXPENSE && string.IsNullOrWhiteSpace(dto.ReceiptUrl))
+            throw new ClaimValidationException("Attach the main receipt for this claim.", nameof(dto.ReceiptUrl));
+
+        if ((dto.ClaimType == ClaimType.EXPENSE || dto.PaymentType == PaymentType.COMPANY)
+            && string.IsNullOrWhiteSpace(dto.SpendingAt))
+            throw new ClaimValidationException("Enter where the money was spent (the merchant or vendor).", nameof(dto.SpendingAt));
 
         // A claim's project decides which team approves it and which site it is
         // costed to, so it has to be one of the claimant's own. Attendance
