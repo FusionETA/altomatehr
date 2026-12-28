@@ -169,6 +169,23 @@ public class PayrollRunAdjustmentServiceTests : IDisposable
         Assert.Empty(await _service.GetForRunAsync(run.Id));
     }
 
+    // A payslip line holds 160 characters. Names saved before that was enforced
+    // come back with every save, so they are shortened rather than refused.
+    [Fact]
+    public async Task SaveAsync_ShortensANameAPayslipLineCannotHold()
+    {
+        var run = await AddRunAsync();
+
+        var result = await _service.SaveAsync(run.Id, "emp-1", Dto(items:
+        [
+            new ManualLineItemDto { Category = "wages_bonus_annual", Label = new string('A', 190), Amount = 10m },
+            new ManualLineItemDto { Category = "wages_bonus_annual", Label = "Bonus", Amount = 10m },
+        ]));
+
+        Assert.True(result.Ok);
+        Assert.Equal([new string('A', 160), "Bonus"], result.Adjustment!.ManualLineItems.Select(i => i.Label));
+    }
+
     // Unpaid days: 0 up to the month's calendar days (the dock's divisor).
     // Beyond it the dock exceeds the salary; a negative would silently cancel
     // the Leave module's days.

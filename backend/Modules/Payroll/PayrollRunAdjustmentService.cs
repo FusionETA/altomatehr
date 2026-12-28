@@ -270,7 +270,7 @@ public class PayrollRunAdjustmentService : IPayrollRunAdjustmentService
                 // what this row does to the money.
                 Kind = meta.Kind,
                 Category = meta.Code,
-                Label = string.IsNullOrWhiteSpace(item.Label) ? null : item.Label.Trim(),
+                Label = string.IsNullOrWhiteSpace(item.Label) ? null : PayslipLineItem.FitLabel(item.Label.Trim()),
                 Amount = item.Amount,
                 TreatAsRecurring = item.TreatAsRecurring,
             });

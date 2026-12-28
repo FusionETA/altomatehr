@@ -21,8 +21,11 @@ public class PayslipLineItem : ITenantScoped, IVaultSealedEntity, IVaultEmployee
 
     public PayslipLineKind Kind { get; set; }
 
-    // Also the limit wherever a line is named, or Generate could not store it.
     public const int LabelLength = 160;
+
+    // A longer name is shortened, never a reason to fail a save or a whole run.
+    public static string FitLabel(string label) =>
+        label.Length <= LabelLength ? label : label[..LabelLength].TrimEnd();
 
     [MaxLength(LabelLength)] public string Label { get; set; } = string.Empty;
 
