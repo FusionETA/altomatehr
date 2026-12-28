@@ -252,13 +252,21 @@ public class ClaimsService : IClaimsService
         return saved;
     }
 
+    private const string ReviewedRefusal =
+        "This claim has already been reviewed and can no longer be edited.";
+
     public async Task<Claim?> UpdateAsync(string id, CreateClaimDto dto, string userId, bool isAdmin)
     {
         var claim = await _repo.GetByIdAsync(id);
         if (claim is null) return null;
         if (!isAdmin && claim.EmployeeId != userId) return null;
         if (claim.Status is not (ClaimStatus.SUBMITTED or ClaimStatus.PENDING))
-            throw new ClaimValidationException("This claim has already been reviewed and can no longer be edited.");
+            throw new ClaimValidationException(ReviewedRefusal);
+        // The step only moves once an approver signs off. Changing the claim
+        // after that would change what they approved — and their name goes on
+        // the bill in Xero. Admins included: their edit would do the same.
+        if (claim.CurrentStep > 0)
+            throw new ClaimValidationException(ReviewedRefusal);
         if (dto.ClaimType != claim.ClaimType)
             throw new ClaimValidationException("Claim type cannot be changed after submission.", nameof(dto.ClaimType));
         if (dto.PaymentType != claim.PaymentType)
@@ -291,7 +299,10 @@ public class ClaimsService : IClaimsService
         claim.ReceiptXeroFileId = XeroReceiptId(receiptUrl);
         claim.SupportingDocumentUrls = supportingDocuments;
         claim.UpdatedAt = DateTime.UtcNow;
-        await _repo.UpdateAsync(claim);
+
+        // An approval that landed after the read above wins over this edit.
+        if (!await _repo.SaveEditIfUntouchedAsync(claim))
+            throw new ClaimValidationException(ReviewedRefusal);
 
         // An approver may already be looking at this claim in their queue; an
         // edit changes what they'd be signing off on.
