@@ -204,6 +204,7 @@ public class AnnualFormsPdfTests
     [InlineData(5000, "2016-03-01", "2026-08-31", "Gratuity for the period from 01/03/2016 to 31/08/2026")]
     [InlineData(5000, "2016-03-01", null, null)]          // still employed: no end date to print
     [InlineData(0, "2016-03-01", "2026-08-31", null)]     // left, but was paid none
+    [InlineData(5000, "2016-03-01", "2027-03-31", null)]  // leaves after the form's year
     public void Gratuity_PrintsThePeriodOfService(int gratuity, string joined, string? left, string? expected)
     {
         var row = Employee() with
@@ -213,7 +214,7 @@ public class AnnualFormsPdfTests
             LeaveDate = left is null ? null : DateTime.Parse(left),
         };
 
-        var text = FormEaPdf.GratuityPeriod(row);
+        var text = FormEaPdf.GratuityPeriod(row, 2026);
 
         if (expected is null) Assert.Contains("......", text);
         else Assert.Equal(expected, text);

@@ -998,27 +998,13 @@ public class StatutoryFileService : IStatutoryFileService
         Name = row.EmployeeName,
         Position = row.Payslip.SnapshotPosition,
         EmployeeCode = row.EmployeeCode,
-        Breakdown = DeserialiseBreakdown(row.Payslip.PcbCalculationJson),
+        Breakdown = PcbBreakdown.Parse(row.Payslip.PcbCalculationJson),
         VoluntaryPcb = row.Payslip.VoluntaryPcb,
         CurrentMonthZakat = row.Payslip.Zakat,
     };
 
     // A snapshot that will not parse is a missing working, not a crash. The
     // page says so; the rest of the run still renders.
-    private static PcbBreakdown? DeserialiseBreakdown(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-
-        try
-        {
-            return JsonSerializer.Deserialize<PcbBreakdown>(json, PayrollSnapshotJson.Options);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
     public async Task<StatutoryFileResult> RenderBankFileAsync(
         string runId,
         DateTime? paymentDate,

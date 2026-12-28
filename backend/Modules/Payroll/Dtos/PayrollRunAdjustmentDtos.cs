@@ -16,7 +16,7 @@ public class ManualLineItemDto
     [MaxLength(60)]
     public string Category { get; set; } = string.Empty;
 
-    [MaxLength(200)]
+    [MaxLength(PayslipLineItem.LabelLength)]
     public string? Label { get; set; }
 
     // Negative amounts are refused rather than flipped: a deduction is already

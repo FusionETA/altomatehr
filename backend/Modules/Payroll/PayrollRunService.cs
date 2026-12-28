@@ -2111,7 +2111,10 @@ public class PayrollRunService : IPayrollRunService
             PayslipId = payslipId,
             SortOrder = sortOrder,
             Kind = li.Kind,
-            Label = li.Label,
+            // A name saved before the limit was enforced must not fail the run.
+            Label = li.Label.Length <= PayslipLineItem.LabelLength
+                ? li.Label
+                : li.Label[..PayslipLineItem.LabelLength],
             Amount = li.Amount,
             Category = li.Category,
             PcbTaxableAmount = li.PcbTaxableAmount,

@@ -129,7 +129,7 @@ public static class FormEaPdf
                 Line(b, "", "(c)", $"Gross tips, perquisites, awards / rewards or other allowances (Details of payment: {Details(ea.B1cDetails)})", ea.B1c, lines: 2);
                 Line(b, "", "(d)", "Income tax borne by the employer in respect of his employee", ea.B1d);
                 Line(b, "", "(e)", "Employee Share Option Scheme (ESOS) benefit", ea.B1e);
-                Line(b, "", "(f)", GratuityPeriod(e), ea.B1f);
+                Line(b, "", "(f)", GratuityPeriod(e, payload.Year), ea.B1f);
                 Line(b, "2.", "", "Details of arrears and others for preceding years paid in the current year", null, amountColumn: false);
                 b.Item().Row(r =>
                 {
@@ -379,8 +379,8 @@ public static class FormEaPdf
 
     // B1(f)'s period of service. Only when both ends are known: a gratuity paid
     // to someone still employed has no end date to print.
-    public static string GratuityPeriod(AnnualEmployeeRow e) =>
-        e.Ea.B1f > 0m && e.JoinDate is { } from && e.LeaveDate is { } to && to >= from
+    public static string GratuityPeriod(AnnualEmployeeRow e, int year) =>
+        e.Ea.B1f > 0m && e.JoinDate is { } from && e.LeaveDate is { } to && to >= from && to.Year <= year
             ? $"Gratuity for the period from {Dmy(from)} to {Dmy(to)}"
             : "Gratuity for the period from .................................. to ..................................";
 

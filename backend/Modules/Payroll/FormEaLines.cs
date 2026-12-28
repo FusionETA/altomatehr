@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using AltomateHR.Api.Modules.Payroll.Entities;
 
 namespace AltomateHR.Api.Modules.Payroll;
@@ -172,8 +173,8 @@ public sealed class FormEaFigures
     public SortedSet<string> B2Details { get; } = new(StringComparer.OrdinalIgnoreCase);
     public SortedSet<string> B3Details { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    // B4's address: the name an admin gave the living accommodation line. The
-    // category's own label is no address, so it never lands here.
+    // B4's address: the name an admin gave the living accommodation line, when
+    // it is one. Any other name ("Hostel") leaves the form's dotted line.
     public SortedSet<string> B4Details { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     // Sections B and C together — the form's TOTAL line, and CP8D field 10.
@@ -189,8 +190,9 @@ public sealed class FormEaFigures
     public decimal FeesCommissionBonus => B1b;
     public decimal BenefitsInKindTotal => B1e + B3 + B4;
 
-    private static readonly string DefaultAccommodationLabel =
-        PayrollAdjustmentCategories.Find(PayrollAdjustmentCategories.BikLivingAccommodation)!.Label;
+    // A full Malaysian address carries a 5-digit postcode; a pay item's name
+    // does not. A wrong address on a statutory form is worse than none.
+    private static bool IsAddress(string label) => Regex.IsMatch(label, @"\b\d{5}\b");
 
     public void Add(FormEaLines.Line line, decimal amount, string label)
     {
@@ -206,8 +208,7 @@ public sealed class FormEaFigures
             case FormEaLines.Line.B3: B3 += amount; if (amount > 0) B3Details.Add(label); break;
             case FormEaLines.Line.B4:
                 B4 += amount;
-                if (amount > 0 && !string.Equals(label.Trim(), DefaultAccommodationLabel, StringComparison.OrdinalIgnoreCase))
-                    B4Details.Add(label.Trim());
+                if (amount > 0 && IsAddress(label)) B4Details.Add(label.Trim());
                 break;
             case FormEaLines.Line.B6: B6 += amount; break;
         }

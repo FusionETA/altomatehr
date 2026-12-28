@@ -120,10 +120,24 @@ export const DEFAULT_CATEGORY: Record<AdjustmentKind, string> = {
 
 /** For the pay items whose name is printed as a detail of its own on Form EA. */
 export const NAME_HINTS: Record<string, string> = {
-  bik_living_accommodation: "Type the address here. Form EA prints it on line B4.",
+  bik_living_accommodation: "Type the full address with its postcode. Form EA prints it on line B4.",
   wages_arrears_prior_year:
     "Say what it is for, such as Salary arrears 2025. Form EA prints it on line B2.",
 };
+
+/** The longest name a payslip line can hold. */
+export const LINE_NAME_LENGTH = 160;
+
+/** What renamed items used to be called: rows saved then still carry it. */
+const FORMER_LABELS: Record<string, string> = {
+  deduct_tp1_education_fees: "TP1 · Education Fees (Self)",
+  deduct_tp1_serious_disease_medical: "TP1 · Serious Disease / Fertility / Medical",
+};
+
+/** Whether a row still has its item's own name, not one an admin typed. */
+export function isDefaultName(code: string, name: string) {
+  return name === labelForCategory(code) || name === FORMER_LABELS[code];
+}
 
 export function labelForCategory(code: string) {
   const all = [...ALLOWANCE_CATEGORIES, ...DEDUCTION_CATEGORIES];

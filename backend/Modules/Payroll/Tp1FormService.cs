@@ -96,7 +96,7 @@ public sealed class Tp1FormService : ITp1FormService
             EmployeeCode = who.CodeOf(employeeProfileId) ?? payslip.SnapshotEmployeeNumber,
             IdNumber = Blank(profile?.IdNumber),
             IncomeTaxNumber = Blank(profile?.IncomeTaxNumber),
-            Deductions = Tp1Form.Build(Tp1Form.Deductions, current, cumulative, await PerkesoAsync(month, payslip)),
+            Deductions = Tp1Form.Build(Tp1Form.Deductions, current, cumulative, await PerkesoAsync(month, payslip, cumulative)),
             Rebates = Tp1Form.Build(Tp1Form.Rebates, current, cumulative),
             ProcessedOn = run.GeneratedAt,
             ProcessedByName = actor is null ? null : PersonName.Display(actor.Name, actor.Email),
@@ -107,16 +107,32 @@ public sealed class Tp1FormService : ITp1FormService
         return (model, null);
     }
 
-    // C14, the relief payroll gave without a claim. A company that turned the
-    // automatic relief off gave none, so its line stays blank.
-    private async Task<Tp1Form.Perkeso> PerkesoAsync(MonthData month, Payslip payslip)
+    // C14, the relief payroll gave without a claim: read off the payslip's own
+    // PCB calculation, so a form downloaded again never moves with today's
+    // settings.
+    private async Task<Tp1Form.Perkeso> PerkesoAsync(
+        MonthData month, Payslip payslip, IReadOnlyDictionary<string, decimal> claimed)
     {
-        var settings = _settings is null ? null : await _settings.GetAsync();
-        if (settings is { AutoApplySocsoEisRelief: false }) return Tp1Form.Perkeso.None;
+        var pcb = PcbBreakdown.Parse(payslip.PcbCalculationJson);
+
+        // A flat-rate non-resident gets no relief at all.
+        if (pcb?.Formula == PcbFormula.NonResident) return Tp1Form.Perkeso.None;
+
+        if (pcb is { PerkesoSumLp: { } before, PerkesoLp1: { } now })
+            return new Tp1Form.Perkeso(Money.Round2(now), Money.Round2(before + now));
 
         var thisMonth = PerkesoShare(payslip);
-        return Tp1Form.Perkeso.For(
+        var relief = Tp1Form.Perkeso.For(
             month.PerkesoToDate.GetValueOrDefault(payslip.EmployeeProfileId) - thisMonth, thisMonth);
+
+        // An older calculation holds the relief and the TP1 claims as one sum:
+        // when the claims leave no room for the relief, none was given. An
+        // imported month has no calculation, so only the setting can say.
+        var given = pcb is not null
+            ? pcb.SumLp + pcb.Lp1 - SumWhere(claimed, IsDeduction) >= relief.Cumulative
+            : _settings is null || await _settings.GetAsync() is not { AutoApplySocsoEisRelief: false };
+
+        return given ? relief : Tp1Form.Perkeso.None;
     }
 
     // SKBBK is collected with SOCSO and shares the relief.

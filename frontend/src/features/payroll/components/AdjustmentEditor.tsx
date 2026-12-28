@@ -10,7 +10,7 @@ import {
   type PayrollAdjustmentContext,
   type SavePayrollRunAdjustment,
 } from "../api";
-import { NAME_HINTS } from "@/features/employees/lib/payroll-adjustments";
+import { LINE_NAME_LENGTH, NAME_HINTS } from "@/features/employees/lib/payroll-adjustments";
 import { rm } from "../lib/payroll-format";
 import { SkeletonPanel } from "@/shared/components/Skeleton";
 import {
@@ -919,7 +919,7 @@ function LineRow({
           <label className={`${LABEL} text-xs`}>Display name</label>
           <input
             type="text"
-            maxLength={200}
+            maxLength={LINE_NAME_LENGTH}
             aria-label="Display name"
             // Shows the name the row takes if left alone, so the default is
             // visible without being duplicated as a value to clear.
